@@ -151,7 +151,7 @@ export class SurvivalScene {
   private cameraTarget = new THREE.Vector3();
   private clock = 0;
   private blobTexture: THREE.Texture;
-  private environment: THREE.Texture;
+  private environment: THREE.Texture | null;
 
   constructor(canvas: HTMLCanvasElement, lookId: LookId) {
     this.look = LOOKS[lookId];
@@ -169,10 +169,12 @@ export class SurvivalScene {
     this.environment = studioEnvironment(this.renderer);
     this.scene.environment = this.environment;
     this.scene.environmentIntensity = 0.45;
+    const fill = this.environment ? 0 : 0.35;
     this.scene.add(this.makeSky());
     if (this.look.stars) this.scene.add(this.makeStars());
 
-    this.scene.add(new THREE.HemisphereLight(this.look.hemiSky, this.look.hemiGround, this.look.hemiIntensity));
+    // Without reflections, a little more soft light makes up the difference.
+    this.scene.add(new THREE.HemisphereLight(this.look.hemiSky, this.look.hemiGround, this.look.hemiIntensity + fill));
     this.sun = new THREE.DirectionalLight(this.look.sun, this.look.sunIntensity);
     this.sun.castShadow = true;
     // A small shadow area that follows the player keeps shadows crisp and cheap.
@@ -630,13 +632,18 @@ export class SurvivalScene {
       mesh.geometry?.dispose?.();
     });
     this.blobTexture.dispose();
-    this.environment.dispose();
+    this.environment?.dispose();
     this.renderer.dispose();
   }
 }
 
-/** A blurred studio-room reflection map for glossy surfaces. */
-function studioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+/**
+ * A blurred studio-room reflection map for glossy surfaces, or null where
+ * the graphics chip can't draw into the half-precision pictures it needs.
+ */
+function studioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture | null {
+  const extensions = renderer.extensions;
+  if (!extensions.has("EXT_color_buffer_float") && !extensions.has("EXT_color_buffer_half_float")) return null;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const texture = pmrem.fromScene(room, 0.04).texture;
@@ -689,7 +696,7 @@ export class GarageScene {
   private camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
   private car: THREE.Group | null = null;
   private turn = 0.6;
-  private environment: THREE.Texture;
+  private environment: THREE.Texture | null;
 
   constructor(canvas: HTMLCanvasElement, lookId: LookId = "sunny") {
     const look = LOOKS[lookId];
@@ -749,7 +756,7 @@ export class GarageScene {
 
   dispose(): void {
     if (this.car) disposeObject(this.car);
-    this.environment.dispose();
+    this.environment?.dispose();
     this.renderer.dispose();
   }
 }

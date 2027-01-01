@@ -95,7 +95,8 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
   - Neon Night follows the written brief: cyan, purple, lavender and pink tiles on dark navy.
   - Speed: only changing tiles are updated, only cars cast shadows (from a small area that follows the player), the picture is drawn at 1.5x instead of 2x on Retina screens, effects come from a fixed pool, and the page no longer redraws every frame for the jump bar. Measured in the same browser: draw calls per frame down from about 210 to about 70, and the work each frame down by about a third.
   - New tests: gliding lasts longer than a plain jump, holding jump doesn't re-trigger it, trails take the car's colour, coins are collected.
-- [ ] 0.6.2 played on Neil's Mac
+- [x] 0.6.2 launch picture of the garage came out blank on the build Mac (no errors reported). 0.6.3 makes the launch test wait until the 3D view has drawn, photographs a race as well as the garage, and draws without reflections on graphics chips that can't make them.
+- [ ] 0.6.3 played on Neil's Mac
 
 Next, in Neil's order: Stack Tower, Breakout, Poker (Texas Hold'em against computer players), Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, then Space Invaders, Galaga, slither.io and Street Fighter II, and Crazy Taxi last. After the games: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 

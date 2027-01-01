@@ -185,6 +185,7 @@ export function SurvivalGame() {
     const view = scene.current;
     if (!current || !view) return;
     const me = current.cars[0];
+    if (canvas.current && canvas.current.dataset.drawn !== "yes") canvas.current.dataset.drawn = "yes";
 
     if (phase === "countdown") {
       if (!paused) countClock.current += elapsed / 1000;
@@ -486,7 +487,7 @@ export function SurvivalGame() {
 
   return (
     <div className="sr" data-phase={phase}>
-      <canvas ref={canvas} className="sr__canvas" />
+      <canvas ref={canvas} className="sr__canvas" data-drawn="no" />
       <div className="sr__labels" ref={labelLayer} aria-hidden="true" />
       {banner && (
         <div className="sr__banner-top" key={banner.id}>

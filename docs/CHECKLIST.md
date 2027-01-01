@@ -16,6 +16,7 @@ Updated after every milestone. Three marks are used:
 - [x] Decision, 16 Nov 2026: run the arcade as a standalone Mac app like Neil's Panda app
 - [x] 0.2.0 (standalone app) tested on Neil's Mac, 16 Nov 2026: "Running in: Mac app", "Saving to: A file on this Mac", launch count reached 10 across restarts
 - [x] Decision, 16 Nov 2026: remove the Safari part entirely (Neil). Done in 0.3.0: the extension target, manifest, background script and extension storage are gone, and the build checks that nothing of it is left in the app.
+- [x] Released 0.3.2 (pre-release) with the DMG and five launch-test pictures
 
 ## Milestone 2: Arcade dashboard
 
@@ -40,6 +41,7 @@ Each game has its own look with a second look to choose, and keeps its rules sep
 - [x] **Minesweeper**. 19 rule tests: standard board sizes and mine counts, first click safe in 300 random games and opens an area, flood fill (including a 200x200 board), flags and counter, clicking a number to clear around it (and setting off a mine when a flag is wrong), win auto-flags, loss shows all mines and wrong flags. Play-through: beginner and expert boards, first click, flag, counter, plays to the end.
 - [x] **Tic Tac Toe**. 16 rule tests: every winning line, draws, easy plays anywhere, medium wins and blocks but can be beaten with a fork, hard checked against every possible game (going first and second) and never loses. Play-through: computer replies, two-player win, score board, six random games against Hard without a loss.
 - [x] All four open inside the real Mac app without errors (Mac launch test, every build since run 8)
+- [x] Pictures from the Mac launch test checked by eye. 0.3.0 showed two problems the Chrome tests could not: the page slid under the title bar, and each game's own typeface was overridden. Fixed in 0.3.1. 0.3.1 showed the Blockfall well running past the bottom of the window in WebKit. Fixed in 0.3.2 and checked at five window sizes from 940x640 to 1920x1200. In 0.3.2 all four games fit the window, use their own typefaces (Tic Tac Toe in real handwriting) and their own button colours.
 - [ ] Played on Neil's Mac: keyboard feel, sound, speed, the look of each game
 
 Completion requirement: all four games fully playable, not just visually complete. Met apart from the last item, which needs Neil's Mac.

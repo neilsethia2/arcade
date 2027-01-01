@@ -16,7 +16,6 @@ struct SafariArcadeApp: App {
         Window("Safari Arcade", id: "arcade") {
             ArcadeWebView()
                 .frame(minWidth: 940, minHeight: 640)
-                .ignoresSafeArea()
         }
         .defaultSize(width: 1200, height: 800)
     }

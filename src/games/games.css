@@ -5,8 +5,11 @@
  * stylesheet) and the frame takes on that game's colours and typeface.
  */
 
-.game-screen {
-  /* Defaults, overridden by each game. */
+/*
+ * Defaults, overridden by each game. :where() gives this rule no weight, so
+ * a game's own values always win, whatever order the stylesheets load in.
+ */
+:where(.game-screen) {
   --g-bg: #101014;
   --g-fg: #f5f5f7;
   --g-muted: rgba(245, 245, 247, 0.6);
@@ -16,7 +19,9 @@
   --g-on-accent: #000000;
   --g-font: var(--font-display);
   --g-overlay-scrim: rgba(0, 0, 0, 0.55);
+}
 
+.game-screen {
   display: flex;
   flex-direction: column;
   height: 100%;

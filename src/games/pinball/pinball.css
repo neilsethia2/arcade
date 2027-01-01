@@ -264,3 +264,57 @@
 .pb__button:hover {
   filter: brightness(1.08);
 }
+
+/* ---------- Table picker ---------- */
+
+.pb__tables {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+
+.pb__table-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.pb__table-choice:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pb__table-choice--on {
+  border-color: var(--pb-neon);
+  background: color-mix(in srgb, var(--pb-neon) 18%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--pb-neon) 35%, transparent);
+}
+
+.pb__table-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.pb__table-best {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.pb__link {
+  display: block;
+  margin: 12px auto 0;
+  border: 0;
+  background: none;
+  color: var(--pb-neon);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}

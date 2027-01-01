@@ -4,37 +4,22 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { PALETTES, paintApron, paintPlanet, paintPlayfield, paintShadow, paintTargetFace, type LookId, type Palette } from "./art";
-import { MISSIONS, plungerTop, type Game, type GameEvent } from "./engine";
-import {
-  ARCH,
-  BALL_RADIUS,
-  BLACK_HOLE,
-  BUMPERS,
-  DROP_TARGETS,
-  DROP_TARGET_FACE_X,
-  DROP_TARGET_HALF,
-  FIELD_MIDDLE,
-  FIELD_RIGHT,
-  FLIPPERS,
-  INLANES,
-  LANE_X,
-  ORBIT_CURVE,
-  OUTLANES,
-  PLUNGER_REST,
-  POSTS,
-  SLINGS,
-  SPINNER,
-  STANDUPS,
-  STANDUP_FACE_X,
-  STANDUP_HALF,
-  TABLE_LENGTH,
-  TABLE_WIDTH,
-  TOP_LANES,
-  WALLS,
-  type Point,
-  type WallStyle,
-} from "./table";
+import { GALAXY_PALETTES, paintApron, paintGalaxy, paintPlanet, paintShadow, paintTargetFace, type LookId, type Palette } from "./art";
+import { MONSTER_PALETTES, SHARK_PALETTES, paintCap, paintCreature, paintMonster, paintShark } from "./art-tables";
+import { holeAt, moverX, plungerTop, rampPoint, since, type Game, type GameEvent } from "./engine";
+import { ARCH, BALL_RADIUS, FIELD_RIGHT, LANE_X, ORBIT_CURVE, PLUNGER_REST, TABLE_LENGTH, TABLE_WIDTH } from "./tables/common";
+import { CATCH_ORB } from "./tables/monster";
+import type { Point, TableDef, WallStyle } from "./tables/types";
+
+export function paletteFor(table: TableDef, look: LookId): Palette {
+  return (table.id === "monster" ? MONSTER_PALETTES : table.id === "shark" ? SHARK_PALETTES : GALAXY_PALETTES)[look];
+}
+
+const APRON_RULES: Record<string, string> = {
+  galaxy: "3 BALLS PER GAME  ·  SINK THE BLACK HOLE TO LOCK  ·  2 LOCKS START MULTIBALL",
+  monster: "SEARCH  ·  BATTLE WITH THE RAMPS  ·  CATCH IN THE ORB  ·  3 CATCHES START MULTIBALL",
+  shark: "HIT THE SHARK 3 TIMES  ·  SHOOT ITS MOUTH FOR MULTIBALL  ·  FINISH 3 MISSIONS FOR THE HUNT",
+};
 
 /**
  * Pinball Galaxy in 3D. The table is built from the same list of walls and
@@ -57,7 +42,6 @@ interface Lamp {
   material: THREE.MeshBasicMaterial;
   halo: THREE.MeshBasicMaterial;
   colour: THREE.Color;
-  /** Position in table units, for the attract-mode light chase. */
   order: number;
 }
 
@@ -69,14 +53,10 @@ interface BumperParts {
   colour: THREE.Color;
 }
 
-const MISSION_COLOURS: Record<string, string> = {
-  mercury: "#c9c9e8",
-  asteroids: "#e0955a",
-  moon: "#eef0ff",
-  flare: "#ffb030",
-  comet: "#38e8ff",
-  dive: "#c04dff",
-};
+interface SharkParts {
+  group: THREE.Group;
+  jaw: THREE.Group;
+}
 
 export class PinballScene {
   private renderer: THREE.WebGLRenderer;
@@ -86,6 +66,7 @@ export class PinballScene {
   private bloom: UnrealBloomPass | null = null;
   private environment: THREE.Texture | null = null;
   private palette: Palette;
+  private table: TableDef;
   private quality: Quality = 2;
   private floatTargets: boolean;
   private key: THREE.DirectionalLight;
@@ -93,17 +74,25 @@ export class PinballScene {
   private materials: THREE.Material[] = [];
 
   private balls: THREE.Mesh[] = [];
+  private ballMaterial!: THREE.MeshStandardMaterial;
   private shadows: THREE.Mesh[] = [];
   private trails: THREE.Mesh[][] = [];
   private history = new Map<number, Array<{ x: number; y: number; t: number }>>();
+  /** Real reflections in the chrome ball: a tiny six-sided camera that sees the table from the ball. */
+  private cubeCamera: THREE.CubeCamera | null = null;
+  private cubeTarget: THREE.WebGLCubeRenderTarget | null = null;
+  private cubeFrame = 0;
   private flippers: THREE.Group[] = [];
   private bumpers: BumperParts[] = [];
-  private slings: Array<{ plate: THREE.MeshStandardMaterial; light: THREE.PointLight; band: THREE.Mesh }> = [];
-  private targets: THREE.Mesh[] = [];
-  private targetDrop = [0, 0, 0];
+  private slings: Array<{ plate: THREE.MeshStandardMaterial; light: THREE.PointLight }> = [];
+  private targets: THREE.Mesh[][] = [];
+  private targetDrop: number[][] = [];
   private standups: THREE.Mesh[] = [];
-  private spinner: THREE.Group;
-  private hole: THREE.ShaderMaterial;
+  private spinners: THREE.Group[] = [];
+  private holes: THREE.ShaderMaterial[] = [];
+  private discs: THREE.Mesh[] = [];
+  private shark: SharkParts | null = null;
+  private orb: THREE.Group | null = null;
   private plunger: THREE.Group;
   private spring: THREE.Mesh;
   private lamps: Lamp[] = [];
@@ -112,12 +101,12 @@ export class PinballScene {
   private clock = 0;
   private shake = 0;
   private showUntil = 0;
-  private laneFlash = { inlane: [-9, -9], outlane: [-9, -9] };
   private width = 1;
   private height = 1;
 
-  constructor(canvas: HTMLCanvasElement, look: LookId) {
-    this.palette = PALETTES[look];
+  constructor(canvas: HTMLCanvasElement, table: TableDef, look: LookId) {
+    this.table = table;
+    this.palette = paletteFor(table, look);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -132,20 +121,26 @@ export class PinballScene {
     this.scene.environment = this.environment;
     this.scene.environmentIntensity = 0.7;
 
-    // Light: a soft room glow, a main light from above the player's head, and coloured fill from the sides.
-    this.scene.add(new THREE.HemisphereLight("#9d90ff", "#140a26", this.environment ? 0.35 : 0.9));
-    this.key = new THREE.DirectionalLight("#ffffff", 1.5);
+    // Light: a soft room glow, a main light from above the player's head, warm bulbs along the sides like
+    // a real machine's lighting, and coloured fill.
+    this.scene.add(new THREE.HemisphereLight("#b0a8ff", "#140a26", this.environment ? 0.35 : 0.9));
+    this.key = new THREE.DirectionalLight("#fff6ea", 1.5);
     this.key.position.set(-3, 22, 9);
     this.key.target.position.set(0, 0, -1);
     Object.assign(this.key.shadow.camera, { left: -8, right: 8, top: 13, bottom: -13, near: 5, far: 45 });
     this.key.shadow.bias = -0.0006;
     this.key.shadow.normalBias = 0.02;
     this.scene.add(this.key, this.key.target);
-    const fillA = new THREE.PointLight(this.palette.clouds[0], 14, 18, 2);
-    fillA.position.set(-5.5, 3, -5);
-    const fillB = new THREE.PointLight(this.palette.clouds[1], 14, 18, 2);
-    fillB.position.set(5.5, 3, 3);
+    const fillA = new THREE.PointLight(this.palette.clouds[0], 10, 16, 2);
+    fillA.position.set(-2.5, 7, -5);
+    const fillB = new THREE.PointLight(this.palette.clouds[1], 10, 16, 2);
+    fillB.position.set(2.5, 7, 3);
     this.scene.add(fillA, fillB);
+    for (const [x, y] of [[0.5, 4], [9, 4], [0.5, 13], [8.8, 13]]) {
+      const bulb = new THREE.PointLight("#ffcf8a", 2, 4, 2);
+      bulb.position.set(wx(x), 0.7, wz(y));
+      this.scene.add(bulb);
+    }
 
     this.neon = this.basic(new THREE.Color(this.palette.neon).multiplyScalar(1.5));
     this.buildCabinet(look);
@@ -154,8 +149,12 @@ export class PinballScene {
     this.buildSlings();
     this.buildBumpers();
     this.buildTargets();
-    this.spinner = this.buildSpinner();
-    this.hole = this.buildHole();
+    this.buildSpinners();
+    this.buildHoles();
+    this.buildRamps();
+    this.buildDiscs();
+    this.buildToys();
+    this.buildRollovers();
     this.buildLamps();
     this.buildFlippers();
     const plunger = this.buildPlunger();
@@ -189,8 +188,18 @@ export class PinballScene {
     return texture;
   }
 
+  private chromeMaterial: THREE.MeshStandardMaterial | null = null;
   private chrome(): THREE.MeshStandardMaterial {
-    return this.standard({ color: "#e8ecf5", metalness: 1, roughness: this.environment ? 0.18 : 0.35 });
+    if (!this.chromeMaterial) this.chromeMaterial = this.standard({ color: "#e8ecf5", metalness: 1, roughness: this.environment ? 0.16 : 0.35 });
+    return this.chromeMaterial;
+  }
+
+  private add<T extends THREE.Object3D>(object: T, shadows = true): T {
+    if (shadows) object.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) child.castShadow = true;
+    });
+    this.scene.add(object);
+    return object;
   }
 
   private setupComposer() {
@@ -207,55 +216,59 @@ export class PinballScene {
   // ---------- Building the table ----------
 
   private buildCabinet(look: LookId) {
-    // The playfield itself: painted, under a glossy clear coat that reflects the lights.
-    const art = this.texture(paintPlayfield(look));
+    // The playfield: painted art under a glossy clear coat that reflects the lights.
+    const canvas = this.table.id === "monster" ? paintMonster(look) : this.table.id === "shark" ? paintShark(look) : paintGalaxy(look);
+    const art = this.texture(canvas);
     const playfield = new THREE.Mesh(
       new THREE.PlaneGeometry(TABLE_WIDTH, TABLE_LENGTH),
-      new THREE.MeshPhysicalMaterial({ map: art, roughness: 0.7, metalness: 0, clearcoat: this.environment ? 0.35 : 0, clearcoatRoughness: 0.25, envMapIntensity: 0.35 }),
+      new THREE.MeshPhysicalMaterial({ map: art, roughness: 0.62, metalness: 0, clearcoat: this.environment ? 0.5 : 0, clearcoatRoughness: 0.18, envMapIntensity: 0.35 }),
     );
     this.materials.push(playfield.material as THREE.Material);
     playfield.rotation.x = -Math.PI / 2;
     playfield.receiveShadow = true;
     this.scene.add(playfield);
 
-    const wood = this.standard({ color: "#0f0a1f", roughness: 0.55, metalness: 0.1 });
-    // The solid top end round the arch, and the block behind the curve at the bottom of the orbit.
+    // Real machines have wooden walls inside the cabinet, topped with metal.
+    const woodTexture = this.texture(paintWood());
+    woodTexture.wrapS = woodTexture.wrapT = THREE.RepeatWrapping;
+    const wood = this.standard({ map: woodTexture, color: "#6a3e22", roughness: 0.6, metalness: 0 });
     const arch: Point[] = [];
     for (let i = 0; i <= 48; i += 1) {
       const a = (i / 48) * Math.PI;
       arch.push({ x: ARCH.x + Math.cos(a) * ARCH.r, y: ARCH.y + Math.sin(a) * ARCH.r });
     }
-    // The arch runs right to left; reversed, it goes left to right over the top of the outline.
     const top = [{ x: -0.35, y: ARCH.y }, ...arch.slice().reverse(), { x: TABLE_WIDTH + 0.35, y: ARCH.y }, { x: TABLE_WIDTH + 0.35, y: TABLE_LENGTH + 0.6 }, { x: -0.35, y: TABLE_LENGTH + 0.6 }];
-    this.addBlock(top, 1.15, wood);
+    this.addBlock(top, 1.15, this.standard({ color: "#15102a", roughness: 0.5, metalness: 0.15 }));
     const curve: Point[] = [{ x: -0.35, y: 10.2 }, { x: 0, y: 9.8 }];
     for (let i = 1; i <= 12; i += 1) {
       const a = ((180 + (92 * i) / 12) * Math.PI) / 180;
       curve.push({ x: ORBIT_CURVE.x + Math.cos(a) * ORBIT_CURVE.r, y: ORBIT_CURVE.y + Math.sin(a) * ORBIT_CURVE.r });
     }
     curve.push({ x: 0.95, y: 6.9 }, { x: 0, y: 6.5 }, { x: -0.35, y: 6.3 });
-    this.addBlock(curve, 0.9, wood);
-    // Side walls of the cabinet.
-    for (const x of [-0.35, TABLE_WIDTH]) {
-      const side = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.15, TABLE_LENGTH + 2.2), wood);
-      side.position.set(wx(x + 0.175), 0.575, wz(TABLE_LENGTH / 2) + 0.5);
-      side.castShadow = true;
+    this.addBlock(curve, 0.9, this.standard({ color: "#15102a", roughness: 0.5, metalness: 0.15 }));
+    // The cabinet's side walls: wood, with a steel side rail along the top.
+    for (const x of [-0.75, TABLE_WIDTH]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.4, TABLE_LENGTH + 2.6), wood);
+      side.position.set(wx(x + 0.375), 0.7, wz(TABLE_LENGTH / 2) + 0.7);
       side.receiveShadow = true;
-      this.scene.add(side);
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, TABLE_LENGTH + 2.2), this.neon);
-      strip.position.set(wx(x < 0 ? -0.03 : TABLE_WIDTH + 0.03), 1.16, side.position.z);
+      this.add(side);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, TABLE_LENGTH + 2.6), this.standard({ color: "#9aa0ad", metalness: 0.9, roughness: 0.4 }));
+      rail.position.set(side.position.x + (x < 0 ? 0.2 : -0.2), 1.45, side.position.z);
+      this.scene.add(rail);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, TABLE_LENGTH + 0.4), this.neon);
+      strip.position.set(wx(x < 0 ? -0.02 : TABLE_WIDTH + 0.02), 1.17, wz(TABLE_LENGTH / 2) - 0.2);
       this.scene.add(strip);
     }
-    // The lockdown bar across the front.
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(TABLE_WIDTH + 0.9, 0.35, 0.6), this.chrome());
-    bar.position.set(0, 0.9, wz(-1.55));
+    // The lockdown bar across the front, and the front wall.
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(TABLE_WIDTH + 1.6, 0.3, 0.7), this.chrome());
+    bar.position.set(0, 1.5, wz(-1.65));
     this.scene.add(bar);
-    const front = new THREE.Mesh(new THREE.BoxGeometry(TABLE_WIDTH + 0.7, 1.15, 0.5), wood);
-    front.position.set(0, 0.575, wz(-1.2));
+    const front = new THREE.Mesh(new THREE.BoxGeometry(TABLE_WIDTH + 1.5, 1.4, 0.6), wood);
+    front.position.set(0, 0.7, wz(-1.25));
     this.scene.add(front);
 
-    // The apron at the bottom, with its printed panel.
-    const apronArt = this.texture(paintApron(look));
+    // The apron, with its printed rules card.
+    const apronArt = this.texture(paintApron(this.table.name, APRON_RULES[this.table.id], this.palette));
     const apronTop = this.standard({ map: apronArt, roughness: 0.5, metalness: 0.1 });
     const apronSide = this.standard({ color: "#2a2550", roughness: 0.4, metalness: 0.5 });
     const apron = new THREE.Mesh(new THREE.BoxGeometry(FIELD_RIGHT, 0.32, 1.9), [apronSide, apronSide, apronTop, apronSide, apronSide, apronSide]);
@@ -263,16 +276,16 @@ export class PinballScene {
     apron.receiveShadow = true;
     this.scene.add(apron);
 
-    // A far backdrop of stars beyond the table.
+    // A dim room behind the machine.
     const stars = new THREE.BufferGeometry();
     const positions: number[] = [];
-    for (let i = 0; i < 900; i += 1) {
+    for (let i = 0; i < 700; i += 1) {
       const a = Math.random() * Math.PI * 2;
       const r = 40 + Math.random() * 40;
       positions.push(Math.cos(a) * r, -10 + Math.random() * 60, -30 - Math.random() * 40);
     }
     stars.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    const starMaterial = new THREE.PointsMaterial({ color: "#ffffff", size: 0.25, sizeAttenuation: true, transparent: true, opacity: 0.7 });
+    const starMaterial = new THREE.PointsMaterial({ color: "#ffffff", size: 0.25, sizeAttenuation: true, transparent: true, opacity: 0.55 });
     this.materials.push(starMaterial);
     this.scene.add(new THREE.Points(stars, starMaterial));
   }
@@ -286,15 +299,11 @@ export class PinballScene {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
-    // A glowing edge along the top.
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 40), new THREE.LineBasicMaterial({ color: this.palette.neon, transparent: true, opacity: 0.18 }));
-    this.materials.push(edge.material as THREE.Material);
-    this.scene.add(edge);
   }
 
   private buildWalls() {
     const styles: Record<WallStyle, { height: number; thickness: number; material: THREE.Material; outward: boolean }> = {
-      outer: { height: 1.15, thickness: 0.3, material: this.standard({ color: "#120c26", roughness: 0.5, metalness: 0.1 }), outward: true },
+      outer: { height: 1.15, thickness: 0.3, material: this.standard({ color: "#15102a", roughness: 0.5, metalness: 0.15 }), outward: true },
       rail: { height: 0.62, thickness: 0.09, material: this.chrome(), outward: false },
       gate: { height: 0.5, thickness: 0.035, material: this.chrome(), outward: false },
       guide: { height: 0.52, thickness: 0.08, material: this.chrome(), outward: false },
@@ -303,7 +312,7 @@ export class PinballScene {
     const pieces: Record<WallStyle, THREE.BufferGeometry[]> = { outer: [], rail: [], gate: [], guide: [], laneGuide: [] };
     const caps: THREE.BufferGeometry[] = [];
     const plastics: THREE.BufferGeometry[] = [];
-    for (const wall of WALLS) {
+    for (const wall of this.table.walls) {
       const style = styles[wall.style];
       for (let i = 0; i + 1 < wall.points.length; i += 1) {
         const a = wall.points[i];
@@ -311,7 +320,6 @@ export class PinballScene {
         const length = Math.hypot(b.x - a.x, b.y - a.y);
         const dx = (b.x - a.x) / length;
         const dy = (b.y - a.y) / length;
-        // Outer walls sit outside the line the ball bounces off (on the right of the line's direction).
         const shift = style.outward ? style.thickness / 2 : 0;
         const cx = (a.x + b.x) / 2 + dy * shift;
         const cy = (a.y + b.y) / 2 - dx * shift;
@@ -322,11 +330,11 @@ export class PinballScene {
         if (wall.style === "outer") {
           const cap = new THREE.BoxGeometry(length + 0.04, 0.05, 0.07);
           cap.rotateY(Math.atan2(dy, dx));
-          cap.translate(wx(a.x + (b.x - a.x) / 2 + dy * 0.035), style.height + 0.02, wz(a.y + (b.y - a.y) / 2 - dx * 0.035));
+          cap.translate(wx((a.x + b.x) / 2 + dy * 0.035), style.height + 0.02, wz((a.y + b.y) / 2 - dx * 0.035));
           caps.push(cap);
         }
         if (wall.style === "guide") {
-          // A translucent coloured plastic strip along the top of each guide.
+          // A see-through coloured plastic along the top of each guide, like a real machine's "plastics".
           const strip = new THREE.BoxGeometry(length + 0.05, 0.04, 0.22);
           strip.rotateY(Math.atan2(dy, dx));
           strip.translate(wx(cx), style.height + 0.02, wz(cy));
@@ -342,36 +350,33 @@ export class PinballScene {
       this.scene.add(mesh);
       pieces[style].forEach((geometry) => geometry.dispose());
     }
-    const glow = new THREE.Mesh(mergeGeometries(caps), this.neon);
+    this.scene.add(new THREE.Mesh(mergeGeometries(caps), this.neon));
     caps.forEach((geometry) => geometry.dispose());
-    this.scene.add(glow);
-    const plastic = this.standard({ color: this.palette.accent, emissive: this.palette.accent, emissiveIntensity: 0.35, transparent: true, opacity: 0.75, roughness: 0.2 });
-    const plasticMesh = new THREE.Mesh(mergeGeometries(plastics), plastic);
-    plastics.forEach((geometry) => geometry.dispose());
-    this.scene.add(plasticMesh);
+    if (plastics.length > 0) {
+      const plastic = this.standard({ color: this.palette.accent, emissive: this.palette.accent, emissiveIntensity: 0.35, transparent: true, opacity: 0.75, roughness: 0.15 });
+      this.add(new THREE.Mesh(mergeGeometries(plastics), plastic));
+      plastics.forEach((geometry) => geometry.dispose());
+    }
   }
 
   private buildPosts() {
-    const chrome = this.chrome();
     const rubber = this.standard({ color: "#15151c", roughness: 0.6 });
-    for (const post of POSTS) {
+    const cap = this.standard({ color: this.palette.accent, roughness: 0.2, transparent: true, opacity: 0.9, emissive: this.palette.accent, emissiveIntensity: 0.25 });
+    for (const post of this.table.posts) {
       if (post.rubber) {
-        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 16), chrome);
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 16), this.chrome());
         pin.position.set(wx(post.x), 0.3, wz(post.y));
         const ring = new THREE.Mesh(new THREE.TorusGeometry(post.r - 0.055, 0.055, 10, 24), rubber);
         ring.rotation.x = Math.PI / 2;
         ring.position.set(wx(post.x), 0.22, wz(post.y));
-        const top = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), chrome);
-        top.position.set(wx(post.x), 0.6, wz(post.y));
-        for (const mesh of [pin, ring, top]) {
-          mesh.castShadow = true;
-          this.scene.add(mesh);
-        }
+        // A coloured plastic star post cap, as on real machines.
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.1, 6), cap);
+        top.position.set(wx(post.x), 0.62, wz(post.y));
+        for (const mesh of [pin, ring, top]) this.add(mesh);
       } else {
-        const pin = new THREE.Mesh(new THREE.CylinderGeometry(post.r, post.r, 0.46, 16), chrome);
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(post.r, post.r, 0.46, 16), this.chrome());
         pin.position.set(wx(post.x), 0.23, wz(post.y));
-        pin.castShadow = true;
-        this.scene.add(pin);
+        this.add(pin);
       }
     }
   }
@@ -379,17 +384,12 @@ export class PinballScene {
   private buildSlings() {
     const rubber = this.standard({ color: "#f2f2f5", roughness: 0.55 });
     const body = this.standard({ color: "#d9d9e6", roughness: 0.35, metalness: 0.1 });
-    for (const sling of SLINGS) {
+    for (const sling of this.table.slings) {
       const outline = [sling.top, sling.back, sling.foot];
-      // The white plastic body, set in from the rubber.
-      const inner = inset(outline, 0.16);
-      const shape = new THREE.Shape(inner.map((point) => new THREE.Vector2(wx(point.x), -wz(point.y))));
+      const shape = new THREE.Shape(inset(outline, 0.16).map((point) => new THREE.Vector2(wx(point.x), -wz(point.y))));
       const bodyGeometry = new THREE.ExtrudeGeometry(shape, { depth: 0.4, bevelEnabled: false });
       bodyGeometry.rotateX(-Math.PI / 2);
-      const bodyMesh = new THREE.Mesh(bodyGeometry, body);
-      bodyMesh.castShadow = true;
-      this.scene.add(bodyMesh);
-      // The rubber band round it.
+      this.add(new THREE.Mesh(bodyGeometry, body));
       const band = inset(outline, 0.065);
       const path = new THREE.CurvePath<THREE.Vector3>();
       for (let i = 0; i < band.length; i += 1) {
@@ -397,18 +397,8 @@ export class PinballScene {
         const b = band[(i + 1) % band.length];
         path.add(new THREE.LineCurve3(new THREE.Vector3(wx(a.x), 0.22, wz(a.y)), new THREE.Vector3(wx(b.x), 0.22, wz(b.y))));
       }
-      const bandMesh = new THREE.Mesh(new THREE.TubeGeometry(path, 60, 0.065, 8, true), rubber);
-      bandMesh.castShadow = true;
-      this.scene.add(bandMesh);
-      // A coloured see-through plastic on top that flashes when it kicks.
-      const plateMaterial = this.standard({
-        color: this.palette.accent,
-        emissive: this.palette.accent,
-        emissiveIntensity: 0.25,
-        transparent: true,
-        opacity: 0.72,
-        roughness: 0.2,
-      });
+      this.add(new THREE.Mesh(new THREE.TubeGeometry(path, 60, 0.065, 8, true), rubber));
+      const plateMaterial = this.standard({ color: this.palette.accent, emissive: this.palette.accent, emissiveIntensity: 0.25, transparent: true, opacity: 0.72, roughness: 0.2 });
       const plateShape = new THREE.Shape(inset(outline, -0.05).map((point) => new THREE.Vector2(wx(point.x), -wz(point.y))));
       const plateGeometry = new THREE.ExtrudeGeometry(plateShape, { depth: 0.04, bevelEnabled: false });
       plateGeometry.rotateX(-Math.PI / 2);
@@ -419,15 +409,13 @@ export class PinballScene {
       const middle = centre(outline);
       light.position.set(wx(middle.x), 0.7, wz(middle.y));
       this.scene.add(light);
-      this.slings.push({ plate: plateMaterial, light, band: bandMesh });
+      this.slings.push({ plate: plateMaterial, light });
     }
   }
 
   private buildBumpers() {
-    const colours: Record<string, string> = { mars: "#ff5a2a", neptune: "#2e8bff", saturn: "#ffc23a" };
-    const chrome = this.chrome();
-    for (const bumper of BUMPERS) {
-      const colour = new THREE.Color(colours[bumper.planet]);
+    for (const bumper of this.table.bumpers) {
+      const colour = new THREE.Color(bumper.colour);
       const group = new THREE.Group();
       group.position.set(wx(bumper.x), 0, wz(bumper.y));
       const base = new THREE.Mesh(new THREE.CylinderGeometry(bumper.r + 0.08, bumper.r + 0.1, 0.06, 32), this.standard({ color: "#101018", roughness: 0.5 }));
@@ -441,19 +429,16 @@ export class PinballScene {
       const bodyMaterial = this.standard({ color: colour, emissive: colour, emissiveIntensity: 0.5, roughness: 0.25, transparent: true, opacity: 0.92 });
       const body = new THREE.Mesh(new THREE.CylinderGeometry(bumper.r * 0.82, bumper.r * 0.9, 0.34, 32), bodyMaterial);
       body.position.y = 0.34;
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(bumper.r + 0.02, bumper.r + 0.02, 0.05, 32), chrome);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(bumper.r + 0.02, bumper.r + 0.02, 0.05, 32), this.chrome());
       rim.position.y = 0.53;
-      const capTexture = this.texture(paintPlanet(bumper.planet));
+      const planets = ["mars", "neptune", "saturn"];
+      const capTexture = this.texture(planets.includes(bumper.cap) ? paintPlanet(bumper.cap) : paintCap(bumper.cap, bumper.colour));
       const capTop = this.standard({ map: capTexture, emissive: "#ffffff", emissiveMap: capTexture, emissiveIntensity: 0.55, roughness: 0.2 });
       const capSide = this.standard({ color: "#ffffff", roughness: 0.2, transparent: true, opacity: 0.85 });
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(bumper.r * 0.98, bumper.r * 0.98, 0.1, 40), [capSide, capTop, capSide]);
       cap.position.y = 0.6;
-      cap.rotation.y = Math.random() * Math.PI * 2;
       group.add(base, ring, skirt, body, rim, cap);
-      group.traverse((object) => {
-        if ((object as THREE.Mesh).isMesh) object.castShadow = true;
-      });
-      this.scene.add(group);
+      this.add(group);
       const light = new THREE.PointLight(colour, 0, 4.5, 2);
       light.position.set(wx(bumper.x), 1, wz(bumper.y));
       this.scene.add(light);
@@ -462,44 +447,69 @@ export class PinballScene {
   }
 
   private buildTargets() {
-    const dropFace = this.standard({ map: this.texture(paintTargetFace("#ff4fd8", "moon")), roughness: 0.35 });
-    const dropSide = this.standard({ color: "#ffb8f0", roughness: 0.4 });
-    for (const target of DROP_TARGETS) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, DROP_TARGET_HALF * 2 - 0.04), [dropSide, dropFace, dropSide, dropSide, dropSide, dropSide]);
-      mesh.position.set(wx(DROP_TARGET_FACE_X + 0.09), 0.26, wz(target.y));
-      mesh.castShadow = true;
-      this.scene.add(mesh);
-      this.targets.push(mesh);
-    }
-    const standFace = this.standard({ map: this.texture(paintTargetFace("#38e8ff", "star")), roughness: 0.35 });
-    const standSide = this.standard({ color: "#b8f4ff", roughness: 0.4 });
-    for (const target of STANDUPS) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, STANDUP_HALF * 2 - 0.04), [standFace, standSide, standSide, standSide, standSide, standSide]);
-      mesh.position.set(wx(STANDUP_FACE_X - 0.06), 0.25, wz(target.y));
-      mesh.castShadow = true;
-      this.scene.add(mesh);
+    this.table.banks.forEach((bank) => {
+      const face = this.standard({ map: this.texture(paintTargetFace(bank.colour, bank.symbol)), roughness: 0.35 });
+      const side = this.standard({ color: bank.colour, roughness: 0.4 });
+      const meshes = bank.targets.map((target) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, target.half * 2 - 0.04), [face, side, side, side, side, side]);
+        const n = (target.normal * Math.PI) / 180;
+        // Stand the target just behind its face, turned to look along its normal.
+        mesh.position.set(wx(target.x - Math.cos(n) * 0.09), 0.26, wz(target.y - Math.sin(n) * 0.09));
+        mesh.rotation.y = n;
+        this.add(mesh);
+        return mesh;
+      });
+      this.targets.push(meshes);
+      this.targetDrop.push(meshes.map(() => 0));
+    });
+    for (const target of this.table.standups) {
+      const face = this.standard({ map: this.texture(paintTargetFace(target.colour, target.symbol)), roughness: 0.35 });
+      const side = this.standard({ color: "#f0f0ff", roughness: 0.4 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, target.half * 2 - 0.04), [face, side, side, side, side, side]);
+      const n = (target.normal * Math.PI) / 180;
+      mesh.position.set(wx(target.x - Math.cos(n) * 0.06), 0.25, wz(target.y - Math.sin(n) * 0.06));
+      mesh.rotation.y = n;
+      this.add(mesh);
       this.standups.push(mesh);
     }
   }
 
-  private buildSpinner(): THREE.Group {
-    const chrome = this.chrome();
-    const width = SPINNER.right - SPINNER.left;
-    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, width, 8), chrome);
-    wire.rotation.z = Math.PI / 2;
-    wire.position.set(wx(SPINNER.left + width / 2), 0.62, wz(SPINNER.y));
-    this.scene.add(wire);
-    const group = new THREE.Group();
-    group.position.copy(wire.position);
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(width - 0.25, 0.36, 0.025), this.standard({ color: "#ffe9a8", metalness: 0.9, roughness: 0.25 }));
-    plate.position.y = -0.2;
-    plate.castShadow = true;
-    group.add(plate);
-    this.scene.add(group);
-    return group;
+  private buildSpinners() {
+    for (const spinner of this.table.spinners) {
+      const width = spinner.right - spinner.left;
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, width, 8), this.chrome());
+      wire.rotation.z = Math.PI / 2;
+      wire.position.set(wx(spinner.left + width / 2), 0.62, wz(spinner.y));
+      this.scene.add(wire);
+      const group = new THREE.Group();
+      group.position.copy(wire.position);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(width - 0.25, 0.36, 0.025), this.standard({ color: "#ffe9a8", metalness: 0.9, roughness: 0.25 }));
+      plate.position.y = -0.2;
+      group.add(plate);
+      this.spinners.push(this.add(group));
+    }
   }
 
-  private buildHole(): THREE.ShaderMaterial {
+  private buildHoles() {
+    for (const hole of this.table.holes) {
+      if (hole.rides) continue;
+      if (hole.kind === "vortex") {
+        this.holes.push(this.buildVortex(hole.x, hole.y));
+        continue;
+      }
+      // A scoop: a dark hole with a metal rim.
+      const pit = new THREE.Mesh(new THREE.CircleGeometry(hole.capture + 0.06, 32), this.basic("#020204"));
+      pit.rotation.x = -Math.PI / 2;
+      pit.position.set(wx(hole.x), 0.008, wz(hole.y));
+      this.scene.add(pit);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(hole.capture + 0.08, 0.035, 8, 32), this.chrome());
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(wx(hole.x), 0.02, wz(hole.y));
+      this.scene.add(rim);
+    }
+  }
+
+  private buildVortex(x: number, y: number): THREE.ShaderMaterial {
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -549,43 +559,171 @@ export class PinballScene {
     this.materials.push(material);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1.05, 96), material);
     disc.rotation.x = -Math.PI / 2;
-    disc.position.set(wx(BLACK_HOLE.x), 0.012, wz(BLACK_HOLE.y));
+    disc.position.set(wx(x), 0.012, wz(y));
     disc.renderOrder = 1;
     this.scene.add(disc);
     return material;
   }
 
-  private addLamp(id: string, shape: THREE.Shape | number, x: number, y: number, colour: string, angle = 0) {
-    const geometry = typeof shape === "number" ? new THREE.CircleGeometry(shape, 32) : new THREE.ShapeGeometry(shape);
-    const lampColour = new THREE.Color(colour);
-    const material = this.basic(lampColour.clone().multiplyScalar(0.2), {
-      transparent: true,
-      opacity: 0.95,
-      depthWrite: false,
-      map: typeof shape === "number" ? this.lensTexture() : null,
+  /** Wire ramps: two chrome rails for the ball to ride, a pair under it, posts holding it up and a plastic entrance. */
+  private buildRamps() {
+    this.table.ramps.forEach((ramp, index) => {
+      const total = rampPoint(this.table, index, 0).total;
+      const samples: Array<{ x: number; y: number; z: number; nx: number; ny: number }> = [];
+      for (let s = 0; s <= total + 0.001; s += 0.12) {
+        const point = rampPoint(this.table, index, s);
+        samples.push({ x: point.x, y: point.y, z: point.z, nx: -point.dy, ny: point.dx });
+      }
+      const rail = (side: number, lift: number) =>
+        new THREE.CatmullRomCurve3(samples.map((point) => new THREE.Vector3(wx(point.x + point.nx * side), point.z + lift, wz(point.y + point.ny * side))));
+      const tubes = [
+        new THREE.TubeGeometry(rail(0.33, BALL_RADIUS + 0.08), samples.length * 2, 0.028, 6),
+        new THREE.TubeGeometry(rail(-0.33, BALL_RADIUS + 0.08), samples.length * 2, 0.028, 6),
+        new THREE.TubeGeometry(rail(0.16, 0.02), samples.length * 2, 0.024, 6),
+        new THREE.TubeGeometry(rail(-0.16, 0.02), samples.length * 2, 0.024, 6),
+      ];
+      this.add(new THREE.Mesh(mergeGeometries(tubes), this.chrome()));
+      tubes.forEach((tube) => tube.dispose());
+      // Supports every so often where the ramp is off the floor.
+      const posts: THREE.BufferGeometry[] = [];
+      samples.forEach((point, i) => {
+        if (i % 14 !== 7 || point.z < 0.35) return;
+        const post = new THREE.CylinderGeometry(0.035, 0.035, point.z, 8);
+        post.translate(wx(point.x), point.z / 2, wz(point.y));
+        posts.push(post);
+      });
+      if (posts.length) this.add(new THREE.Mesh(mergeGeometries(posts), this.chrome()));
+      // A coloured plastic entrance ramp leading up from the playfield.
+      const colour = new THREE.Color(ramp.colour);
+      const entry = samples.slice(0, 9);
+      const shape: number[] = [];
+      for (let i = 0; i + 1 < entry.length; i += 1) {
+        const a = entry[i];
+        const b = entry[i + 1];
+        for (const [p, q] of [[a, b]]) {
+          const quad = [
+            [p.x + p.nx * 0.42, p.z, p.y + p.ny * 0.42],
+            [p.x - p.nx * 0.42, p.z, p.y - p.ny * 0.42],
+            [q.x - q.nx * 0.42, q.z, q.y - q.ny * 0.42],
+            [q.x + q.nx * 0.42, q.z, q.y + q.ny * 0.42],
+          ].map(([x, z, y]) => [wx(x), z + 0.01, wz(y)]);
+          shape.push(...quad[0], ...quad[1], ...quad[2], ...quad[0], ...quad[2], ...quad[3]);
+        }
+      }
+      const entryGeometry = new THREE.BufferGeometry();
+      entryGeometry.setAttribute("position", new THREE.Float32BufferAttribute(shape, 3));
+      entryGeometry.computeVertexNormals();
+      const entryMaterial = this.standard({ color: colour, emissive: colour, emissiveIntensity: 0.3, transparent: true, opacity: 0.8, roughness: 0.15, side: THREE.DoubleSide });
+      this.scene.add(new THREE.Mesh(entryGeometry, entryMaterial));
     });
-    // A thin bright rim round each round lamp, like the edge of a plastic insert.
-    if (typeof shape === "number") {
-      const rim = new THREE.Mesh(new THREE.RingGeometry(shape, shape + 0.035, 32), this.rimMaterial());
-      rim.rotation.x = -Math.PI / 2;
-      rim.position.set(wx(x), 0.005, wz(y));
-      this.scene.add(rim);
+  }
+
+  private buildDiscs() {
+    for (const disc of this.table.discs) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext("2d")!;
+      const colours = ["#ffd23f", "#38b6ff", "#ff6a2a", "#5fd068", "#d27bff", "#ff4fd8"];
+      for (let i = 0; i < 12; i += 1) {
+        ctx.fillStyle = colours[i % colours.length];
+        ctx.beginPath();
+        ctx.moveTo(128, 128);
+        ctx.arc(128, 128, 126, (i / 12) * Math.PI * 2, ((i + 1) / 12) * Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(128, 128, 34, 0, Math.PI * 2);
+      ctx.fill();
+      paintCreature(ctx, 0, 128, 128, 24);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(disc.r, disc.r, 0.02, 48), this.standard({ map: this.texture(canvas), roughness: 0.3, metalness: 0.1 }));
+      mesh.position.set(wx(disc.x), 0.01, wz(disc.y));
+      this.scene.add(mesh);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(disc.r + 0.03, 0.03, 8, 48), this.chrome());
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(wx(disc.x), 0.02, wz(disc.y));
+      this.scene.add(ring);
+      this.discs.push(mesh);
     }
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.rotation.z = angle;
-    mesh.position.set(wx(x), 0.006, wz(y));
-    mesh.renderOrder = 2;
-    this.scene.add(mesh);
-    // A soft halo round the lamp, so it glows even without the bloom effect.
-    const size = typeof shape === "number" ? shape * 3.4 : 1.4;
-    const halo = this.basic(lampColour, { transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, map: this.haloTexture() });
-    const haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), halo);
-    haloMesh.rotation.x = -Math.PI / 2;
-    haloMesh.position.set(wx(x), 0.01, wz(y));
-    haloMesh.renderOrder = 3;
-    this.scene.add(haloMesh);
-    this.lamps.push({ id, material, halo, colour: lampColour, order: y * 0.7 + x * 0.2 });
+  }
+
+  /** The moving shark and the Catch Orb, built from simple shapes. */
+  private buildToys() {
+    const mover = this.table.movers.find((entry) => entry.id === "shark");
+    if (mover) {
+      const group = new THREE.Group();
+      const skin = this.standard({ color: "#5d7388", roughness: 0.45, metalness: 0.1 });
+      const belly = this.standard({ color: "#eef2f5", roughness: 0.5 });
+      const dark = this.basic("#150608");
+      const body = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), skin);
+      body.scale.set(0.62, 0.45, 1.05);
+      body.position.set(0, 0.45, -0.15);
+      const under = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), belly);
+      under.scale.set(0.55, 0.3, 0.95);
+      under.position.set(0, 0.32, -0.05);
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 4), skin);
+      fin.scale.set(0.35, 1, 1);
+      fin.rotation.x = -0.35;
+      fin.position.set(0, 1.0, -0.35);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 4), skin);
+      tail.scale.set(0.3, 1, 1);
+      tail.rotation.x = Math.PI / 2;
+      tail.position.set(0, 0.55, -1.35);
+      const jaw = new THREE.Group();
+      jaw.position.set(0, 0.35, 0.7);
+      const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), dark);
+      mouth.rotation.x = Math.PI / 2;
+      mouth.scale.set(1, 1, 0.5);
+      jaw.add(mouth);
+      const teeth = this.standard({ color: "#ffffff", roughness: 0.3 });
+      for (let i = 0; i < 9; i += 1) {
+        const a = Math.PI * (0.1 + (0.8 * i) / 8);
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 4), teeth);
+        tooth.position.set(Math.cos(a) * 0.3, -0.02, Math.sin(a) * 0.12);
+        tooth.rotation.x = Math.PI;
+        jaw.add(tooth);
+      }
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), dark);
+        eye.position.set(side * 0.38, 0.62, 0.45);
+        group.add(eye);
+      }
+      group.add(body, under, fin, tail, jaw);
+      this.shark = { group: this.add(group), jaw };
+    }
+    if (this.table.id === "monster") {
+      const group = new THREE.Group();
+      const shell = this.standard({ color: "#18c6d6", roughness: 0.15, metalness: 0.2, emissive: "#0a6a7a", emissiveIntensity: 0.3 });
+      const band = this.standard({ color: "#ffc23a", roughness: 0.2, metalness: 0.6 });
+      const top = new THREE.Mesh(new THREE.SphereGeometry(0.45, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), shell);
+      const bottom = new THREE.Mesh(new THREE.SphereGeometry(0.45, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), shell);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.1, 32), band);
+      const star = new THREE.Mesh(new THREE.CircleGeometry(0.14, 5), this.basic("#ffffff"));
+      star.position.set(0, 0, 0.465);
+      group.add(top, bottom, ring, star);
+      group.position.set(wx(CATCH_ORB.x), 0.85, wz(CATCH_ORB.y + 0.75));
+      this.orb = this.add(group);
+    }
+  }
+
+  /** Little star-shaped buttons where the rollover switches are. */
+  private buildRollovers() {
+    const star = new THREE.Shape();
+    for (let i = 0; i < 10; i += 1) {
+      const r = i % 2 ? 0.07 : 0.17;
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      if (i === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const geometry = new THREE.ShapeGeometry(star);
+    for (const rollover of this.table.rollovers) {
+      if (!rollover.id.startsWith("lane")) continue;
+      const mesh = new THREE.Mesh(geometry, this.chrome());
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(wx(rollover.x), 0.015, wz(rollover.y));
+      this.scene.add(mesh);
+    }
   }
 
   private lens: THREE.Texture | null = null;
@@ -603,12 +741,6 @@ export class PinballScene {
     ctx.fillRect(0, 0, 64, 64);
     this.lens = this.texture(canvas);
     return this.lens;
-  }
-
-  private rim: THREE.MeshBasicMaterial | null = null;
-  private rimMaterial(): THREE.MeshBasicMaterial {
-    if (!this.rim) this.rim = this.basic("#5a5a78", { transparent: true, opacity: 0.8, depthWrite: false });
-    return this.rim;
   }
 
   private haloCanvas: THREE.Texture | null = null;
@@ -629,51 +761,54 @@ export class PinballScene {
   }
 
   private buildLamps() {
-    const arrow = (size: number) => {
-      const s = new THREE.Shape();
-      s.moveTo(0, size * 0.55);
-      s.lineTo(size * 0.42, -size * 0.1);
-      s.lineTo(size * 0.16, -size * 0.1);
-      s.lineTo(size * 0.16, -size * 0.5);
-      s.lineTo(-size * 0.16, -size * 0.5);
-      s.lineTo(-size * 0.16, -size * 0.1);
-      s.lineTo(-size * 0.42, -size * 0.1);
-      s.closePath();
-      return s;
-    };
-    const rect = (w: number, h: number) => {
-      const s = new THREE.Shape();
-      s.moveTo(-w / 2, -h / 2);
-      s.lineTo(w / 2, -h / 2);
-      s.lineTo(w / 2, h / 2);
-      s.lineTo(-w / 2, h / 2);
-      s.closePath();
-      return s;
-    };
-    this.addLamp("shootAgain", 0.3, FIELD_MIDDLE, 3.25, "#ff3048");
-    for (let i = 0; i < 5; i += 1) this.addLamp(`bonus${i + 2}`, 0.17, FIELD_MIDDLE - 1 + i * 0.5, 4.2, "#ffd23f");
-    this.addLamp("extraBall", 0.25, FIELD_MIDDLE, 5.05, "#ff8a1f");
-    this.addLamp("lock1", 0.2, FIELD_MIDDLE - 0.38, 6.2, "#3dff8a");
-    this.addLamp("lock2", 0.2, FIELD_MIDDLE + 0.38, 6.2, "#3dff8a");
-    this.addLamp("lockArrow", arrow(0.75), FIELD_MIDDLE, 7.25, "#3dff8a");
-    MISSIONS.forEach((mission, index) => {
-      const a = ((-90 + 30 + index * 60) * Math.PI) / 180;
-      this.addLamp(`mission-${mission.id}`, 0.2, BLACK_HOLE.x + Math.cos(a) * 1.35, BLACK_HOLE.y + Math.sin(a) * 1.35, MISSION_COLOURS[mission.id]);
-    });
-    this.addLamp("orbitArrow", arrow(0.8), 2.2, 8.15, this.palette.neon, Math.PI / 4);
-    DROP_TARGETS.forEach((target, index) => this.addLamp(`target${index}`, rect(0.16, 0.42), 8.38, target.y, "#ff4fd8"));
-    STANDUPS.forEach((target, index) => this.addLamp(`comet${index}`, 0.15, 1.95, target.y, "#38e8ff"));
-    this.addLamp("superSpinner", 0.17, 0.65, 10.75, "#ffe23f");
-    TOP_LANES.forEach((lane, index) => this.addLamp(`lane${index}`, 0.19, lane.x, 16.3, "#8fd8ff"));
-    INLANES.forEach((lane, index) => this.addLamp(`inlane${index}`, 0.14, lane.x, 5.05, "#ff4fd8"));
-    OUTLANES.forEach((lane, index) => this.addLamp(`outlane${index}`, 0.14, lane.x, 4.75, "#ffd23f"));
+    const rim = this.basic("#5a5a78", { transparent: true, opacity: 0.8, depthWrite: false });
+    for (const def of this.table.lamps) {
+      let geometry: THREE.BufferGeometry;
+      if (def.shape === "circle") geometry = new THREE.CircleGeometry(def.size, 32);
+      else if (def.shape === "rect") {
+        geometry = new THREE.PlaneGeometry(def.size, def.size * 2.6);
+      } else {
+        const size = def.size;
+        const s = new THREE.Shape();
+        s.moveTo(0, size * 0.55);
+        s.lineTo(size * 0.42, -size * 0.1);
+        s.lineTo(size * 0.16, -size * 0.1);
+        s.lineTo(size * 0.16, -size * 0.5);
+        s.lineTo(-size * 0.16, -size * 0.5);
+        s.lineTo(-size * 0.16, -size * 0.1);
+        s.lineTo(-size * 0.42, -size * 0.1);
+        s.closePath();
+        geometry = new THREE.ShapeGeometry(s);
+      }
+      const colour = new THREE.Color(def.colour);
+      const material = this.basic(colour.clone().multiplyScalar(0.2), { transparent: true, opacity: 0.95, depthWrite: false, map: def.shape === "circle" ? this.lensTexture() : null });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = ((def.angle ?? 0) * Math.PI) / 180;
+      mesh.position.set(wx(def.x), 0.006, wz(def.y));
+      mesh.renderOrder = 2;
+      this.scene.add(mesh);
+      if (def.shape === "circle") {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(def.size, def.size + 0.035, 32), rim);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(wx(def.x), 0.005, wz(def.y));
+        this.scene.add(ring);
+      }
+      const size = def.shape === "circle" ? def.size * 3.4 : 1.4;
+      const halo = this.basic(colour, { transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, map: this.haloTexture() });
+      const haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), halo);
+      haloMesh.rotation.x = -Math.PI / 2;
+      haloMesh.position.set(wx(def.x), 0.01, wz(def.y));
+      haloMesh.renderOrder = 3;
+      this.scene.add(haloMesh);
+      this.lamps.push({ id: def.id, material, halo, colour, order: def.y * 0.7 + def.x * 0.2 });
+    }
   }
 
   private buildFlippers() {
     const plastic = this.standard({ color: "#f7f7ff", roughness: 0.28, metalness: 0.05 });
     const rubber = this.standard({ color: "#e8243a", roughness: 0.55 });
-    const chrome = this.chrome();
-    for (const def of FLIPPERS) {
+    for (const def of this.table.flippers) {
       const group = new THREE.Group();
       group.position.set(wx(def.pivot.x), 0, wz(def.pivot.y));
       const outline = (grow: number) => flipperShape(def.length, def.baseRadius + grow, def.tipRadius + grow);
@@ -683,23 +818,16 @@ export class PinballScene {
       const band = new THREE.ExtrudeGeometry(outline(0), { depth: 0.12, bevelEnabled: false, curveSegments: 20 });
       band.rotateX(-Math.PI / 2);
       band.translate(0, 0.12, 0);
-      const bodyMesh = new THREE.Mesh(body, plastic);
-      const bandMesh = new THREE.Mesh(band, rubber);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 16), chrome);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 16), this.chrome());
       cap.position.y = 0.38;
-      for (const mesh of [bodyMesh, bandMesh, cap]) {
-        mesh.castShadow = true;
-        group.add(mesh);
-      }
-      this.scene.add(group);
-      this.flippers.push(group);
+      group.add(new THREE.Mesh(body, plastic), new THREE.Mesh(band, rubber), cap);
+      this.flippers.push(this.add(group));
     }
   }
 
   private buildPlunger(): { group: THREE.Group; spring: THREE.Mesh } {
     const group = new THREE.Group();
-    const chrome = this.chrome();
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.4, 12), chrome);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.4, 12), this.chrome());
     rod.rotation.x = Math.PI / 2;
     rod.position.z = 1.2;
     const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 20), this.standard({ color: "#1a1a22", roughness: 0.5 }));
@@ -714,19 +842,19 @@ export class PinballScene {
       const t = i / 160;
       coil.push(new THREE.Vector3(Math.cos(t * Math.PI * 24) * 0.16, Math.sin(t * Math.PI * 24) * 0.16, t));
     }
-    const spring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 320, 0.025, 6), chrome);
+    const spring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 320, 0.025, 6), this.chrome());
     spring.position.set(wx(LANE_X), 0.27, wz(PLUNGER_REST) + 0.2);
     this.scene.add(group, spring);
     return { group, spring };
   }
 
   private buildBalls() {
-    const chrome = this.standard({ color: "#ffffff", metalness: 1, roughness: this.environment ? 0.06 : 0.25, envMapIntensity: 1.3 });
+    this.ballMaterial = this.standard({ color: "#ffffff", metalness: 1, roughness: this.environment ? 0.05 : 0.25, envMapIntensity: 1.3 });
     const shadowMaterial = this.basic("#000000", { map: this.texture(paintShadow()), transparent: true, depthWrite: false, opacity: 0.8 });
     shadowMaterial.toneMapped = true;
-    const trailMaterial = (i: number) => this.basic(new THREE.Color(this.palette.neon).multiplyScalar(1.5), { transparent: true, opacity: 0.28 * (1 - i / TRAIL), blending: THREE.AdditiveBlending, depthWrite: false });
+    const trailMaterial = (i: number) => this.basic(new THREE.Color(this.palette.neon).multiplyScalar(1.5), { transparent: true, opacity: 0.22 * (1 - i / TRAIL), blending: THREE.AdditiveBlending, depthWrite: false });
     for (let i = 0; i < MAX_BALLS; i += 1) {
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 48, 32), chrome);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 48, 32), this.ballMaterial);
       ball.castShadow = true;
       ball.visible = false;
       this.scene.add(ball);
@@ -761,9 +889,8 @@ export class PinballScene {
   }
 
   private placeCamera() {
-    // Stand at the front of the machine looking down the table, and step back until the whole table fits.
-    const aspect = this.camera.aspect;
-    const distance = aspect < 1.2 ? 44 : 35.5;
+    // Stand at the front of the machine looking down the table, far enough back to see all of it.
+    const distance = this.camera.aspect < 1.2 ? 44 : 35.5;
     const tilt = (58 * Math.PI) / 180;
     this.camera.position.set(0, Math.sin(tilt) * distance, Math.cos(tilt) * distance + 0.9);
     this.camera.lookAt(0, 0, 0.9);
@@ -784,6 +911,21 @@ export class PinballScene {
       this.key.shadow.map?.dispose();
       (this.key.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null;
     }
+    // Live reflections in the ball on the better settings.
+    if (level >= 2 && this.floatTargets && !this.cubeCamera) {
+      this.cubeTarget = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      this.cubeCamera = new THREE.CubeCamera(0.05, 40, this.cubeTarget);
+      this.scene.add(this.cubeCamera);
+      this.ballMaterial.envMap = this.cubeTarget.texture;
+      this.ballMaterial.needsUpdate = true;
+    } else if (level < 2 && this.cubeCamera) {
+      this.scene.remove(this.cubeCamera);
+      this.cubeTarget?.dispose();
+      this.cubeCamera = null;
+      this.cubeTarget = null;
+      this.ballMaterial.envMap = null;
+      this.ballMaterial.needsUpdate = true;
+    }
   }
 
   getQuality(): Quality {
@@ -794,49 +936,63 @@ export class PinballScene {
   render(game: Game | null, dt: number, events: GameEvent[]) {
     this.clock += dt;
     const now = this.clock;
-    for (const event of events) this.react(event, game);
+    for (const event of events) this.react(event);
+    const ago = (key: string) => (game ? since(game, key) : 99);
 
-    const time = game?.time ?? 0;
-    // Flippers.
-    FLIPPERS.forEach((def, index) => {
-      const angle = game ? game.flippers[index].angle : (def.restAngle * Math.PI) / 180;
-      this.flippers[index].rotation.y = angle;
+    this.table.flippers.forEach((def, index) => {
+      this.flippers[index].rotation.y = game ? game.flippers[index].angle : (def.restAngle * Math.PI) / 180;
     });
-
-    // Bumpers flash and their skirts jump when hit.
     this.bumpers.forEach((bumper, index) => {
-      const since = game ? time - game.flash.bumpers[index] : 9;
-      const hit = Math.max(0, 1 - since / 0.18);
+      const hit = Math.max(0, 1 - ago(`bumper${index}`) / 0.18);
       bumper.body.emissiveIntensity = 0.45 + hit * 3.5;
       bumper.ring.color.copy(bumper.colour).multiplyScalar(1.2 + hit * 4);
       bumper.skirt.position.y = 0.13 - hit * 0.06;
       bumper.light.intensity = hit * 18;
     });
     this.slings.forEach((sling, index) => {
-      const since = game ? time - game.flash.slings[index] : 9;
-      const hit = Math.max(0, 1 - since / 0.15);
+      const hit = Math.max(0, 1 - ago(`sling${index}`) / 0.15);
       sling.plate.emissiveIntensity = 0.25 + hit * 3;
       sling.light.intensity = hit * 10;
-      sling.band.scale.setScalar(1);
     });
-
-    // Drop targets sink into the playfield and pop back up.
-    this.targets.forEach((mesh, index) => {
-      const down = game ? game.targets[index] : false;
-      this.targetDrop[index] += ((down ? 1 : 0) - this.targetDrop[index]) * Math.min(1, dt * (down ? 30 : 14));
-      mesh.position.y = 0.26 - this.targetDrop[index] * 0.56;
-    });
+    this.targets.forEach((meshes, bank) =>
+      meshes.forEach((mesh, index) => {
+        const down = game ? game.banks[bank][index] : false;
+        const drop = this.targetDrop[bank];
+        drop[index] += ((down ? 1 : 0) - drop[index]) * Math.min(1, dt * (down ? 30 : 14));
+        mesh.position.y = 0.26 - drop[index] * 0.56;
+      }),
+    );
     this.standups.forEach((mesh, index) => {
-      const since = game ? time - game.flash.standups[index] : 9;
-      mesh.rotation.z = since < 0.4 ? Math.sin(since * 50) * 0.18 * (1 - since / 0.4) : 0;
+      const s = ago(`standup-${this.table.standups[index].id}`);
+      mesh.rotation.z = s < 0.4 ? Math.sin(s * 50) * 0.18 * (1 - s / 0.4) : 0;
     });
+    this.spinners.forEach((group, index) => {
+      if (game) group.rotation.x = -game.spinners[index].angle;
+    });
+    const vortex = this.table.holes.find((hole) => hole.kind === "vortex");
+    this.holes.forEach((material) => {
+      material.uniforms.time.value = now;
+      const state = game?.state as { lockLit?: boolean } | undefined;
+      material.uniforms.boost.value = Math.max(0, 1 - ago(`hole-${vortex?.id}`) / 1.2) + (state?.lockLit || game?.multiball ? 0.25 + 0.25 * Math.sin(now * 6) : 0);
+    });
+    this.discs.forEach((mesh) => (mesh.rotation.y = game ? game.discAngle : now * 2));
+    if (this.shark) {
+      const mover = this.table.movers[0];
+      const time = game?.time ?? now;
+      const x = moverX(mover, time);
+      const hit = ago(`mover-${mover.id}`);
+      this.shark.group.position.set(wx(x), 0, wz(mover.y));
+      this.shark.group.rotation.y = Math.sin(time * 2) * 0.12 + (hit < 0.4 ? Math.sin(hit * 40) * 0.2 : 0);
+      const open = game && game.rules.holeOpen ? game.rules.holeOpen(game, "mouth") : false;
+      const target = open ? 0.55 + Math.sin(now * 6) * 0.1 : 0.05;
+      this.shark.jaw.rotation.x += (target - this.shark.jaw.rotation.x) * Math.min(1, dt * 8);
+    }
+    if (this.orb) {
+      const catching = ago("hole-catchOrb");
+      this.orb.rotation.y = now * 0.8;
+      this.orb.rotation.z = catching < 1.6 ? Math.sin(catching * 25) * 0.35 * (1 - catching / 1.6) : 0;
+    }
 
-    if (game) this.spinner.rotation.x = -game.spinner.angle;
-    const holeSince = game ? time - game.flash.hole : 9;
-    this.hole.uniforms.time.value = now;
-    this.hole.uniforms.boost.value = Math.max(0, 1 - holeSince / 1.2) + (game?.lockLit || game?.multiball ? 0.25 + 0.25 * Math.sin(now * 6) : 0);
-
-    // The plunger pulls back, squashing its spring.
     const top = game ? plungerTop(game) : PLUNGER_REST;
     this.plunger.position.z = wz(top);
     this.spring.position.z = wz(top) + 0.2;
@@ -845,12 +1001,21 @@ export class PinballScene {
     this.updateBalls(game, dt);
     this.updateLamps(game, now);
 
-    // A little camera shake on big moments.
     this.placeCamera();
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 3);
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.25;
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.15;
+    }
+
+    // Refresh the ball's reflection every other frame, with the balls hidden so it doesn't see itself.
+    const first = this.balls.find((ball) => ball.visible);
+    if (this.cubeCamera && first && (this.cubeFrame++ & 1) === 0) {
+      this.cubeCamera.position.copy(first.position);
+      this.balls.forEach((ball) => (ball.userData.shown = ball.visible));
+      this.balls.forEach((ball) => (ball.visible = false));
+      this.cubeCamera.update(this.renderer, this.scene);
+      this.balls.forEach((ball) => (ball.visible = ball.userData.shown as boolean));
     }
 
     if (this.composer && this.quality >= 1) {
@@ -859,28 +1024,24 @@ export class PinballScene {
     } else this.renderer.render(this.scene, this.camera);
   }
 
-  private react(event: GameEvent, game: Game | null) {
-    const time = game?.time ?? 0;
+  private react(event: GameEvent) {
     switch (event.kind) {
       case "multiball":
       case "jackpot":
       case "superJackpot":
-      case "galaxyMaster":
       case "skillShot":
         this.showUntil = this.clock + 1.4;
         this.shake = Math.max(this.shake, 0.6);
+        break;
+      case "award":
+        if (event.value >= 1_000_000) this.showUntil = this.clock + 1.4;
         break;
       case "tilt":
         this.shake = 1;
         break;
       case "bumper":
+      case "mover":
         this.shake = Math.max(this.shake, 0.08);
-        break;
-      case "inlane":
-        this.laneFlash.inlane[event.index] = time;
-        break;
-      case "outlane":
-        this.laneFlash.outlane[event.index] = time;
         break;
       default:
     }
@@ -902,25 +1063,35 @@ export class PinballScene {
       }
       seen.add(ball.id);
       let scale = 1;
-      let lift = BALL_RADIUS;
-      if (ball.state === "hole") {
+      let lift = BALL_RADIUS + ball.z;
+      let x = ball.x;
+      let y = ball.y;
+      if (ball.state === "hole" && game) {
         scale = Math.max(0.15, 1 - ball.holeTime / 0.55);
         lift = BALL_RADIUS * scale - (1 - scale) * 0.3;
+        const hole = this.table.holes.find((entry) => entry.id === ball.hole);
+        if (hole?.rides) {
+          const at = holeAt(game, hole);
+          x = at.x;
+          y = at.y;
+          lift = 0.4 * scale;
+        }
       }
       mesh.visible = true;
       mesh.scale.setScalar(scale);
-      mesh.position.set(wx(ball.x), lift, wz(ball.y));
+      mesh.position.set(wx(x), lift, wz(y));
       mesh.rotation.x += (-ball.vy * dt) / BALL_RADIUS;
       mesh.rotation.z += (-ball.vx * dt) / BALL_RADIUS;
       shadow.visible = ball.state !== "hole";
-      shadow.position.set(wx(ball.x) + 0.08, 0.008, wz(ball.y) - 0.05);
-      // A glowing trail behind a fast ball, spaced by time so it looks the same at any frame rate.
+      // The shadow falls on the floor under a ball on a ramp, softer and further off.
+      shadow.position.set(wx(x) + 0.08 + ball.z * 0.12, 0.008, wz(y) - 0.05 - ball.z * 0.05);
+      shadow.scale.setScalar(1 + ball.z * 0.35);
+      (shadow.material as THREE.MeshBasicMaterial).opacity = 0.8;
       const history = this.history.get(ball.id) ?? [];
-      history.unshift({ x: ball.x, y: ball.y, t: this.clock });
+      history.unshift({ x, y, t: this.clock });
       while (history.length > 2 && history[history.length - 1].t < this.clock - 0.15) history.pop();
       this.history.set(ball.id, history);
-      const speed = Math.hypot(ball.vx, ball.vy);
-      const show = speed > 16 && ball.state === "play";
+      const show = Math.hypot(ball.vx, ball.vy) > 16 && ball.state === "play";
       trail.forEach((ghost, t) => {
         const point = show ? pointAt(history, this.clock - (t + 1) * 0.011) : null;
         ghost.visible = !!point;
@@ -938,35 +1109,17 @@ export class PinballScene {
       for (const lamp of this.lamps) levels.set(lamp.id, Math.max(0, Math.sin(now * 3 - lamp.order * 0.9)) ** 3);
       return levels;
     }
-    if (game.tilted) {
-      for (const lamp of this.lamps) levels.set(lamp.id, 0);
-      return levels;
-    }
+    if (game.tilted) return levels;
     const t = game.time;
     levels.set("shootAgain", game.extraBalls > 0 ? 1 : t < game.ballSaveUntil || !game.launchedThisBall ? blink(game.ballSaveUntil - t < 3 ? 6 : 2) : 0);
     for (let m = 2; m <= 6; m += 1) levels.set(`bonus${m}`, game.bonusMultiplier >= m ? 1 : 0);
-    levels.set("extraBall", game.extraBallLit ? blink(3) : 0);
-    levels.set("lock1", game.locks >= 1 ? 1 : game.lockLit && game.locks === 0 ? blink(3) : 0);
-    levels.set("lock2", game.locks >= 2 ? 1 : game.lockLit && game.locks === 1 ? blink(3) : 0);
-    levels.set("lockArrow", game.lockLit || game.multiball ? blink(game.multiball ? 6 : 4) : 0);
-    for (const mission of MISSIONS) {
-      const done = game.missionsDone.includes(mission.id);
-      levels.set(`mission-${mission.id}`, done ? 1 : game.mission === mission.id ? blink(2.5) : 0);
-    }
-    levels.set("orbitArrow", game.multiball ? blink(6) : game.mission === "mercury" ? blink(2.5) : Math.max(0, 1 - (t - game.flash.orbit) / 0.6));
-    game.targets.forEach((down, index) => levels.set(`target${index}`, down ? 1 : 0));
-    game.standups.forEach((lit, index) => levels.set(`comet${index}`, lit ? 1 : Math.max(0, 1 - (t - game.flash.standups[index]) / 0.3)));
-    const spinnerLeft = game.superSpinnerUntil - t;
-    levels.set("superSpinner", spinnerLeft > 0 ? (spinnerLeft < 5 ? blink(6) : 1) : 0);
     game.lanes.forEach((lit, index) => {
       const skill = index === game.skillLane && (t < game.skillUntil || !game.launchedThisBall);
-      const flash = Math.max(0, 1 - (t - game.flash.lanes[index]) / 0.4);
+      const flash = Math.max(0, 1 - since(game, `lane${index}`) / 0.4);
       levels.set(`lane${index}`, skill ? blink(5) : Math.max(lit ? 1 : 0, flash));
     });
-    [0, 1].forEach((index) => {
-      levels.set(`inlane${index}`, Math.max(0, 1 - (t - this.laneFlash.inlane[index]) / 0.6));
-      levels.set(`outlane${index}`, Math.max(0, 1 - (t - this.laneFlash.outlane[index]) / 0.8));
-    });
+    for (const id of ["inlane0", "inlane1", "outlane0", "outlane1"]) levels.set(id, Math.max(0, 1 - since(game, id) / 0.7));
+    for (const [id, level] of Object.entries(game.rules.lamps(game, blink))) levels.set(id, level);
     // Big moments flash every lamp on the table.
     if (this.clock < this.showUntil) {
       const strobe = Math.sin(this.clock * 40) > 0 ? 1 : 0.1;
@@ -991,10 +1144,31 @@ export class PinballScene {
     });
     for (const material of this.materials) material.dispose();
     for (const texture of this.textures) texture.dispose();
+    this.cubeTarget?.dispose();
     this.environment?.dispose();
     this.composer?.dispose();
     this.renderer.dispose();
   }
+}
+
+/** Wood grain for the cabinet's inside walls. */
+function paintWood(): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#b07a50";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 70; i += 1) {
+    ctx.strokeStyle = `rgba(${60 + Math.random() * 40}, ${30 + Math.random() * 20}, 10, ${0.15 + Math.random() * 0.25})`;
+    ctx.lineWidth = 1 + Math.random() * 3;
+    ctx.beginPath();
+    const y = Math.random() * 256;
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= 256; x += 16) ctx.lineTo(x, y + Math.sin(x * 0.03 + i) * 4);
+    ctx.stroke();
+  }
+  return canvas;
 }
 
 // ---------- Shapes ----------

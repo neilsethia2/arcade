@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import "@fontsource/fredoka/latin-500.css";
 import "@fontsource/fredoka/latin-700.css";
-import { countPlay, myBest, submitScore } from "../../services/actions";
+import { countPlay, myBest, myGameValue, saveGameValue, submitScore } from "../../services/actions";
 import { playSound, type SoundName } from "../../services/sound";
 import { useAnimationLoop, useEscape, useKeys, useLookAway, useSkin } from "../shared";
 import type { LookId } from "./art";
 import { DotMatrix, grouped, type DmdScreen } from "./dmd";
-import { BALLS_PER_GAME, STEP, missionInfo, newGame, step, type Game, type GameEvent, type Input } from "./engine";
+import { BALLS_PER_GAME, STEP, newGame, step, type Game, type GameEvent, type Input } from "./engine";
 import { PinballScene, type Quality } from "./scene";
+import { TABLES, tableEntry } from "./tables";
+import type { TableId } from "./tables/types";
 import "./pinball.css";
 
 /**
@@ -37,9 +39,12 @@ export function PinballGame() {
   const skin = (useSkin("pinball") as LookId) || "galaxy";
   const [phase, setPhase] = useState<Phase>("ready");
   const [paused, setPaused] = useState(false);
-  const [hud, setHud] = useState({ ball: 1, extra: 0, mission: "", task: "", progress: 0, goal: 1, done: 0, multiball: false });
+  const [tableId, setTableId] = useState<TableId>(() => TABLES[Math.min(TABLES.length - 1, myGameValue("pinball", "table") ?? 0)].table.id);
+  const entry = tableEntry(tableId);
+  const [hud, setHud] = useState({ ball: 1, extra: 0, title: "", task: "", progress: 0, goal: 1 });
   const [final, setFinal] = useState<{ score: number; best: boolean } | null>(null);
-  const [best, setBest] = useState(() => myBest("pinball", "score") ?? 0);
+  const [bests, setBests] = useState(() => Object.fromEntries(TABLES.map((t) => [t.table.id, myBest("pinball", t.board) ?? 0])) as Record<TableId, number>);
+  const best = bests[tableId] ?? 0;
   const [showFps, setShowFps] = useState(false);
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -65,7 +70,7 @@ export function PinballGame() {
   useEffect(() => {
     if (!canvas.current) return;
     const element = canvas.current;
-    const view = new PinballScene(element, skin === "nova" ? "nova" : "galaxy");
+    const view = new PinballScene(element, tableEntry(tableId).table, skin === "nova" ? "nova" : "galaxy");
     view.setQuality(quality.current, true);
     scene.current = view;
     const fit = () => view.resize(element.clientWidth, element.clientHeight);
@@ -78,7 +83,7 @@ export function PinballGame() {
       view.dispose();
       scene.current = null;
     };
-  }, [skin]);
+  }, [skin, tableId]);
 
   useEffect(() => {
     dmd.current = new DotMatrix();
@@ -92,7 +97,7 @@ export function PinballGame() {
 
   const start = useCallback(() => {
     window.clearTimeout(overTimer.current);
-    game.current = newGame();
+    game.current = newGame(entry.table, entry.rules);
     held.current = { left: false, right: false, plunger: false };
     spare.current = 0;
     message.current = null;
@@ -102,7 +107,14 @@ export function PinballGame() {
     countPlay("pinball");
     playSound("pbMission");
     say(["BALL 1", "PULL BACK THE PLUNGER"], 3, 1);
-  }, [say]);
+  }, [say, entry]);
+
+  const chooseTable = (id: TableId) => {
+    setTableId(id);
+    game.current = null;
+    saveGameValue("pinball", "table", TABLES.findIndex((t) => t.table.id === id));
+    playSound("tap");
+  };
 
   useEscape(
     useCallback(() => {
@@ -126,6 +138,11 @@ export function PinballGame() {
       }
       if (phase !== "playing") {
         if (!event.repeat && (event.code === "Enter" || event.code === "Space")) start();
+        const shift = event.code === "ArrowRight" ? 1 : event.code === "ArrowLeft" ? -1 : 0;
+        if (shift && phase === "ready") {
+          const index = TABLES.findIndex((t) => t.table.id === tableId);
+          chooseTable(TABLES[(index + shift + TABLES.length) % TABLES.length].table.id);
+        }
         return;
       }
       if (event.code === "KeyP") {
@@ -173,6 +190,10 @@ export function PinballGame() {
     if (!current) return;
     for (const event of events) {
       switch (event.kind) {
+        case "show":
+          say(event.lines, event.seconds, event.priority, event.flash);
+          if (event.sound) sound(event.sound as SoundName);
+          break;
         case "flip":
           sound("pbFlip");
           break;
@@ -187,22 +208,21 @@ export function PinballGame() {
           break;
         case "target":
         case "standup":
+        case "mover":
           sound("pbTarget");
           break;
         case "lane":
         case "inlane":
           sound("pbLane");
           break;
+        case "ramp":
+          sound("pbOrbit");
+          break;
         case "spinner":
           for (let i = 0; i < Math.min(event.spins, 14); i += 1) window.setTimeout(() => playSound("pbSpinner"), i * 38);
           break;
-        case "orbit":
-          sound("pbOrbit");
-          say(["ORBIT", grouped(30_000)], 1.2, 1);
-          break;
         case "hole":
           sound("pbHole");
-          say(["BLACK HOLE", grouped(20_000)], 1.4, 1);
           break;
         case "holeEject":
           sound("pbEject");
@@ -210,69 +230,18 @@ export function PinballGame() {
         case "launch":
           sound("pbLaunch");
           break;
-        case "lanesComplete":
-          sound("pbMission");
-          say([`BONUS ${event.multiplier}X`, "TOP LANES COMPLETE"], 2, 2);
-          break;
-        case "bankComplete":
-          sound("pbMission");
-          say(current.multiball ? ["MOON TARGETS", grouped(50_000)] : ["LOCK IS LIT", "SHOOT THE BLACK HOLE"], 2.2, 2);
-          break;
-        case "comets":
-          sound("pbMission");
-          say(["SUPER SPINNER", "20 SECONDS"], 2, 2);
-          break;
-        case "lock":
-          sound("pbLock");
-          say([`BALL ${event.count} LOCKED`], 2, 3, true);
-          break;
-        case "multiball":
-          sound("pbMultiball");
-          say(["MULTIBALL", "SHOOT THE ORBIT FOR JACKPOTS"], 3, 5, true);
-          break;
-        case "jackpot":
-          sound("pbJackpot");
-          say(["JACKPOT", grouped(event.value)], 2, 5, true);
-          break;
-        case "superJackpot":
-          sound("pbJackpot");
-          say(["SUPER JACKPOT", grouped(event.value)], 2.5, 6, true);
-          break;
         case "skillShot":
           sound("pbSkill");
           say(["SKILL SHOT", grouped(event.value)], 2.2, 4, true);
           break;
-        case "missionStart": {
-          const info = missionInfo(event.id);
-          say([info.name.toUpperCase(), info.task.toUpperCase()], 2.6, 2);
-          break;
-        }
-        case "missionDone":
-          sound("pbJackpot");
-          say([`${missionInfo(event.id).name.toUpperCase()}`, `COMPLETE  ${grouped(event.value)}`], 2.6, 4, true);
-          break;
-        case "galaxyMaster":
-          sound("pbMultiball");
-          say(["GALAXY MASTER", grouped(event.value)], 3.5, 7, true);
-          break;
-        case "extraBallLit":
-          say(["EXTRA BALL", "IS LIT AT THE BLACK HOLE"], 2.4, 3);
-          break;
-        case "extraBall":
-          sound("extraLife");
-          say(["EXTRA BALL"], 2.4, 5, true);
-          break;
         case "ballSaved":
           sound("pbSaved");
-          say(["BALL SAVED"], 2, 4, true);
           break;
         case "tiltWarning":
           sound("pbWarning");
-          say(["DANGER"], 1.2, 6, true);
           break;
         case "tilt":
           sound("pbTilt");
-          say(["TILT"], 4, 8, true);
           break;
         case "drain":
           if (current.balls.length === 0 && current.autoLaunches === 0) sound("pbDrain");
@@ -286,8 +255,8 @@ export function PinballGame() {
         case "gameOver": {
           sound("lose");
           say(["GAME OVER", grouped(event.score)], 60, 9);
-          const newBest = submitScore("pinball", "score", event.score);
-          setBest(myBest("pinball", "score") ?? event.score);
+          const newBest = submitScore("pinball", entry.board, event.score);
+          setBests((old) => ({ ...old, [tableId]: myBest("pinball", entry.board) ?? event.score }));
           if (newBest) window.setTimeout(() => playSound("win"), 700);
           overTimer.current = window.setTimeout(() => {
             setFinal({ score: event.score, best: newBest });
@@ -325,12 +294,11 @@ export function PinballGame() {
     if (message.current && message.current.until > clock.current) return message.current.screen;
     if (!current || phase === "ready") {
       const page = Math.floor(clock.current / 3) % 3;
-      if (page === 0) return { lines: ["PINBALL", "GALAXY"] };
+      if (page === 0) return { lines: [entry.table.name.toUpperCase()] };
       if (page === 1) return { lines: ["HIGH SCORE", grouped(best)] };
       return { lines: ["PRESS ENTER", "TO START"] };
     }
-    const info = missionInfo(current.mission);
-    const footer = Math.floor(clock.current / 4) % 2 === 0 ? `BALL ${current.ballNumber}` : `${info.name.toUpperCase()} ${current.missionProgress}/${info.goal}`;
+    const footer = Math.floor(clock.current / 4) % 2 === 0 ? `BALL ${current.ballNumber}` : current.rules.status(current).footer;
     return { lines: [grouped(current.score), footer] };
   }
 
@@ -355,17 +323,8 @@ export function PinballGame() {
       if (steps === MAX_STEPS) spare.current = 0;
       react(events);
       watchFrameRate(elapsed);
-      const info = missionInfo(current.mission);
-      const next = {
-        ball: current.ballNumber,
-        extra: current.extraBalls,
-        mission: info.name,
-        task: info.task,
-        progress: Math.min(current.missionProgress, info.goal),
-        goal: info.goal,
-        done: current.missionsDone.length,
-        multiball: current.multiball,
-      };
+      const status = current.rules.status(current);
+      const next = { ball: current.ballNumber, extra: current.extraBalls, title: status.title, task: status.task, progress: status.progress, goal: status.goal };
       if (JSON.stringify(next) !== JSON.stringify(hud)) setHud(next);
     }
     view.render(phase === "ready" ? null : current, paused ? 0 : seconds, events);
@@ -395,10 +354,10 @@ export function PinballGame() {
               <p className="pb__note">{ballsLeft === 0 ? "Last ball" : `${ballsLeft} more to come`}{hud.extra > 0 ? " (extra ball)" : ""}</p>
             </div>
             <div className="pb__card">
-              <p className="pb__label">{hud.multiball ? "Multiball" : `Mission ${hud.done + 1}`}</p>
-              <p className="pb__mission">{hud.multiball ? "Jackpots!" : hud.mission}</p>
-              <p className="pb__note">{hud.multiball ? "Orbit = jackpot, black hole = super jackpot" : hud.task}</p>
-              {!hud.multiball && (
+              <p className="pb__label">Now</p>
+              <p className="pb__mission">{hud.title}</p>
+              <p className="pb__note">{hud.task}</p>
+              {hud.goal > 0 && (
                 <div className="pb__meter">
                   <span style={{ width: `${(hud.progress / hud.goal) * 100}%` }} />
                 </div>
@@ -419,6 +378,7 @@ export function PinballGame() {
           <p><kbd>Space</kbd> Hold, let go to launch</p>
           <p><kbd>↑</kbd> Bump the table</p>
           <p><kbd>Esc</kbd> Pause</p>
+          {entry.table.flippers.length > 2 && <p className="pb__note">The top flipper moves with the {entry.table.flippers[2].button} flipper.</p>}
         </div>
         {showFps && (
           <p className="pb__fps">
@@ -430,8 +390,21 @@ export function PinballGame() {
       {phase === "ready" && (
         <div className="pb__overlay">
           <div className="pb__panel">
-            <p className="pb__title">Pinball Galaxy</p>
-            <p className="pb__note">Three balls. Finish missions, lock two balls in the black hole for multiball, and chase the jackpots.</p>
+            <p className="pb__label">Choose a table</p>
+            <div className="pb__tables">
+              {TABLES.map((t) => (
+                <button
+                  key={t.table.id}
+                  type="button"
+                  className={`pb__table-choice${t.table.id === tableId ? " pb__table-choice--on" : ""}`}
+                  onClick={() => chooseTable(t.table.id)}
+                >
+                  <span className="pb__table-name">{t.table.name}</span>
+                  <span className="pb__table-best">Best {grouped(bests[t.table.id] ?? 0)}</span>
+                </button>
+              ))}
+            </div>
+            <p className="pb__note">{entry.table.tagline}</p>
             <button type="button" className="pb__button" onClick={start}>
               Start game <kbd>Enter</kbd>
             </button>
@@ -452,9 +425,13 @@ export function PinballGame() {
         <div className="pb__overlay">
           <div className="pb__panel">
             <p className="pb__title">{final.best ? "New high score!" : "Game over"}</p>
+            <p className="pb__note">{entry.table.name}</p>
             <p className="pb__score">{grouped(final.score)}</p>
             <button type="button" className="pb__button" onClick={start}>
               Play again <kbd>Enter</kbd>
+            </button>
+            <button type="button" className="pb__link" onClick={() => setPhase("ready")}>
+              Choose another table
             </button>
           </div>
         </div>

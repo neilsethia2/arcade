@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { BALL_SAVE_TIME, POINTS, STEP, ballsInPlay, newGame, step, type Ball, type Game, type GameEvent, type Input } from "./engine";
-import { BLACK_HOLE, BUMPERS, DROP_TARGETS, FIELD_RIGHT, FLIPPERS, SLINGS, TOP_LANES } from "./table";
+import { BALL_SAVE_TIME, POINTS, STEP, ballsInPlay, newGame as makeGame, step, type Ball, type Game, type GameEvent, type Input } from "./engine";
+import { galaxyState, galaxyRules } from "./rules/galaxy";
+import { FIELD_RIGHT, MAIN_FLIPPERS as FLIPPERS, SHARED_SLINGS as SLINGS } from "./tables/common";
+import { BLACK_HOLE, GALAXY } from "./tables/galaxy";
+
+const BUMPERS = GALAXY.bumpers;
+const DROP_TARGETS = GALAXY.banks[0].targets;
+const TOP_LANES = GALAXY.rollovers.filter((r) => GALAXY.topLanes.includes(r.id));
+const newGame = (random: () => number = Math.random) => makeGame(GALAXY, galaxyRules, random);
 
 const idle: Input = { left: false, right: false, plunger: false };
 
@@ -10,7 +17,7 @@ function testGame(): Game {
 }
 
 function looseBall(game: Game, x: number, y: number, vx = 0, vy = 0): Ball {
-  const ball: Ball = { id: 99, x, y, vx, vy, state: "play", holeTime: 0, ignoreHoleUntil: 0, stillTime: 0, spin: 0 };
+  const ball: Ball = { id: 99, x, y, z: 0, vx, vy, state: "play", hole: "", holeTime: 0, ramp: -1, rampAt: 0, rampSpeed: 0, ignoreHoleUntil: 0, stillTime: 0 };
   game.balls = [ball];
   game.launchedThisBall = true;
   game.ballSaveUntil = 0;
@@ -150,9 +157,9 @@ describe("targets, lanes and the black hole", () => {
     }
     expect(kinds(events).filter((kind) => kind === "target")).toHaveLength(3);
     expect(kinds(events)).toContain("bankComplete");
-    expect(game.lockLit).toBe(true);
+    expect(galaxyState(game).lockLit).toBe(true);
     run(game, 1.5);
-    expect(game.targets).toEqual([false, false, false]);
+    expect(game.banks[0]).toEqual([false, false, false]);
   });
 
   it("rolling through all three top lanes raises the bonus multiplier, and flipping moves the lit lanes", () => {
@@ -177,7 +184,7 @@ describe("targets, lanes and the black hole", () => {
     game.launchedThisBall = true;
     game.skillUntil = game.time + 5;
     const lane = TOP_LANES[game.skillLane];
-    game.balls = [{ id: 1, x: lane.x, y: lane.y + 0.5, vx: 0, vy: -2, state: "play", holeTime: 0, ignoreHoleUntil: 0, stillTime: 0, spin: 0 }];
+    game.balls = [{ id: 1, x: lane.x, y: lane.y + 0.5, z: 0, vx: 0, vy: -2, state: "play", hole: "", holeTime: 0, ramp: -1, rampAt: 0, rampSpeed: 0, ignoreHoleUntil: 0, stillTime: 0 }];
     const events = run(game, 0.3);
     expect(kinds(events)).toContain("skillShot");
   });
@@ -202,12 +209,12 @@ describe("targets, lanes and the black hole", () => {
 
   it("two locked balls start a three-ball multiball", () => {
     const game = testGame();
-    game.lockLit = true;
+    galaxyState(game).lockLit = true;
     looseBall(game, BLACK_HOLE.x + 0.5, BLACK_HOLE.y, -1, 0);
     let events = run(game, 1);
     expect(kinds(events)).toContain("lock");
     expect(game.balls.some((ball) => ball.state === "lane")).toBe(true);
-    game.lockLit = true;
+    galaxyState(game).lockLit = true;
     looseBall(game, BLACK_HOLE.x + 0.5, BLACK_HOLE.y, -1, 0);
     events = run(game, 2.2);
     expect(kinds(events)).toContain("multiball");
@@ -285,16 +292,16 @@ describe("balls, bonus and the end of the game", () => {
 
   it("finishing a mission pays out and lights a different one; three missions light the extra ball", () => {
     const game = testGame();
-    game.mission = "asteroids";
-    game.missionProgress = 24;
+    galaxyState(game).mission = "asteroids";
+    galaxyState(game).progress = 24;
     const bumper = BUMPERS[2];
     looseBall(game, bumper.x, bumper.y - 1.2, 0, 8);
     const events = run(game, 0.3);
-    expect(kinds(events)).toContain("missionDone");
-    expect(game.mission).not.toBe("asteroids");
-    game.missionsDone.push("moon");
-    game.mission = "asteroids";
-    game.missionProgress = 24;
+    expect(events.some((event) => event.kind === "award" && event.name === "mission-asteroids")).toBe(true);
+    expect(galaxyState(game).mission).not.toBe("asteroids");
+    galaxyState(game).done.push("moon");
+    galaxyState(game).mission = "asteroids";
+    galaxyState(game).progress = 24;
     looseBall(game, bumper.x, bumper.y - 1.2, 0, 8);
     const more = run(game, 0.3);
     expect(kinds(more)).toContain("extraBallLit");

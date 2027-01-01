@@ -93,7 +93,4 @@ function layout(ctx: CanvasRenderingContext2D, lines: string[]) {
   }
 }
 
-/** 1234567 becomes "1,234,567". */
-export function grouped(value: number): string {
-  return Math.round(value).toLocaleString("en-US");
-}
+export { grouped } from "./format";

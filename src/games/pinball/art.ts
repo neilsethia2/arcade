@@ -5,19 +5,9 @@
  * faces and the apron at the bottom. All of it is original.
  */
 
-import {
-  ARCH,
-  BLACK_HOLE,
-  BUMPERS,
-  DROP_TARGETS,
-  FIELD_MIDDLE,
-  FIELD_RIGHT,
-  INLANES,
-  OUTLANES,
-  TABLE_LENGTH,
-  TABLE_WIDTH,
-  TOP_LANES,
-} from "./table";
+import { ARCH, BALL_RADIUS, FIELD_MIDDLE, FIELD_RIGHT, INLANES, OUTLANES, TABLE_LENGTH, TABLE_WIDTH } from "./tables/common";
+import { BLACK_HOLE, GALAXY } from "./tables/galaxy";
+import type { TableId } from "./tables/types";
 
 export type LookId = "galaxy" | "nova";
 
@@ -35,7 +25,8 @@ export interface Palette {
   background: string;
 }
 
-export const PALETTES: Record<LookId, Palette> = {
+/** Each table has two lighting looks, picked with the look buttons at the top of the screen. */
+export const GALAXY_PALETTES: Record<LookId, Palette> = {
   galaxy: {
     floorLow: "#070320",
     floorHigh: "#160a44",
@@ -62,7 +53,7 @@ export const ART_WIDTH = Math.round(TABLE_WIDTH * ART_SCALE);
 export const ART_HEIGHT = Math.round(TABLE_LENGTH * ART_SCALE);
 
 /** A fixed sequence of "random" numbers, so the art is painted the same every time. */
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let value = seed;
   return () => {
     value = (value * 16807) % 2147483647;
@@ -70,10 +61,10 @@ function seeded(seed: number) {
   };
 }
 
-const ux = (x: number) => x * ART_SCALE;
-const uy = (y: number) => (TABLE_LENGTH - y) * ART_SCALE;
+export const ux = (x: number) => x * ART_SCALE;
+export const uy = (y: number) => (TABLE_LENGTH - y) * ART_SCALE;
 
-function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string, alpha: number) {
+export function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string, alpha: number) {
   const gradient = ctx.createRadialGradient(x, y, 0, x, y, r);
   gradient.addColorStop(0, withAlpha(colour, alpha));
   gradient.addColorStop(0.45, withAlpha(colour, alpha * 0.45));
@@ -87,9 +78,9 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
 }
 
-const FONT = '"Fredoka", "Avenir Next Rounded", "SF Pro Rounded", system-ui, sans-serif';
+export const FONT = '"Fredoka", "Avenir Next Rounded", "SF Pro Rounded", system-ui, sans-serif';
 
-function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, colour: string, angle = 0, weight = 700) {
+export function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, colour: string, angle = 0, weight = 700) {
   ctx.save();
   ctx.translate(ux(x), uy(y));
   ctx.rotate(angle);
@@ -103,9 +94,9 @@ function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
   ctx.restore();
 }
 
-/** Paints the whole playfield. */
-export function paintPlayfield(look: LookId): HTMLCanvasElement {
-  const palette = PALETTES[look];
+/** Paints the whole Pinball Galaxy playfield. */
+export function paintGalaxy(look: LookId): HTMLCanvasElement {
+  const palette = GALAXY_PALETTES[look];
   const canvas = document.createElement("canvas");
   canvas.width = ART_WIDTH;
   canvas.height = ART_HEIGHT;
@@ -181,7 +172,7 @@ export function paintPlayfield(look: LookId): HTMLCanvasElement {
   ctx.globalCompositeOperation = "source-over";
 
   // Orbit paths painted round each planet bumper.
-  for (const bumper of BUMPERS) {
+  for (const bumper of GALAXY.bumpers) {
     ctx.strokeStyle = withAlpha(palette.ink, 0.22);
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 8]);
@@ -224,7 +215,7 @@ export function paintPlayfield(look: LookId): HTMLCanvasElement {
   label(ctx, "COMETS", 2.2, 11.9, 16, palette.ink, -Math.PI / 2);
   label(ctx, "MOON", 8.2, 9.4, 16, palette.ink, Math.PI / 2);
   label(ctx, "SUPER SPINNER", 0.65, 12.2, 14, palette.ink, -Math.PI / 2);
-  label(ctx, "SKILL SHOT", (TOP_LANES[0].x + TOP_LANES[2].x) / 2, 18.25, 18, palette.accent);
+  label(ctx, "SKILL SHOT", 5.2, 18.25, 18, palette.accent);
   for (const lane of OUTLANES) label(ctx, "10K", lane.x, 3.1, 15, palette.ink, -Math.PI / 2);
   for (const lane of INLANES) label(ctx, "1K", lane.x + 0.05, 3.85, 14, palette.ink, -Math.PI / 2, 600);
   label(ctx, "PLUNGER", (FIELD_RIGHT + TABLE_WIDTH) / 2, 6, 14, palette.ink, -Math.PI / 2, 600);
@@ -240,7 +231,7 @@ export function paintPlayfield(look: LookId): HTMLCanvasElement {
 }
 
 /** The painted cap on top of a pop bumper. */
-export function paintPlanet(planet: (typeof BUMPERS)[number]["planet"]): HTMLCanvasElement {
+export function paintPlanet(planet: string): HTMLCanvasElement {
   const size = 256;
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -252,7 +243,7 @@ export function paintPlanet(planet: (typeof BUMPERS)[number]["planet"]): HTMLCan
     neptune: ["#8fd8ff", "#2e6fe0", "#0b1f66"],
     saturn: ["#ffe7a3", "#e0a63a", "#6b4208"],
   };
-  const [light, mid, dark] = colours[planet];
+  const [light, mid, dark] = colours[planet] ?? colours.mars;
   const body = ctx.createRadialGradient(c - 40, c - 40, 10, c, c, c);
   body.addColorStop(0, light);
   body.addColorStop(0.55, mid);
@@ -301,7 +292,7 @@ export function paintPlanet(planet: (typeof BUMPERS)[number]["planet"]): HTMLCan
 }
 
 /** The face of a drop target or comet target. */
-export function paintTargetFace(colour: string, symbol: "star" | "moon"): HTMLCanvasElement {
+export function paintTargetFace(colour: string, symbol: "star" | "moon" | "barrel" | "bolt"): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = 128;
   canvas.height = 96;
@@ -322,7 +313,7 @@ export function paintTargetFace(colour: string, symbol: "star" | "moon"): HTMLCa
     }
     ctx.closePath();
     ctx.fill();
-  } else {
+  } else if (symbol === "moon") {
     ctx.beginPath();
     ctx.arc(0, 0, 30, 0, Math.PI * 2);
     ctx.fill();
@@ -330,13 +321,31 @@ export function paintTargetFace(colour: string, symbol: "star" | "moon"): HTMLCa
     ctx.beginPath();
     ctx.arc(12, -8, 26, 0, Math.PI * 2);
     ctx.fill();
+  } else if (symbol === "bolt") {
+    ctx.beginPath();
+    ctx.moveTo(8, -34);
+    ctx.lineTo(-18, 4);
+    ctx.lineTo(-2, 4);
+    ctx.lineTo(-10, 34);
+    ctx.lineTo(18, -6);
+    ctx.lineTo(2, -6);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // A barrel: a rounded body with two hoops.
+    ctx.fillStyle = "#6b3a12";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1a1030";
+    ctx.fillRect(-27, -18, 54, 6);
+    ctx.fillRect(-27, 12, 54, 6);
   }
   return canvas;
 }
 
 /** The apron at the bottom of the table, between and below the flippers. */
-export function paintApron(look: LookId): HTMLCanvasElement {
-  const palette = PALETTES[look];
+export function paintApron(title: string, rules: string, palette: Palette): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 160;
@@ -355,11 +364,11 @@ export function paintApron(look: LookId): HTMLCanvasElement {
   ctx.fillStyle = palette.ink;
   ctx.shadowColor = palette.neon;
   ctx.shadowBlur = 12;
-  ctx.fillText("PINBALL GALAXY", 512, 66);
+  ctx.fillText(title.toUpperCase(), 512, 66);
   ctx.font = `600 22px ${FONT}`;
   ctx.shadowBlur = 0;
   ctx.fillStyle = withAlpha(palette.ink, 0.75);
-  ctx.fillText("3 BALLS PER GAME  ·  SINK THE BLACK HOLE TO LOCK  ·  2 LOCKS START MULTIBALL", 512, 118);
+  ctx.fillText(rules, 512, 118);
   return canvas;
 }
 
@@ -378,4 +387,5 @@ export function paintShadow(): HTMLCanvasElement {
   return canvas;
 }
 
-export { DROP_TARGETS };
+void BALL_RADIUS;
+export type { TableId };

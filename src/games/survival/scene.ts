@@ -165,6 +165,9 @@ export class SurvivalScene {
   private lean = new Map<number, number>();
   private crown: THREE.Group;
   private coins: THREE.InstancedMesh;
+  private dust!: THREE.Points;
+  private dustData: Array<{ x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; size: number }> = [];
+  private dustNext = 0;
   private debris: THREE.InstancedMesh;
   private pieces: Piece[] = [];
   private nextPiece = 0;
@@ -243,6 +246,8 @@ export class SurvivalScene {
       this.debris.setMatrixAt(i, hidden);
     }
     this.scene.add(this.debris);
+    this.dust = this.makeDust();
+    this.scene.add(this.dust);
 
     // Power-ups floating above the floor, drawn from small pools.
     this.pickups = {
@@ -322,7 +327,9 @@ export class SurvivalScene {
     // (which show as the walls of the holes).
     const geometry = hexTileGeometry(HEX_RADIUS * TILE_SCALE);
     const walls = new THREE.MeshStandardMaterial({ color: this.look.walls, roughness: 0.85, flatShading: true });
-    const tops = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.75, metalness: 0 });
+    // A fine grain on the tile tops, so they read as real plastic rather than flat colour.
+    const grain = tileGrain();
+    const tops = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.7, metalness: 0, map: grain, roughnessMap: grain, bumpMap: grain, bumpScale: 0.6 });
     if (this.look.glow > 0) {
       const glow = this.look.glow.toFixed(2);
       tops.onBeforeCompile = (shader) => {
@@ -438,6 +445,7 @@ export class SurvivalScene {
     this.updateTiles(world);
     this.updateRamps(world);
     this.updateCars(world, dt, events);
+    this.updateDust(dt);
     this.updateCoins(world);
     this.updatePickups(world);
     this.updateEffects(world, dt, events);
@@ -537,6 +545,14 @@ export class SurvivalScene {
       if (event.kind === "land") {
         const spring = this.springs.get(event.car);
         if (spring) spring.speed -= Math.min(2.6, event.impact * 0.09);
+        // A cloud of dust where a car lands hard.
+        const landed = world.cars.find((car) => car.id === event.car);
+        if (landed && event.impact > 8) {
+          for (let i = 0; i < 10; i += 1) {
+            const a = (i / 10) * Math.PI * 2;
+            this.puff(landed.x + Math.cos(a) * 1.2, 0.2, landed.z + Math.sin(a) * 1.2, Math.cos(a) * 4, 1.5, Math.sin(a) * 4, 1.2);
+          }
+        }
       }
       if (event.kind === "ram") {
         // A crash jolts both cars' suspension.
@@ -565,6 +581,15 @@ export class SurvivalScene {
       this.lastHeading.set(car.id, car.heading);
       const lean = THREE.MathUtils.lerp(this.lean.get(car.id) ?? 0, THREE.MathUtils.clamp(turnRate * 0.06, -0.14, 0.14), 1 - Math.exp(-dt * 10));
       this.lean.set(car.id, lean);
+      // Tyre smoke and dust kicked up from the back wheels in hard turns.
+      if (car.grounded && car.y < 0.1 && car.speed > 9 && Math.abs(turnRate) > 1.4 && Math.random() < dt * 40) {
+        const back = -1.3;
+        for (const side of [-0.75, 0.75]) {
+          const cx = car.x + Math.cos(car.heading) * back - Math.sin(car.heading) * side;
+          const cz = car.z + Math.sin(car.heading) * back + Math.cos(car.heading) * side;
+          this.puff(cx, 0.25, cz, -Math.cos(car.heading) * 2, 1.2, -Math.sin(car.heading) * 2, 0.9);
+        }
+      }
       const body = group.getObjectByName("body");
       const spring = this.springs.get(car.id);
       if (body && spring) {
@@ -724,6 +749,74 @@ export class SurvivalScene {
     }
   }
 
+  private makeDust(): THREE.Points {
+    const count = 160;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(count * 3).fill(-999), 3));
+    geometry.setAttribute("size", new THREE.Float32BufferAttribute(new Float32Array(count), 1));
+    geometry.setAttribute("alpha", new THREE.Float32BufferAttribute(new Float32Array(count), 1));
+    for (let i = 0; i < count; i += 1) this.dustData.push({ x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 1 });
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { colour: { value: new THREE.Color(this.look.stars ? "#b9b2ff" : "#e9e3d6") }, scale: { value: 300 } },
+      vertexShader: /* glsl */ `
+        attribute float size;
+        attribute float alpha;
+        varying float vAlpha;
+        uniform float scale;
+        void main() {
+          vAlpha = alpha;
+          vec4 view = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = size * scale / -view.z;
+          gl_Position = projectionMatrix * view;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 colour;
+        varying float vAlpha;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float soft = smoothstep(1.0, 0.0, d);
+          gl_FragColor = vec4(colour, soft * vAlpha);
+        }
+      `,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    return points;
+  }
+
+  private puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number) {
+    const d = this.dustData[this.dustNext];
+    this.dustNext = (this.dustNext + 1) % this.dustData.length;
+    Object.assign(d, { x, y, z, vx: vx + (Math.random() - 0.5), vy, vz: vz + (Math.random() - 0.5), life: 1, size: size * (0.8 + Math.random() * 0.4) });
+  }
+
+  private updateDust(dt: number) {
+    const position = this.dust.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const size = this.dust.geometry.getAttribute("size") as THREE.BufferAttribute;
+    const alpha = this.dust.geometry.getAttribute("alpha") as THREE.BufferAttribute;
+    this.dustData.forEach((d, i) => {
+      if (d.life <= 0) {
+        alpha.setX(i, 0);
+        return;
+      }
+      d.life -= dt * 1.1;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      d.vx *= 1 - dt * 2;
+      d.vz *= 1 - dt * 2;
+      position.setXYZ(i, d.x, d.y, d.z);
+      size.setX(i, d.size * (2.6 - d.life * 1.4));
+      alpha.setX(i, Math.max(0, d.life) * 0.5);
+    });
+    position.needsUpdate = true;
+    size.needsUpdate = true;
+    alpha.needsUpdate = true;
+  }
+
   private updateCamera(follow: Car | null, dt: number, snap: boolean): void {
     const wantPosition = new THREE.Vector3();
     const wantTarget = new THREE.Vector3();
@@ -847,6 +940,11 @@ function hexTileGeometry(radius: number): THREE.BufferGeometry {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([...top, ...sides], 3));
+  // Texture coordinates laid flat across the top, for the grain.
+  const all = [...top, ...sides];
+  const uv: number[] = [];
+  for (let i = 0; i < all.length; i += 3) uv.push(all[i] * 0.35, all[i + 2] * 0.35 + all[i + 1] * 0.35);
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.addGroup(0, top.length / 3, 0);
   geometry.addGroup(top.length / 3, sides.length / 3, 1);
   geometry.computeVertexNormals();
@@ -1196,4 +1294,27 @@ export class GarageScene {
     this.environment?.dispose();
     this.renderer.dispose();
   }
+}
+
+/** A fine, slightly uneven grain for the tile tops (white, so each tile keeps its own colour). */
+let grainTexture: THREE.CanvasTexture | null = null;
+function tileGrain(): THREE.CanvasTexture {
+  if (grainTexture) return grainTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  const image = ctx.createImageData(128, 128);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const v = 225 + Math.random() * 30;
+    image.data[i] = v;
+    image.data[i + 1] = v;
+    image.data[i + 2] = v;
+    image.data[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  grainTexture = new THREE.CanvasTexture(canvas);
+  grainTexture.wrapS = grainTexture.wrapT = THREE.RepeatWrapping;
+  grainTexture.colorSpace = THREE.SRGBColorSpace;
+  return grainTexture;
 }

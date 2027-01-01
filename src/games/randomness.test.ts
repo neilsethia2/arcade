@@ -17,7 +17,8 @@ import { newMatch as newPong, step as pongStep } from "./pong/engine";
 import { Predictor, computerMove } from "./rps/engine";
 import { CARS } from "./survival/cars";
 import { newWorld, randomRivals } from "./survival/engine";
-import { newGame as newPinball, step as newPinballStep } from "./pinball/engine";
+import { newGame as makePinball, step as newPinballStep } from "./pinball/engine";
+import { TABLES } from "./pinball/tables";
 
 /**
  * Every game must come out differently each time it is played. These
@@ -239,8 +240,9 @@ describe("the new games start differently every time", () => {
     const starts: string[] = [];
     const paths: string[] = [];
     for (let i = 0; i < 20; i++) {
-      const game = newPinball();
-      starts.push(`${game.mission}${game.skillLane}`);
+      const { table, rules } = TABLES[i % TABLES.length];
+      const game = makePinball(table, rules);
+      starts.push(`${table.id}${JSON.stringify(game.state)}${game.skillLane}`);
       for (let t = 0; t < 120; t++) newPinballStep(game, { left: false, right: false, plunger: true });
       for (let t = 0; t < 240; t++) newPinballStep(game, { left: false, right: false, plunger: false });
       const ball = game.balls[0];

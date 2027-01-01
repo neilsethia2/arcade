@@ -1,0 +1,228 @@
+/*
+ * Connect 4's own look: the blue plastic frame with red and yellow discs.
+ * "Wooden" is a handmade version in walnut with cream and ebony pieces.
+ */
+
+.game-screen--connect4 {
+  --g-font: var(--font-display);
+}
+
+.game-screen--connect4[data-skin="classic"] {
+  --g-bg: radial-gradient(1000px 700px at 50% 30%, #eef3fb 0%, #cdd9ec 100%);
+  --g-fg: #0f2a57;
+  --g-muted: rgba(15, 42, 87, 0.6);
+  --g-panel: rgba(255, 255, 255, 0.6);
+  --g-panel-border: rgba(15, 42, 87, 0.15);
+  --g-accent: #1f57c8;
+  --g-on-accent: #ffffff;
+  --c4-frame: #1848b8;
+  --c4-frame-light: #3272ea;
+  --c4-rim: rgba(0, 20, 80, 0.35);
+  --c4-1: #d4202a;
+  --c4-1-light: #ff5c57;
+  --c4-2: #f2b705;
+  --c4-2-light: #ffe45c;
+  --c4-ring: rgba(0, 0, 0, 0.16);
+}
+
+.game-screen--connect4[data-skin="wooden"] {
+  --g-bg: radial-gradient(1000px 700px at 50% 30%, #3b2a1d 0%, #1d140d 100%);
+  --g-fg: #f4e7d2;
+  --g-muted: rgba(244, 231, 210, 0.62);
+  --g-panel: rgba(255, 255, 255, 0.06);
+  --g-panel-border: rgba(244, 231, 210, 0.16);
+  --g-accent: #e0b87a;
+  --g-on-accent: #2a1b0e;
+  --c4-frame: #6a3f1f;
+  --c4-frame-light: #a8683a;
+  --c4-rim: rgba(30, 15, 5, 0.55);
+  --c4-1: #ded0b4;
+  --c4-1-light: #fff8e8;
+  --c4-2: #1d1a18;
+  --c4-2-light: #55504a;
+  --c4-ring: rgba(0, 0, 0, 0.22);
+}
+
+.c4 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c4__options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  font-family: var(--font-ui);
+}
+
+.c4__table {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 40px);
+}
+
+.c4__player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 110px;
+  padding: 14px 16px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 18px;
+  background: var(--g-panel);
+  opacity: 0.6;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.c4__player--turn {
+  opacity: 1;
+  transform: scale(1.06);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+}
+
+.c4__swatch {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
+}
+
+.c4__swatch--1 {
+  background: radial-gradient(circle at 40% 35%, var(--c4-1-light), var(--c4-1));
+}
+
+.c4__swatch--2 {
+  background: radial-gradient(circle at 40% 35%, var(--c4-2-light), var(--c4-2));
+}
+
+.c4__player-name {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.c4__player-score {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.c4__board-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.c4__status {
+  min-height: 28px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.c4__status--done {
+  animation: c4-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+.c4__board {
+  display: block;
+  height: min(600px, calc(100vh - 270px));
+  min-height: 280px;
+  max-width: calc(100vw - 340px);
+  overflow: visible;
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.28));
+}
+
+.c4__frame {
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 2;
+}
+
+.c4__rim {
+  fill: none;
+  stroke: var(--c4-rim);
+  stroke-width: 5;
+}
+
+.c4__foot {
+  fill: var(--c4-frame);
+}
+
+.c4__disc-ring {
+  stroke: var(--c4-ring);
+  stroke-width: 4;
+}
+
+.c4__disc {
+  animation: c4-fall var(--fall-time) cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+.c4__disc--last {
+  animation:
+    c4-fall var(--fall-time) cubic-bezier(0.55, 0, 1, 0.45),
+    c4-bounce 0.22s ease-out var(--fall-time);
+}
+
+.c4__win-ring {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 6;
+  animation: c4-glow 0.9s ease-in-out infinite alternate;
+}
+
+.c4__preview {
+  opacity: 0.85;
+  animation: c4-hover 0.6s ease-in-out infinite alternate;
+}
+
+.c4__column {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.c4__again,
+.c4__record {
+  font-family: var(--font-ui);
+}
+
+.c4__record {
+  color: var(--g-muted);
+  font-size: 13px;
+}
+
+@keyframes c4-fall {
+  from {
+    transform: translateY(var(--fall));
+  }
+}
+
+@keyframes c4-bounce {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes c4-glow {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@keyframes c4-hover {
+  to {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes c4-pop {
+  from {
+    scale: 0.8;
+    opacity: 0;
+  }
+}

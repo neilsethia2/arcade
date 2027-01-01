@@ -1,0 +1,332 @@
+/*
+ * Hangman's own look: pencil on a sheet of squared paper, the word written
+ * on blanks, a row of letter tiles. "Chalkboard" moves it onto the board.
+ */
+
+.game-screen--hangman {
+  --g-font: "Bradley Hand", "Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive;
+}
+
+.game-screen--hangman[data-skin="pencil"] {
+  --g-bg: linear-gradient(180deg, #dcd5c6 0%, #c9c0ad 100%);
+  --g-fg: #2b2b2e;
+  --g-muted: rgba(43, 43, 46, 0.62);
+  --g-panel: rgba(43, 43, 46, 0.06);
+  --g-panel-border: rgba(43, 43, 46, 0.2);
+  --g-accent: #2b2b2e;
+  --g-on-accent: #f7f4ec;
+  --hang-sheet:
+    linear-gradient(rgba(122, 167, 214, 0.28) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(90deg, rgba(122, 167, 214, 0.28) 1px, transparent 1px) 0 0 / 18px 18px,
+    #f7f4ec;
+  --hang-shadow: 0 1px 0 #ffffff inset, 0 18px 40px rgba(60, 45, 20, 0.26);
+  --hang-ink: #3a3a40;
+  --hang-figure: #2b2b2e;
+  --hang-right: #2f8a4a;
+  --hang-wrong: #c8412f;
+  --hang-key: #ffffff;
+  --hang-key-border: rgba(43, 43, 46, 0.25);
+  --hang-stroke: 4.5;
+}
+
+.game-screen--hangman[data-skin="chalk"] {
+  --g-font: "Chalkboard SE", "Marker Felt", "Bradley Hand", "Comic Sans MS", cursive;
+  --g-bg: linear-gradient(180deg, #5a4630 0%, #46351f 100%);
+  --g-fg: #f3f1e8;
+  --g-muted: rgba(243, 241, 232, 0.65);
+  --g-panel: rgba(255, 255, 255, 0.08);
+  --g-panel-border: rgba(255, 255, 255, 0.2);
+  --g-accent: #f3f1e8;
+  --g-on-accent: #24392f;
+  --hang-sheet:
+    radial-gradient(600px 300px at 30% 20%, rgba(255, 255, 255, 0.07), transparent 70%),
+    radial-gradient(500px 300px at 80% 90%, rgba(255, 255, 255, 0.05), transparent 70%),
+    #25392f;
+  --hang-shadow: 0 0 0 10px #7a5a36, 0 0 0 12px #5d4426, 0 24px 50px rgba(0, 0, 0, 0.45);
+  --hang-ink: rgba(243, 241, 232, 0.85);
+  --hang-figure: #ffffff;
+  --hang-right: #a8e6a1;
+  --hang-wrong: #ff9a8a;
+  --hang-key: rgba(255, 255, 255, 0.08);
+  --hang-key-border: rgba(255, 255, 255, 0.35);
+  --hang-stroke: 5;
+}
+
+.hang {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.hang__options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  font-family: var(--font-ui);
+}
+
+.hang__select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hang__select select {
+  padding: 6px 10px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 10px;
+  background: var(--g-panel);
+  color: var(--g-fg);
+  font: inherit;
+}
+
+.game-screen--hangman[data-skin="chalk"] .hang__select select option {
+  color: #111111;
+}
+
+.hang__sheet {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 4vw, 48px);
+  padding: 22px 34px;
+  border-radius: 6px;
+  background: var(--hang-sheet);
+  box-shadow: var(--hang-shadow);
+}
+
+.game-screen--hangman[data-skin="chalk"] .hang__sheet {
+  margin: 12px;
+}
+
+.hang__drawing {
+  flex: none;
+  width: min(300px, calc(100vh - 330px), 30vw);
+  min-width: 170px;
+  aspect-ratio: 240 / 280;
+}
+
+.hang__drawing path,
+.hang__drawing circle {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hang__gallows path {
+  stroke: var(--hang-ink);
+  stroke-width: calc(var(--hang-stroke) * 1.15);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hang-draw 0.35s ease-out forwards;
+}
+
+.hang__gallows path:nth-child(2) {
+  animation-delay: 0.1s;
+}
+
+.hang__gallows path:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+.hang__gallows path:nth-child(4) {
+  animation-delay: 0.28s;
+}
+
+.hang__gallows path:nth-child(5) {
+  animation-delay: 0.36s;
+}
+
+.hang__part {
+  stroke: var(--hang-figure);
+  stroke-width: var(--hang-stroke);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hang-draw 0.3s ease-out forwards;
+}
+
+.hang__face path,
+.hang__face circle {
+  stroke: var(--hang-figure);
+  stroke-width: 2.4;
+  animation: hang-fade 0.3s ease-out;
+}
+
+.hang__face--happy circle {
+  fill: var(--hang-figure);
+  stroke: none;
+}
+
+.hang__play {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(560px, 52vw);
+}
+
+.hang__clue {
+  color: var(--g-muted);
+  font-size: 20px;
+}
+
+.hang__word {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 26px;
+  min-height: 56px;
+}
+
+.hang__chunk {
+  display: flex;
+  gap: 8px;
+}
+
+.hang__slot {
+  display: grid;
+  place-items: end center;
+  width: clamp(22px, 3vw, 36px);
+  height: 46px;
+  border-bottom: 3px solid var(--hang-ink);
+  font-size: clamp(24px, 3vw, 36px);
+  font-weight: 700;
+  line-height: 1.1;
+  animation: hang-fade 0.25s ease-out;
+}
+
+.hang__slot--dash {
+  border-bottom-color: transparent;
+}
+
+.hang__slot--missed {
+  color: var(--hang-wrong);
+}
+
+.hang__status {
+  min-height: 26px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.hang__status--won {
+  color: var(--hang-right);
+}
+
+.hang__status--lost {
+  color: var(--hang-wrong);
+}
+
+.hang__keyboard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-ui);
+}
+
+.hang__row {
+  display: flex;
+  gap: 6px;
+}
+
+.hang__key {
+  width: clamp(30px, 3.6vw, 42px);
+  height: clamp(36px, 5.2vh, 46px);
+  padding: 0;
+  border: 1.5px solid var(--hang-key-border);
+  border-radius: 9px;
+  background: var(--hang-key);
+  color: var(--g-fg);
+  font-family: var(--g-font);
+  font-size: 19px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.hang__key:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.hang__key:disabled {
+  cursor: default;
+}
+
+.hang__key--right {
+  border-color: var(--hang-right);
+  color: var(--hang-right);
+  opacity: 0.85;
+}
+
+.hang__key--wrong {
+  color: var(--hang-wrong);
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.hang__buttons {
+  min-height: 40px;
+  font-family: var(--font-ui);
+}
+
+.hang__secret {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.hang__secret h2 {
+  font-size: 26px;
+}
+
+.hang__secret p {
+  color: var(--g-muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+.hang__secret .gbtn {
+  font-family: var(--font-ui);
+}
+
+.hang__input {
+  width: 280px;
+  padding: 10px 14px;
+  border: 2px solid var(--hang-key-border);
+  border-radius: 10px;
+  background: var(--hang-key);
+  color: var(--g-fg);
+  font-family: var(--font-ui);
+  font-size: 18px;
+  text-align: center;
+}
+
+.hang__input--secret {
+  -webkit-text-security: disc;
+  letter-spacing: 0.2em;
+}
+
+.hang__record {
+  color: var(--g-muted);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+@keyframes hang-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes hang-fade {
+  from {
+    opacity: 0;
+  }
+}

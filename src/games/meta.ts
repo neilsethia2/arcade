@@ -16,6 +16,11 @@ export const GAME_IDS = [
   "tictactoe",
   "dots",
   "blackjack",
+  "rps",
+  "hangman",
+  "connect4",
+  "battleship",
+  "blockblast",
 ] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -242,6 +247,102 @@ export const GAMES: Record<GameId, GameMeta> = {
       { keys: ["S"], action: "Stand" },
       { keys: ["D"], action: "Double" },
       { keys: ["P"], action: "Split" },
+    ],
+  },
+  rps: {
+    id: "rps",
+    name: "Rock Paper Scissors",
+    tagline: "Rock, paper, scissors, shoot!",
+    shelf: "tables",
+    boards: [
+      { key: "easy", label: "Wins vs Easy", order: "high", unit: "wins" },
+      { key: "hard", label: "Wins vs Hard", order: "high", unit: "wins" },
+      { key: "streak", label: "Longest streak vs Hard", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "arena", label: "Arena" },
+      { id: "comic", label: "Comic" },
+    ],
+    controls: [
+      { keys: ["1", "R"], action: "Rock" },
+      { keys: ["2", "P"], action: "Paper" },
+      { keys: ["3", "S"], action: "Scissors" },
+      { keys: ["A", "S", "D"], action: "Player 1 in a two-player game" },
+      { keys: ["J", "K", "L"], action: "Player 2 in a two-player game" },
+    ],
+  },
+  hangman: {
+    id: "hangman",
+    name: "Hangman",
+    tagline: "Guess the word before the drawing is done.",
+    shelf: "puzzles",
+    boards: [
+      { key: "solved", label: "Words solved", order: "high", unit: "wins" },
+      { key: "streak", label: "Longest streak", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "pencil", label: "Pencil" },
+      { id: "chalk", label: "Chalkboard" },
+    ],
+    controls: [
+      { keys: ["A", "–", "Z"], action: "Guess a letter" },
+      { keys: ["?"], action: "Hint (costs a guess)" },
+      { keys: ["Enter"], action: "Next word" },
+    ],
+  },
+  connect4: {
+    id: "connect4",
+    name: "Connect 4",
+    tagline: "Four in a row, any direction.",
+    shelf: "tables",
+    boards: [
+      { key: "easy", label: "Wins vs Easy", order: "high", unit: "wins" },
+      { key: "medium", label: "Wins vs Medium", order: "high", unit: "wins" },
+      { key: "hard", label: "Wins vs Hard", order: "high", unit: "wins" },
+    ],
+    skins: [
+      { id: "classic", label: "Classic" },
+      { id: "wooden", label: "Wooden" },
+    ],
+    controls: [
+      { keys: ["Click"], action: "Drop a disc in a column" },
+      { keys: ["1", "–", "7"], action: "Drop in that column" },
+      { keys: ["R"], action: "New game" },
+    ],
+  },
+  battleship: {
+    id: "battleship",
+    name: "Battleship",
+    tagline: "Hide your fleet, sink theirs.",
+    shelf: "tables",
+    boards: [
+      { key: "easy", label: "Wins vs Easy", order: "high", unit: "wins" },
+      { key: "medium", label: "Wins vs Medium", order: "high", unit: "wins" },
+      { key: "hard", label: "Wins vs Hard", order: "high", unit: "wins" },
+      { key: "fewest", label: "Fewest shots to win", order: "low", unit: "points" },
+    ],
+    skins: [
+      { id: "radar", label: "Radar" },
+      { id: "paper", label: "Paper" },
+    ],
+    controls: [
+      { keys: ["Click"], action: "Place a ship, then fire" },
+      { keys: ["R"], action: "Turn the ship while placing" },
+    ],
+  },
+  blockblast: {
+    id: "blockblast",
+    name: "Block Blast",
+    tagline: "Fit the pieces, clear the lines, keep going.",
+    shelf: "puzzles",
+    boards: [{ key: "score", label: "High score", order: "high", unit: "points" }],
+    skins: [
+      { id: "jewel", label: "Jewel" },
+      { id: "light", label: "Light" },
+    ],
+    controls: [
+      { keys: ["Drag"], action: "Put a piece on the board" },
+      { keys: ["R"], action: "New game" },
     ],
   },
 };

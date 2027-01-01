@@ -1,0 +1,434 @@
+/*
+ * Battleship's own look. "Radar": a dark naval plotting table, glowing
+ * grid, grey hulls seen from above, a sweeping radar over the enemy's
+ * waters, white splashes for misses and fire for hits. "Paper": the
+ * pencil-and-squared-paper game, with ships outlined and X for a hit.
+ */
+
+.game-screen--battleship {
+  --g-font: var(--font-ui);
+}
+
+.game-screen--battleship[data-skin="radar"] {
+  --g-bg: radial-gradient(1200px 800px at 50% 20%, #0f2a44 0%, #06121f 70%);
+  --g-fg: #dff4ff;
+  --g-muted: rgba(223, 244, 255, 0.6);
+  --g-panel: rgba(120, 220, 255, 0.06);
+  --g-panel-border: rgba(120, 220, 255, 0.18);
+  --g-accent: #43e0ff;
+  --g-on-accent: #02161f;
+  --bs-sea: linear-gradient(180deg, #0c3150 0%, #092440 100%);
+  --bs-line: rgba(96, 214, 255, 0.22);
+  --bs-label: rgba(150, 225, 255, 0.7);
+  --bs-hull: #8e9aa8;
+  --bs-hull-edge: #4f5a66;
+  --bs-deck: #b8c3cf;
+  --bs-turret: #5c6874;
+  --bs-miss: #e9f7ff;
+  --bs-hit: #ff4b2b;
+  --bs-glow: 0 0 0 1px rgba(96, 214, 255, 0.35), 0 0 40px rgba(67, 224, 255, 0.12);
+  --bs-target: rgba(67, 224, 255, 0.28);
+}
+
+.game-screen--battleship[data-skin="paper"] {
+  --g-bg: linear-gradient(180deg, #dcd5c6 0%, #c9c0ad 100%);
+  --g-fg: #23324d;
+  --g-muted: rgba(35, 50, 77, 0.62);
+  --g-panel: rgba(35, 50, 77, 0.06);
+  --g-panel-border: rgba(35, 50, 77, 0.2);
+  --g-accent: #23324d;
+  --g-on-accent: #f7f4ec;
+  --bs-sea: #f7f4ec;
+  --bs-line: rgba(35, 80, 160, 0.3);
+  --bs-label: #23324d;
+  --bs-hull: rgba(35, 50, 77, 0.08);
+  --bs-hull-edge: #23324d;
+  --bs-deck: rgba(35, 50, 77, 0.35);
+  --bs-turret: rgba(35, 50, 77, 0.25);
+  --bs-miss: #2f6fd0;
+  --bs-hit: #d6453d;
+  --bs-glow: 0 1px 0 #ffffff inset, 0 14px 30px rgba(60, 45, 20, 0.22);
+  --bs-target: rgba(214, 69, 61, 0.14);
+}
+
+.bs {
+  --cell: clamp(20px, min(calc((100vw - 250px) / 23), calc((100vh - 330px) / 11)), 38px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.bs__options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.bs__log {
+  min-height: 24px;
+  font-size: 16px;
+  font-weight: 600;
+  animation: bs-fade 0.25s ease-out;
+}
+
+.bs__log--hit {
+  color: var(--bs-hit);
+}
+
+.bs__log--sunk {
+  color: var(--bs-hit);
+  font-weight: 800;
+}
+
+.bs__boards {
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(20px, 4vw, 48px);
+}
+
+.bs__board-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.bs__board-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.bs__grid-frame {
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--cell) * 0.7) repeat(10, var(--cell));
+  padding: 8px 10px 10px 6px;
+  border-radius: 12px;
+  background: var(--bs-sea);
+  box-shadow: var(--bs-glow);
+  overflow: hidden;
+}
+
+.game-screen--battleship[data-skin="paper"] .bs__grid-frame {
+  border-radius: 4px;
+}
+
+.bs__row {
+  display: contents;
+}
+
+.bs__corner {
+  height: calc(var(--cell) * 0.7);
+}
+
+.bs__label {
+  display: grid;
+  place-items: center;
+  height: calc(var(--cell) * 0.7);
+  color: var(--bs-label);
+  font-size: calc(var(--cell) * 0.34);
+  font-weight: 700;
+}
+
+.bs__row .bs__label {
+  height: var(--cell);
+}
+
+.bs__cell {
+  position: relative;
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* The grid lines, drawn once over the whole sea. */
+.bs__lines {
+  position: absolute;
+  top: calc(8px + var(--cell) * 0.7);
+  left: calc(6px + var(--cell) * 0.7);
+  width: calc(var(--cell) * 10 + 1px);
+  height: calc(var(--cell) * 10 + 1px);
+  background:
+    linear-gradient(var(--bs-line) 1px, transparent 1px) 0 0 / var(--cell) var(--cell),
+    linear-gradient(90deg, var(--bs-line) 1px, transparent 1px) 0 0 / var(--cell) var(--cell);
+  pointer-events: none;
+}
+
+.bs__cell--target {
+  cursor: crosshair;
+}
+
+.bs__cell--target:hover {
+  background: var(--bs-target);
+  box-shadow: inset 0 0 0 2px var(--g-accent);
+}
+
+/* A miss: a white splash ring. */
+.bs__splash {
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  background: var(--bs-miss);
+  opacity: 0.85;
+}
+
+.bs__splash--new::after {
+  content: "";
+  position: absolute;
+  inset: -60%;
+  border: 2px solid var(--bs-miss);
+  border-radius: 50%;
+  animation: bs-ripple 0.8s ease-out forwards;
+}
+
+/* A hit: a burst of fire. */
+.bs__fire {
+  position: absolute;
+  inset: 16%;
+  z-index: 3;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6a8 0%, #ffb02e 35%, var(--bs-hit) 70%, transparent 72%);
+  animation: bs-flicker 0.9s ease-in-out infinite alternate;
+}
+
+.game-screen--battleship[data-skin="paper"] .bs__fire {
+  inset: 18%;
+  border-radius: 0;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--bs-hit) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--bs-hit) 42% 58%, transparent 58%);
+  animation: none;
+}
+
+.bs__fire--new {
+  animation:
+    bs-boom 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4),
+    bs-flicker 0.9s ease-in-out 0.45s infinite alternate;
+}
+
+/* Ships drawn over the grid. */
+.bs__ships {
+  position: absolute;
+  top: calc(8px + var(--cell) * 0.7);
+  left: calc(6px + var(--cell) * 0.7);
+  pointer-events: none;
+}
+
+.bs__ship {
+  position: absolute;
+  top: calc(var(--row) * var(--cell));
+  left: calc(var(--col) * var(--cell));
+  z-index: 2;
+  width: calc(var(--len) * var(--cell));
+  height: var(--cell);
+  padding: 3px 2px;
+}
+
+/* Ships running down: the same drawing turned a quarter turn about the middle of their first square. */
+.bs__ship--down {
+  transform: rotate(90deg);
+  transform-origin: calc(var(--cell) / 2) calc(var(--cell) / 2);
+}
+
+.bs__hull {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bs__hull-body {
+  fill: var(--bs-hull);
+  stroke: var(--bs-hull-edge);
+  stroke-width: 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.bs__hull-deck {
+  stroke: var(--bs-deck);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 18 14;
+}
+
+.bs__hull-turret {
+  fill: var(--bs-turret);
+}
+
+.bs__ship--sunk .bs__hull-body {
+  fill: color-mix(in srgb, var(--bs-hit) 35%, var(--bs-hull));
+  opacity: 0.8;
+}
+
+.bs__ship--ghost {
+  opacity: 0.7;
+}
+
+.bs__ship--bad .bs__hull-body {
+  fill: var(--bs-hit);
+  opacity: 0.6;
+}
+
+/* The radar sweep over the enemy's waters. */
+.game-screen--battleship[data-skin="radar"] .bs__grid-frame--radar::after {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  background: conic-gradient(from 0deg, rgba(67, 224, 255, 0.16), transparent 18%);
+  animation: bs-sweep 4s linear infinite;
+  pointer-events: none;
+}
+
+.bs__dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 270px;
+}
+
+.bs__dock-ship {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 12px;
+  background: var(--g-panel);
+  color: var(--g-fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bs__dock-ship--selected {
+  box-shadow: 0 0 0 2px var(--g-accent);
+}
+
+.bs__dock-ship--placed {
+  opacity: 0.45;
+}
+
+.bs__dock-hull {
+  display: block;
+  width: calc(var(--len) * 22px);
+  height: 22px;
+}
+
+.bs__dock-name {
+  font-weight: 600;
+}
+
+.bs__dock-name small {
+  color: var(--g-muted);
+  margin-left: 4px;
+}
+
+.bs__dock-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.bs__status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  max-width: calc(var(--cell) * 11);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bs__status-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bs__status-item--sunk {
+  color: var(--bs-hit);
+  text-decoration: line-through;
+}
+
+.bs__pegs {
+  display: flex;
+  gap: 2px;
+}
+
+.bs__peg {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.bs__cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  width: min(640px, 90vw);
+  min-height: min(420px, calc(100vh - 260px));
+  border: 1px solid var(--g-panel-border);
+  border-radius: 20px;
+  background: var(--g-panel);
+  text-align: center;
+}
+
+.bs__cover h2 {
+  max-width: 440px;
+  font-size: 22px;
+}
+
+.bs__record {
+  color: var(--g-muted);
+  font-size: 13px;
+}
+
+@keyframes bs-ripple {
+  from {
+    transform: scale(0.3);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes bs-flicker {
+  to {
+    transform: scale(0.88);
+    filter: brightness(1.2);
+  }
+}
+
+@keyframes bs-boom {
+  from {
+    transform: scale(2.2);
+    opacity: 0.2;
+  }
+}
+
+@keyframes bs-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bs-fade {
+  from {
+    opacity: 0;
+  }
+}

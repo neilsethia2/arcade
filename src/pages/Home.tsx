@@ -34,9 +34,10 @@ function bestLine(game: GameId, profile: ProfileData): string | null {
   for (const board of GAMES[game].boards) {
     const value = stats.best[board.key];
     if (typeof value === "number" && value > 0) {
-      return board.unit === "wins"
-        ? `${formatScore(board, value)} ${value === 1 ? "win" : "wins"} vs ${board.label.replace("Wins vs ", "")}`
-        : `${board.label} ${formatScore(board, value)}`;
+      if (board.unit === "wins" && board.label.startsWith("Wins vs ")) {
+        return `${formatScore(board, value)} ${value === 1 ? "win" : "wins"} vs ${board.label.replace("Wins vs ", "")}`;
+      }
+      return `${board.label} ${formatScore(board, value)}`;
     }
   }
   return null;

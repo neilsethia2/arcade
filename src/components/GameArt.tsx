@@ -387,4 +387,142 @@ const ART: Record<GameId, ReactNode> = {
       ))}
     </>
   ),
+  rps: (
+    <>
+      <defs>
+        <radialGradient id="art-rps-bg" cx="0.5" cy="0.5" r="0.75">
+          <stop offset="0" stopColor="#3b2a7a" />
+          <stop offset="1" stopColor="#140d33" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#art-rps-bg)" />
+      <path d="M160 0L178 86L260 60L190 110L250 200H70L130 110L60 60L142 86Z" fill="#ffffff" opacity="0.05" />
+      <text x="88" y="128" textAnchor="middle" fontSize="76">✊</text>
+      <text x="232" y="128" textAnchor="middle" fontSize="76" transform="translate(464 0) scale(-1 1)">✌️</text>
+      <text x="160" y="112" textAnchor="middle" fontFamily="'Arial Black', Impact, sans-serif" fontWeight="900" fontSize="26" fill="#ffd34d" stroke="#140d33" strokeWidth="4" paintOrder="stroke">VS</text>
+    </>
+  ),
+
+  hangman: (
+    <>
+      <rect width="320" height="200" fill="#fbf8ef" />
+      {Array.from({ length: 9 }, (_, i) => (
+        <line key={i} x1="0" x2="320" y1={24 + i * 22} y2={24 + i * 22} stroke="#9cc0e6" strokeWidth="0.8" />
+      ))}
+      <line x1="40" x2="40" y1="0" y2="200" stroke="#e39a9a" strokeWidth="1" />
+      <g stroke="#2d2a26" strokeWidth="3.500" strokeLinecap="round" fill="none">
+        <path d="M70 176H150M96 176V28H160V48" />
+        <path d="M96 60L120 28" />
+        <circle cx="160" cy="62" r="14" />
+        <path d="M160 76V118M160 88L142 104M160 88L178 104" />
+      </g>
+      <g fontFamily="'Bradley Hand', 'Comic Sans MS', cursive" fontWeight="700" fontSize="24" fill="#2d2a26" textAnchor="middle">
+        {["A", "", "P", "", "E"].map((letter, i) => (
+          <g key={i}>
+            <text x={206 + i * 22} y="160">{letter}</text>
+            <line x1={197 + i * 22} x2={215 + i * 22} y1="166" y2="166" stroke="#2d2a26" strokeWidth="2.500" strokeLinecap="round" />
+          </g>
+        ))}
+      </g>
+    </>
+  ),
+
+  connect4: (
+    <>
+      <rect width="320" height="200" fill="#dbe9ff" />
+      <defs>
+        <mask id="art-c4-holes">
+          <rect x="52" y="22" width="216" height="186" rx="14" fill="#ffffff" />
+          {Array.from({ length: 35 }, (_, i) => (
+            <circle key={i} cx={76 + (i % 7) * 28} cy={46 + Math.floor(i / 7) * 30} r="11" fill="#000000" />
+          ))}
+        </mask>
+      </defs>
+      {[
+        [0, 4, "#ffd21f"], [1, 4, "#e8363b"], [1, 3, "#ffd21f"], [2, 4, "#e8363b"], [2, 3, "#e8363b"], [2, 2, "#ffd21f"],
+        [3, 4, "#ffd21f"], [3, 3, "#e8363b"], [3, 2, "#e8363b"], [3, 1, "#ffd21f"], [4, 4, "#e8363b"], [5, 4, "#ffd21f"],
+      ].map(([col, row, color]) => (
+        <circle key={`${col}-${row}`} cx={76 + (col as number) * 28} cy={46 + (row as number) * 30} r="12" fill={color as string} />
+      ))}
+      <rect x="52" y="22" width="216" height="186" rx="14" fill="#1f5fe0" mask="url(#art-c4-holes)" />
+      <circle cx="160" cy="12" r="12" fill="#e8363b" opacity="0.9" />
+    </>
+  ),
+
+  battleship: (
+    <>
+      <rect width="320" height="200" fill="#04201c" />
+      <defs>
+        <pattern id="art-bs-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <path d="M20 0H0V20" fill="none" stroke="#2fe39a" strokeWidth="0.8" opacity="0.35" />
+        </pattern>
+        <radialGradient id="art-bs-sweep" cx="0" cy="0" r="1">
+          <stop offset="0" stopColor="#2fe39a" stopOpacity="0.5" />
+          <stop offset="1" stopColor="#2fe39a" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#art-bs-grid)" />
+      <circle cx="160" cy="100" r="80" fill="none" stroke="#2fe39a" strokeOpacity="0.35" />
+      <circle cx="160" cy="100" r="46" fill="none" stroke="#2fe39a" strokeOpacity="0.35" />
+      <path d="M160 100L240 100A80 80 0 0 0 216 44Z" fill="#2fe39a" opacity="0.28" />
+      <g fill="#8fa3a0" stroke="#d6e2df" strokeWidth="1">
+        <path d="M60 60H156L166 70L156 80H60L54 70Z" />
+        <rect x="90" y="64" width="26" height="12" rx="2" fill="#6b7d7a" />
+      </g>
+      <g fill="#8fa3a0" stroke="#d6e2df" strokeWidth="1">
+        <path d="M200 120V176L210 186L220 176V120L210 112Z" />
+      </g>
+      <circle cx="134" cy="70" r="7" fill="#ff5a36" />
+      <circle cx="134" cy="70" r="12" fill="none" stroke="#ffb03a" strokeWidth="2" />
+      <circle cx="210" cy="150" r="7" fill="#ff5a36" />
+      {[
+        [40, 140], [100, 160], [260, 40], [280, 120],
+      ].map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="4" fill="none" stroke="#c9f7e4" strokeWidth="1.500" />
+      ))}
+    </>
+  ),
+
+  blockblast: (
+    <>
+      <defs>
+        <radialGradient id="art-bb-bg" cx="0.5" cy="0.3" r="0.9">
+          <stop offset="0" stopColor="#2a3a8c" />
+          <stop offset="1" stopColor="#0b1030" />
+        </radialGradient>
+        <linearGradient id="art-bb-shine" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.45" />
+          <stop offset="0.5" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="1" stopColor="#000000" stopOpacity="0.2" />
+        </linearGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#art-bb-bg)" />
+      <rect x="88" y="16" width="144" height="144" rx="10" fill="#1c2766" />
+      {Array.from({ length: 64 }, (_, i) => (
+        <rect key={i} x={93 + (i % 8) * 17} y={21 + Math.floor(i / 8) * 17} width="15" height="15" rx="3" fill="#000000" opacity="0.22" />
+      ))}
+      {(
+        [
+          [0, 7, "#ff4d5e"], [1, 7, "#ff4d5e"], [2, 7, "#ff9a2e"], [3, 7, "#ff9a2e"], [4, 7, "#4fd36a"], [5, 7, "#31c4f3"], [6, 7, "#31c4f3"],
+          [0, 6, "#ffd23f"], [1, 6, "#ffd23f"], [5, 6, "#c05cff"], [6, 6, "#c05cff"], [7, 6, "#5b6cff"],
+          [0, 5, "#ffd23f"], [6, 5, "#c05cff"], [7, 5, "#5b6cff"], [7, 4, "#5b6cff"], [3, 4, "#4fd36a"], [3, 3, "#4fd36a"], [4, 3, "#4fd36a"],
+        ] as Array<[number, number, string]>
+      ).map(([col, row, color]) => (
+        <g key={`${col}-${row}`}>
+          <rect x={93 + col * 17} y={21 + row * 17} width="15" height="15" rx="3" fill={color} />
+          <rect x={93 + col * 17} y={21 + row * 17} width="15" height="15" rx="3" fill="url(#art-bb-shine)" />
+        </g>
+      ))}
+      <g transform="translate(212 150) rotate(-10)">
+        {[
+          [0, 0], [1, 0], [2, 0], [0, 1],
+        ].map(([c, r]) => (
+          <g key={`${c}-${r}`}>
+            <rect x={c * 19} y={r * 19} width="17" height="17" rx="3" fill="#ff9a2e" />
+            <rect x={c * 19} y={r * 19} width="17" height="17" rx="3" fill="url(#art-bb-shine)" />
+          </g>
+        ))}
+      </g>
+    </>
+  ),
 };

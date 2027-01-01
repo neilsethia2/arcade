@@ -1,64 +1,40 @@
 # Safari Arcade
 
-A personal gaming hub for the Mac. Open the app and the arcade appears in its own window. Everything runs offline, with no account and no server.
+A personal games app for the Mac. It opens in its own window, works offline, and needs no account or server. Several people can share it, each with their own scores, favourites and settings.
 
-The project is being built in milestones. See [docs/CHECKLIST.md](docs/CHECKLIST.md) for what is done, what has been tested and what comes next.
+The project is built in milestones. See [docs/CHECKLIST.md](docs/CHECKLIST.md) for what is done, what has been tested and what comes next.
 
-## Current status
+## What's in it
 
-Milestone 1 (project structure, Mac app, saved data, automated build) is in place. The arcade currently opens a system check screen that confirms the app works and that saved data persists. The dashboard and the six games arrive in the following milestones:
+**Four games**, each with its own look and a second look you can switch to while playing:
 
-1. Tetris
-2. Snake
-3. Minesweeper
-4. Tic Tac Toe
-5. Survival Race (3D)
-6. Table Tennis Tour (3D)
+| Game | What it is | Looks |
+| --- | --- | --- |
+| Blockfall | The classic falling-blocks puzzle: seven pieces, hold, next five, ghost piece, wall kicks, T-spins, combos, back-to-back bonuses and levels | Night, Daylight |
+| Snake | Eat, grow, avoid the walls and yourself. Classic and Fast speeds | Pocket LCD, Neon |
+| Minesweeper | Beginner, Intermediate and Expert boards, safe first click, flags, clicking numbers to clear around them, best times | Slate, Midnight |
+| Tic Tac Toe | Against the computer (Easy, Medium, or Hard, which never loses) or two players on one Mac | Notebook, Chalkboard |
 
-### Why it is an app and not only a Safari extension
+Blockfall is the arcade's own version of the falling-blocks game. The best-known version's name is a trademark, so it is not used here.
 
-The first version ran only as a Safari extension. Testing it on a real Mac showed two problems with an extension that is not signed with a paid Apple developer certificate: Safari has to be told to allow it again every time Safari is opened, and the saved data was gone after quitting Safari. So the arcade now runs in the Safari Arcade app itself, where neither problem exists. The Safari extension is still included as an optional extra. [docs/SIGNING.md](docs/SIGNING.md) has the details.
+**Players.** The first time the app opens it asks who is playing. Anyone can add themselves from the button at the bottom left, and switch to another player there. Each player has their own theme, sound setting, game looks, favourites and scores.
 
-## How it fits together
+**High Scores** compares every player on the Mac, game by game.
 
-There are three parts.
+**Settings** has light, dark or "Match my Mac", eight accent colours, sound on or off, the look for each game, and adding, renaming, recolouring or removing players.
 
-**The web app** (`src/`) is the arcade itself, written in React and TypeScript. `npm run build` compiles it into the `dist/` folder.
-
-**The Mac app** (`macos-app/`) is a small Swift app. It opens one window, shows the web app inside it using the same engine Safari uses (WebKit), and keeps saved data in a file on your Mac. The web files are packaged inside the app, so nothing is downloaded when you play.
-
-**The Safari extension** (`safari-extension/`) is optional. It is a manifest, a small background script and the icons. It adds a toolbar button to Safari that opens the arcade in a tab. It rides along inside the Mac app, because Safari on macOS only accepts extensions delivered inside an app.
-
-```
-src/                 React + TypeScript app
-  components/        Reusable interface pieces
-  games/             One folder per game (from Milestone 3)
-  hooks/             Reusable React logic
-  pages/             Full screens
-  services/          Storage, diagnostics and bridges to the app, shared by all games
-  styles/            Design tokens and global styles
-safari-extension/    manifest.json, background.js, icons
-macos-app/           Swift app, extension target, project.yml
-scripts/             Build helpers (icons, verification, launch test, DMG)
-design/              Icon artwork (SVG)
-docs/                Checklist and signing notes
-.github/workflows/   Automated macOS build
-```
-
-## Getting the app
-
-Download the latest `.dmg` from the [Releases page](https://github.com/neilsethia2/arcade/releases).
-
-Every push to `main` is also built by GitHub Actions on a Mac. That build compiles the web app, generates the Xcode project, builds the app, checks its contents, launches it twice to test that it loads and that saved data survives a restart, and packages a DMG. Those in-between builds can be downloaded from the **Actions** tab: open the most recent run with a green tick and look under **Artifacts** at the bottom.
+The two 3D games, Survival Race and Table Tennis Tour, come in later milestones.
 
 ## Installing
 
-1. Open the DMG and drag **Safari Arcade** onto the **Applications** shortcut.
-2. Open **Safari Arcade** from Applications. macOS will block it the first time because the build is not signed with a paid Apple developer certificate. To allow it, open **System Settings**, go to **Privacy & Security**, scroll down and click **Open Anyway** next to the Safari Arcade message.
+Download the latest `.dmg` from the [Releases page](https://github.com/neilsethia2/arcade/releases).
 
-That is all. From then on it opens like any other app.
+1. Open the DMG and drag **Safari Arcade** onto the **Applications** shortcut. If an older version is there, choose **Replace**.
+2. Open **Safari Arcade** from Applications. macOS blocks it the first time because the build is not signed with a paid Apple developer certificate. To allow it, open **System Settings**, go to **Privacy & Security**, scroll down and click **Open Anyway** next to the Safari Arcade message.
 
-If you prefer Terminal, this one command does the same as the Open Anyway step:
+From then on it opens like any other app. You need the **Open Anyway** step once for each new version you download.
+
+If you prefer Terminal, this one command does the same as Open Anyway:
 
 ```
 xattr -dr com.apple.quarantine "/Applications/Safari Arcade.app"
@@ -66,29 +42,58 @@ xattr -dr com.apple.quarantine "/Applications/Safari Arcade.app"
 
 ## Saved data
 
-High scores and settings are kept in one file:
+Players, scores and settings are kept in one file:
 
 ```
 ~/Library/Application Support/Safari Arcade/storage.json
 ```
 
-It belongs to you, not to the app. Replacing the app with a newer version leaves it alone. Deleting that file resets everything.
+It belongs to you, not to the app, so installing a newer version leaves it alone. Deleting that file resets everything.
 
-## Updating
+## How it fits together
 
-Download the newer DMG, drag the app into Applications and choose **Replace**. macOS treats a newly downloaded copy as new, so the **Open Anyway** step is needed once per update.
+**The web app** (`src/`) is the arcade itself, written in React and TypeScript. `npm run build` compiles it into the `dist/` folder.
 
-## The optional Safari extension
+**The Mac app** (`macos-app/`) is a small Swift app. It opens one window, shows the web app inside it using WebKit (the engine Safari uses), and keeps saved data in the file above. The web files are packaged inside the app, so nothing is downloaded when you play.
 
-The app also contains a Safari extension that adds an arcade button to Safari's toolbar and opens the arcade in a tab. Without a paid Apple developer membership it has two drawbacks, both seen in testing: Safari must be told to allow it again on every launch, and it forgets saved data when Safari quits. To try it anyway:
+```
+src/
+  app/               Navigation and theme
+  components/        Pieces shared by the screens (sidebar, dialogs, icons, game pictures)
+  pages/             Home, High Scores, Settings, the first-run welcome
+  games/
+    meta.ts          Names, score tables, looks and controls for every game
+    shared.tsx       The frame around every game and its pause/game-over panel
+    blocks/          Blockfall: engine.ts (rules), BlocksGame.tsx (screen), blocks.css (look)
+    snake/           Same layout for each game
+    minesweeper/
+    tictactoe/
+  services/          Saved data, player profiles, sound, the bridge to the Mac app
+  styles/            Colours and layout for the arcade's own screens
+macos-app/           Swift app and project.yml (turned into an Xcode project by XcodeGen)
+scripts/             Build helpers: icons, app checks, launch test, DMG
+design/              App icon artwork
+docs/                Checklist and signing notes
+.github/workflows/   Automated Mac build
+```
 
-1. In Safari choose **Safari > Settings**, open the **Advanced** tab and tick **Show features for web developers**.
-2. Open the **Developer** tab and tick **Allow unsigned extensions**.
-3. Open the **Extensions** tab and tick **Safari Arcade**.
+Each game keeps its rules (`engine.ts`) separate from its screen, so the rules can be tested on their own. The `*.test.ts` files next to them hold those tests.
+
+## How each build is checked
+
+Every push to `main` is built on a Mac by GitHub Actions. The build:
+
+1. type-checks the code and runs the 135 automated tests of the game rules and player data
+2. builds the web app and the Mac app (for both Apple silicon and Intel Macs)
+3. checks the finished app's contents
+4. launches the app twice with a test player. Both times the page must load without errors and save through the app, and the saved launch count must go from 1 to 2. On the second launch it opens each of the four games and saves a picture of each.
+5. packages the DMG
+
+Those pictures are attached to each release, so you can see what that exact build drew on a real Mac.
 
 ## Working on the code
 
-You do not need any of this to use the app. It is here for when you want to run or change it on your own Mac.
+You do not need any of this to use the app.
 
 ```
 npm install        # once
@@ -96,7 +101,7 @@ npm run dev        # preview the arcade in a normal browser tab
 npm run check      # type-check, run the tests and build
 ```
 
-To build the Mac app locally you need Xcode and XcodeGen (`brew install xcodegen`):
+To build the Mac app yourself you need Xcode and XcodeGen (`brew install xcodegen`):
 
 ```
 npm run build
@@ -104,16 +109,16 @@ xcodegen generate --spec macos-app/project.yml
 open macos-app/SafariArcade.xcodeproj
 ```
 
-Then press the Run button in Xcode. An app you build yourself this way was not downloaded, so it opens without the Open Anyway step.
+Then press Run in Xcode. An app you build yourself was not downloaded, so it opens without the Open Anyway step. After changing anything in `src/`, run `npm run build` again before building in Xcode, because the app packages whatever is in `dist/`.
 
-After changing anything in `src/`, run `npm run build` again before building in Xcode, because the app packages whatever is in `dist/`.
+To debug a game inside the running app, turn on **Show features for web developers** in Safari's Advanced settings, then choose **Develop > (your Mac's name) > Safari Arcade** in Safari.
 
-The version number lives in one place, `package.json`. The build copies it into the extension manifest and the macOS app.
+The version number lives in one place, `package.json`.
 
 ## Releasing a version
 
-1. Change `version` in `package.json` and push.
-2. On GitHub open the **Actions** tab, choose **Build macOS app** on the left, and click **Run workflow**.
+1. Change `version` in `package.json` and push to `main`.
+2. On GitHub open **Actions**, choose **Build macOS app**, and click **Run workflow**.
 3. Tick **Publish this build on the Releases page** and click the green **Run workflow** button.
 
-A few minutes later the DMG appears on the Releases page. The build refuses to publish the same version twice, so raise the version number first. Versions below 1.0.0 are marked as pre-releases.
+A few minutes later the DMG and the launch-test pictures appear on the Releases page. The build refuses to publish the same version twice. Versions below 1.0.0 are marked as pre-releases.

@@ -853,48 +853,46 @@ function hexTileGeometry(radius: number): THREE.BufferGeometry {
   return geometry;
 }
 
-/** A soft round glow, white in the middle, for the sun and clouds. */
-function glowTexture(): THREE.Texture {
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  gradient.addColorStop(0, "rgba(255,255,255,1)");
-  gradient.addColorStop(0.4, "rgba(255,255,255,0.7)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, size, size);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/** A bright sun high in the sky and soft puffy clouds round the horizon. */
+/**
+ * A bright sun high in the sky and soft puffy clouds round the horizon,
+ * built from plain shapes (no pictures), which draw the same on every Mac.
+ */
 function makeSunAndClouds(): THREE.Group {
   const group = new THREE.Group();
-  const glow = glowTexture();
-  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: "#fff6d8", fog: false, depthWrite: false, transparent: true }));
-  sun.scale.set(160, 160, 1);
-  sun.position.set(260, 330, 160);
+  // The sun: a white disc inside two fainter halos.
+  const sun = new THREE.Group();
+  [
+    [30, "#ffffff", 1],
+    [48, "#fff6d8", 0.35],
+    [75, "#fff6d8", 0.15],
+  ].forEach(([size, colour, opacity]) => {
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(size as number, 48),
+      new THREE.MeshBasicMaterial({ color: colour as string, transparent: true, opacity: opacity as number, fog: false, depthWrite: false }),
+    );
+    sun.add(disc);
+  });
+  sun.position.set(240, 300, 150);
+  sun.lookAt(0, 0, 0);
   group.add(sun);
-  const cloudMaterial = new THREE.SpriteMaterial({ map: glow, color: "#ffffff", fog: false, depthWrite: false, transparent: true, opacity: 0.85 });
-  for (let i = 0; i < 26; i += 1) {
-    const angle = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
-    const distance = 380 + Math.random() * 120;
-    const cluster = 3 + Math.floor(Math.random() * 3);
-    for (let p = 0; p < cluster; p += 1) {
-      const puff = new THREE.Sprite(cloudMaterial);
-      const size = 50 + Math.random() * 60;
-      puff.scale.set(size * 1.8, size, 1);
-      puff.position.set(
-        Math.cos(angle) * distance + (Math.random() - 0.5) * 60,
-        10 + Math.random() * 50 + p * 6,
-        Math.sin(angle) * distance + (Math.random() - 0.5) * 60,
-      );
-      group.add(puff);
+  // Clouds: clusters of soft white balls.
+  const cloudMaterial = new THREE.MeshLambertMaterial({ color: "#ffffff", emissive: "#dcefff", emissiveIntensity: 0.55, fog: false });
+  const ball = new THREE.IcosahedronGeometry(1, 2);
+  for (let i = 0; i < 18; i += 1) {
+    const angle = (i / 18) * Math.PI * 2 + Math.random() * 0.25;
+    const distance = 400 + Math.random() * 110;
+    const cloud = new THREE.Group();
+    const puffs = 4 + Math.floor(Math.random() * 4);
+    for (let p = 0; p < puffs; p += 1) {
+      const puff = new THREE.Mesh(ball, cloudMaterial);
+      const size = 14 + Math.random() * 16;
+      puff.scale.set(size * 1.3, size * 0.8, size);
+      puff.position.set((p - puffs / 2) * 16 + Math.random() * 6, Math.random() * 8, (Math.random() - 0.5) * 14);
+      cloud.add(puff);
     }
+    cloud.position.set(Math.cos(angle) * distance, 20 + Math.random() * 45, Math.sin(angle) * distance);
+    cloud.lookAt(0, cloud.position.y, 0);
+    group.add(cloud);
   }
   return group;
 }

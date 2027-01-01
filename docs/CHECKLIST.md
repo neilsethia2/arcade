@@ -115,7 +115,8 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
   - Crashes rebound: both cars bounce back off each other (nearly elastic), lose most of their forward speed, get twisted round by off-centre hits and hop off the ground; their suspension jolts.
   - Cars 15% faster again.
   - Graphics: tiles have a bevelled top edge that catches the light; a sun and soft clouds in the sky; cars have wheel arches.
-- [ ] 0.6.5 played on Neil's Mac
+- [x] 0.6.5 Mac launch picture: the clouds drew as coloured static on the Mac (fine in Chrome). 0.6.6 builds the sun and clouds from plain shapes instead.
+- [ ] 0.6.6 played on Neil's Mac
 
 Next, in Neil's order: Stack Tower, Breakout, Poker (Texas Hold'em against computer players), Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, then Space Invaders, Galaga, slither.io and Street Fighter II, and Crazy Taxi last. After the games: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 

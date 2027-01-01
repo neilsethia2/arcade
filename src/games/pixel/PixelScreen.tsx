@@ -50,6 +50,8 @@ export const PixelScreen = forwardRef<PixelScreenHandle, PixelScreenProps>(funct
       // Whole numbers keep pixels square; on small windows allow halves rather than overflow.
       const fitting = Math.min(availableWidth / width, availableHeight / height);
       let next = step === 1 ? wholeScale(availableWidth, availableHeight, width, height) : Math.floor(fitting / step) * step;
+      // On smaller windows a whole-number size can leave the picture tiny; a half step is the better trade.
+      if (step === 1 && next < 3 && fitting >= next + 0.5) next += 0.5;
       if (next > fitting) next = Math.floor(fitting * 2) / 2;
       setScale(Math.max(0.5, next));
     };

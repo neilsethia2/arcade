@@ -65,7 +65,8 @@ Neil's plan of 1 Jan 2027: the easiest four new games plus Pac-Man, and the firs
 - [x] **Home screen** in three shelves: Arcade classics, Puzzles, Board and card games.
 - [x] Randomness tests for all five new games. All nine games fit without scrolling at seven window sizes from 940x640 to 1728x1080.
 - [x] A test checks the Mac launch tour covers exactly the games in the app.
-- [ ] 0.5.0 played on Neil's Mac
+- [x] Pictures from the 0.5.0 Mac launch test checked by eye: all nine games open and draw in the real app. On a small window Pac-Man was drawn at only 1x, so 0.5.1 lets the pixel screens grow in half steps below 3x.
+- [ ] 0.5.1 played on Neil's Mac
 
 Next, as agreed: a Windows version of the app and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows), then Space Invaders, Galaga, slither.io and Street Fighter II, then Crazy Taxi with the other 3D games.
 

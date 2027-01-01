@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { CARS, carById } from "./cars";
 import { HEX_RADIUS, hexDisc, hexKey, hexToWorld, worldToHex } from "./hex";
 import {
+  BOOST_TIME,
   DROP_TIME,
+  RAMP_HEIGHT,
+  RAMP_LENGTH,
   RINGS,
   SHAKE_TIME,
   SHRINK_AFTER,
@@ -47,6 +50,10 @@ function testWorld(cars: Array<{ x: number; z: number; heading: number; id?: str
     car.speed = car.def.speed;
   });
   world.keepGoing = true;
+  // No ramps, coins or power-ups unless a test puts them there.
+  world.ramps = [];
+  world.coins = [];
+  world.pickups = [];
   return world;
 }
 
@@ -185,6 +192,69 @@ describe("cars", () => {
     world.coins = [{ x: -6, z: 0, spin: 0, taken: false }];
     run(world, 0.6);
     expect(tileAt(world, -10, 0)!.owner).toBe(0);
+    expect(world.cars[0].coins).toBe(1);
+  });
+
+  it("climb a jump ramp and fly off the top in an arc", () => {
+    const world = testWorld([{ x: -20, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+    world.ramps = [{ x: -8, z: 0, angle: 0, state: "standing", timer: 0 }];
+    let launched = false;
+    let peak = 0;
+    let climbing = false;
+    for (let i = 0; i < 180; i += 1) {
+      stepWorld(world, none);
+      const car = world.cars[0];
+      if (car.grounded && car.y > 0.5) climbing = true;
+      if (world.events.some((event) => event.kind === "ramp")) launched = true;
+      peak = Math.max(peak, car.y);
+    }
+    expect(climbing).toBe(true);
+    expect(launched).toBe(true);
+    // Much higher than the ramp itself, and landed safely further on.
+    expect(peak).toBeGreaterThan(RAMP_HEIGHT + 1.5);
+    expect(world.cars[0].falling).toBe(false);
+    expect(world.cars[0].x).toBeGreaterThan(5);
+  });
+
+  it("bounce off the tall side of a ramp", () => {
+    const world = testWorld([{ x: -20, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+    // A ramp facing back at the car: it meets the high end first.
+    world.ramps = [{ x: -12, z: 0, angle: Math.PI, state: "standing", timer: 0 }];
+    run(world, 1);
+    expect(world.cars[0].x).toBeLessThan(-12 - RAMP_LENGTH / 2 + 0.5);
+  });
+
+  it("speed up with a speed boost, and slow back down after", () => {
+    const world = testWorld([{ x: -25, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+    const normal = world.cars[0].def.speed;
+    world.pickups = [{ x: -23, z: 0, kind: "speed", spin: 0, taken: false }];
+    run(world, 0.3);
+    expect(world.events.length >= 0 && world.cars[0].boost).toBeGreaterThan(0);
+    expect(world.cars[0].speed).toBeGreaterThan(normal * 1.3);
+    run(world, BOOST_TIME + 1);
+    expect(world.cars[0].speed).toBeCloseTo(normal, 1);
+  });
+
+  it("barely move when shielded, and shove others harder", () => {
+    const shove = (shielded: boolean) => {
+      const world = testWorld([{ x: -1.8, z: 0, heading: 0 }, { x: 0.3, z: 0, heading: Math.PI }]);
+      world.cars[1].def = { ...world.cars[1].def, speed: 12 };
+      world.cars[1].speed = 12;
+      if (shielded) world.cars[0].shield = 3;
+      stepWorld(world, none);
+      return { self: Math.abs(world.cars[0].knockX), other: Math.abs(world.cars[1].knockX) };
+    };
+    const plain = shove(false);
+    const shield = shove(true);
+    expect(shield.self).toBeLessThan(plain.self * 0.5);
+    expect(shield.other).toBeGreaterThan(plain.other);
+  });
+
+  it("pull in nearby coins with a magnet", () => {
+    const world = testWorld([{ x: -20, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+    world.cars[0].magnet = 3;
+    world.coins = [{ x: -20, z: 7, spin: 0, taken: false }];
+    run(world, 0.8);
     expect(world.cars[0].coins).toBe(1);
   });
 

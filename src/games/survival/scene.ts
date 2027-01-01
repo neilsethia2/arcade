@@ -1,7 +1,20 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { buildCar, designHeight, disposeObject } from "./CarModel";
-import { DROP_TIME, SHAKE_TIME, arenaRadius, type Car, type World } from "./engine";
+import {
+  DROP_TIME,
+  RAMP_HEIGHT,
+  RAMP_LENGTH,
+  RAMP_WIDTH,
+  SHAKE_TIME,
+  arenaRadius,
+  topSpeed,
+  type Car,
+  type PickupKind,
+  type Ramp,
+  type World,
+  type WorldEvent,
+} from "./engine";
 import { HEX_RADIUS } from "./hex";
 
 /**
@@ -95,7 +108,15 @@ const TILE_DEPTH = 2.6;
 /** The tiles are drawn slightly smaller than their spacing, leaving the thin lines between them. */
 const TILE_SCALE = 0.968;
 const DEBRIS = 260;
-const COINS = 32;
+const COINS = 40;
+const PICKUP_POOL = 10;
+
+/**
+ * Drawing quality, from 3 (sharpest, full Retina, soft shadows) down to 0
+ * (lower resolution, no shadow map). The game starts at 2 and steps down
+ * by itself if frames take too long, so it stays smooth on slower Macs.
+ */
+export type Quality = 0 | 1 | 2 | 3;
 
 interface Piece {
   life: number;
@@ -152,12 +173,18 @@ export class SurvivalScene {
   private clock = 0;
   private blobTexture: THREE.Texture;
   private environment: THREE.Texture | null;
+  private quality: Quality = 2;
+  private ramps: THREE.Group[] = [];
+  private rampSpin: number[] = [];
+  private pickups: Record<PickupKind, THREE.Group[]>;
+  private springs = new Map<number, { offset: number; speed: number; pitch: number }>();
+  private fov = 56;
+  private baseFov = 56;
 
   constructor(canvas: HTMLCanvasElement, lookId: LookId) {
     this.look = LOOKS[lookId];
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    // Full Retina resolution costs four times the work for little gain here.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(pixelRatioFor(this.quality));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = this.look.exposure;
@@ -210,6 +237,37 @@ export class SurvivalScene {
       this.debris.setMatrixAt(i, hidden);
     }
     this.scene.add(this.debris);
+
+    // Power-ups floating above the floor, drawn from small pools.
+    this.pickups = {
+      speed: Array.from({ length: PICKUP_POOL }, () => this.addHidden(makeSpeedPickup())),
+      shield: Array.from({ length: PICKUP_POOL }, () => this.addHidden(makeShieldPickup())),
+      magnet: Array.from({ length: PICKUP_POOL }, () => this.addHidden(makeMagnetPickup())),
+    };
+  }
+
+  private addHidden(group: THREE.Group): THREE.Group {
+    group.visible = false;
+    this.scene.add(group);
+    return group;
+  }
+
+  /** Sets how sharp (and how costly) the drawing is. */
+  setQuality(level: Quality): void {
+    if (level === this.quality) return;
+    this.quality = level;
+    this.renderer.setPixelRatio(pixelRatioFor(level));
+    const size = level >= 2 ? 2048 : 1024;
+    this.sun.castShadow = level >= 1;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      (this.sun.shadow as unknown as { map: THREE.WebGLRenderTarget | null }).map = null;
+    }
+  }
+
+  getQuality(): Quality {
+    return this.quality;
   }
 
   // ---------- Building ----------
@@ -306,6 +364,15 @@ export class SurvivalScene {
       this.lastHeading.set(car.id, car.heading);
       this.lean.set(car.id, 0);
     }
+    this.ramps = world.ramps.map(() => {
+      const mesh = makeRamp(this.look);
+      this.scene.add(mesh);
+      return mesh;
+    });
+    this.rampSpin = world.ramps.map(() => (Math.random() - 0.5) * 3);
+    this.springs.clear();
+    for (const car of world.cars) this.springs.set(car.id, { offset: 0, speed: 0, pitch: 0 });
+
     const player = world.cars.find((car) => car.isPlayer) ?? null;
     if (player) this.cameraYaw = player.heading;
     this.update(world, 0, player, true);
@@ -323,6 +390,11 @@ export class SurvivalScene {
       disposeObject(group);
     }
     for (const blob of this.blobs.values()) this.scene.remove(blob);
+    for (const ramp of this.ramps) {
+      this.scene.remove(ramp);
+      disposeObject(ramp);
+    }
+    this.ramps = [];
     this.cars.clear();
     this.blobs.clear();
     this.crown.visible = false;
@@ -344,19 +416,66 @@ export class SurvivalScene {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
     // Wider view on tall windows so the car never feels cramped.
-    this.camera.fov = this.camera.aspect < 1.3 ? 64 : 56;
+    this.baseFov = this.camera.aspect < 1.3 ? 66 : 58;
+    this.camera.fov = this.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
   }
 
-  /** Brings the picture up to date with the world and draws it. `follow` is the car the camera chases (null for an overview). */
-  update(world: World, dt: number, follow: Car | null, snapCamera = false): void {
+  /**
+   * Brings the picture up to date with the world and draws it. `follow` is
+   * the car the camera chases (null for an overview). `events` is everything
+   * that happened since the last picture (several game steps can pass
+   * between two pictures).
+   */
+  update(world: World, dt: number, follow: Car | null, snapCamera = false, events: WorldEvent[] = world.events): void {
     this.clock += dt;
     this.updateTiles(world);
-    this.updateCars(world, dt);
+    this.updateRamps(world);
+    this.updateCars(world, dt, events);
     this.updateCoins(world);
-    this.updateEffects(world, dt);
+    this.updatePickups(world);
+    this.updateEffects(world, dt, events);
     this.updateCamera(follow, dt, snapCamera);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateRamps(world: World): void {
+    world.ramps.forEach((ramp: Ramp, i) => {
+      const mesh = this.ramps[i];
+      if (!mesh) return;
+      mesh.visible = ramp.state !== "gone";
+      if (!mesh.visible) return;
+      mesh.position.set(ramp.x, 0, ramp.z);
+      mesh.rotation.set(0, -ramp.angle, 0);
+      if (ramp.state === "dropping") {
+        const t = ramp.timer;
+        mesh.position.y = -0.5 * 34 * t * t;
+        mesh.rotation.x = t * this.rampSpin[i];
+        mesh.rotation.z = t * this.rampSpin[i] * 0.5;
+      }
+    });
+  }
+
+  private updatePickups(world: World): void {
+    const used: Record<PickupKind, number> = { speed: 0, shield: 0, magnet: 0 };
+    for (const pickup of world.pickups) {
+      const mesh = this.pickups[pickup.kind][used[pickup.kind]];
+      if (!mesh) continue;
+      used[pickup.kind] += 1;
+      mesh.visible = true;
+      mesh.position.set(pickup.x, 1.35 + Math.sin(this.clock * 2.6 + pickup.spin) * 0.22, pickup.z);
+      const icon = mesh.getObjectByName("icon");
+      if (icon) icon.rotation.y = pickup.spin + this.clock * 2.2;
+      const halo = mesh.getObjectByName("halo");
+      if (halo) {
+        halo.scale.setScalar(1 + Math.sin(this.clock * 5 + pickup.spin) * 0.08);
+        halo.rotation.y = pickup.spin + this.clock * 2.2;
+      }
+    }
+    for (const kind of Object.keys(this.pickups) as PickupKind[]) {
+      const pool = this.pickups[kind];
+      for (let i = used[kind]; i < pool.length; i += 1) pool[i].visible = false;
+    }
   }
 
   private updateTiles(world: World): void {
@@ -399,7 +518,14 @@ export class SurvivalScene {
     }
   }
 
-  private updateCars(world: World, dt: number): void {
+  private updateCars(world: World, dt: number, events: WorldEvent[]): void {
+    // Landings push the suspension down; the harder the landing, the deeper.
+    for (const event of events) {
+      if (event.kind === "land") {
+        const spring = this.springs.get(event.car);
+        if (spring) spring.speed -= Math.min(2.6, event.impact * 0.09);
+      }
+    }
     for (const car of world.cars) {
       const group = this.cars.get(car.id);
       const blob = this.blobs.get(car.id);
@@ -420,9 +546,25 @@ export class SurvivalScene {
       const lean = THREE.MathUtils.lerp(this.lean.get(car.id) ?? 0, THREE.MathUtils.clamp(turnRate * 0.06, -0.14, 0.14), 1 - Math.exp(-dt * 10));
       this.lean.set(car.id, lean);
       const body = group.getObjectByName("body");
-      if (body) {
-        body.rotation.x = car.grounded ? lean : lean * 0.5;
-        body.rotation.z = car.grounded ? 0 : THREE.MathUtils.clamp(car.vy * 0.025, -0.35, 0.25);
+      const spring = this.springs.get(car.id);
+      if (body && spring) {
+        // The nose follows the direction of travel: up a ramp, up on take-off, down on the way down.
+        const targetPitch = car.grounded && car.y < 0.05 ? 0 : THREE.MathUtils.clamp(Math.atan2(car.vy, Math.max(5, car.speed)) * 0.9, -0.55, 0.5);
+        spring.pitch += (targetPitch - spring.pitch) * (1 - Math.exp(-dt * 9));
+        // A springy suspension that settles after each landing.
+        const acceleration = -170 * spring.offset - 13 * spring.speed;
+        spring.speed += acceleration * dt;
+        spring.offset = THREE.MathUtils.clamp(spring.offset + spring.speed * dt, -0.42, 0.25);
+        body.position.y = spring.offset;
+        body.rotation.x = car.grounded ? lean : lean * 0.4;
+        body.rotation.z = spring.pitch;
+        // Power-ups show on the car: a bubble for the shield, a spinning ring for the magnet.
+        const bubble = group.getObjectByName("shieldBubble") ?? addShieldBubble(group);
+        bubble.visible = car.shield > 0 && (car.shield > 1 || Math.floor(this.clock * 8) % 2 === 0);
+        if (bubble.visible) bubble.rotation.y += dt * 1.5;
+        const ring = group.getObjectByName("magnetRing") ?? addMagnetRing(group);
+        ring.visible = car.magnet > 0;
+        if (ring.visible) ring.rotation.y -= dt * 4;
       }
       if (car.falling) {
         group.rotation.x = Math.sin(this.clock * 2.5 + car.id) * 0.6;
@@ -437,6 +579,7 @@ export class SurvivalScene {
       blob.scale.set(4.6 * spread, 1, 2.9 * spread);
 
       const spin = car.speed * dt * 2.3;
+      const boosted = car.boost > 0;
       for (const child of group.children) {
         if (child.name === "wheel") child.rotation.z -= spin;
         else if (child.name === "hover") child.position.y = 0.28 + Math.sin(this.clock * 8 + car.id) * 0.05;
@@ -444,8 +587,10 @@ export class SurvivalScene {
       if (body) {
         for (const child of body.children) {
           if (child.name === "flame") {
-            child.visible = car.grounded || car.glide > 0;
-            child.scale.set(0.7 + Math.random() * 0.6, 1, 1);
+            child.visible = car.grounded || car.glide > 0 || boosted;
+            // Long flickering jets while boosted.
+            const length = boosted ? 2.2 + Math.random() * 1.1 : 0.7 + Math.random() * 0.6;
+            child.scale.set(length, boosted ? 1.6 : 1, boosted ? 1.6 : 1);
           } else if (child.name === "wings") {
             // Wings swing out while gliding and fold away as the glide ends.
             const was = (child.userData.open as number | undefined) ?? 0;
@@ -478,14 +623,20 @@ export class SurvivalScene {
     this.coins.instanceMatrix.needsUpdate = true;
   }
 
-  private updateEffects(world: World, dt: number): void {
-    for (const event of world.events) {
+  private updateEffects(world: World, dt: number, events: WorldEvent[]): void {
+    for (const event of events) {
       if (event.kind === "tileDrop") {
         const paint = event.owner !== null ? this.carPaint.get(event.owner) : undefined;
         const colour = paint ? new THREE.Color("#ffffff").lerp(paint, this.look.trailTint + 0.2) : new THREE.Color(this.look.tiles[0]);
         this.burst(event.x, 0.1, event.z, 3, [colour], 3, 0.8);
       } else if (event.kind === "ram") {
         this.burst(event.x, 1.1, event.z, 14, [new THREE.Color("#ffffff"), new THREE.Color("#ffe14d"), new THREE.Color("#ff9a3d")], 9, 0.45);
+      } else if (event.kind === "pickup") {
+        const colour = event.what === "speed" ? "#ffd21f" : event.what === "shield" ? "#35d6ff" : "#ff4d5e";
+        this.burst(event.x, 1.3, event.z, 14, [new THREE.Color(colour), new THREE.Color("#ffffff")], 7, 0.4);
+      } else if (event.kind === "land") {
+        const car = world.cars[event.car];
+        if (car && event.impact > 8) this.burst(car.x, 0.2, car.z, 6, [new THREE.Color("#ffffff"), new THREE.Color("#dfe6ee")], 4, 0.35);
       } else if (event.kind === "coin") {
         this.burst(event.x, 1, event.z, 8, [new THREE.Color("#ffd84d"), new THREE.Color("#fff3b0")], 5, 0.35);
       }
@@ -586,6 +737,14 @@ export class SurvivalScene {
     }
     this.camera.position.copy(this.cameraPosition);
     this.camera.lookAt(this.cameraTarget);
+    // Widen the view a little at speed and a lot on a boost, for a sense of rush.
+    const chase = follow && follow.alive && !follow.falling ? follow : null;
+    const rush = chase ? Math.max(0, chase.speed / Math.max(1, topSpeed(chase)) - 0.5) * 4 + (chase.boost > 0 ? 9 : 0) : 0;
+    this.fov += (this.baseFov + rush - this.fov) * (1 - Math.exp(-dt * 4));
+    if (Math.abs(this.camera.fov - this.fov) > 0.01) {
+      this.camera.fov = this.fov;
+      this.camera.updateProjectionMatrix();
+    }
 
     // The sun and its small shadow area follow what the camera looks at.
     const chasing = !!follow && follow.alive;
@@ -636,6 +795,183 @@ export class SurvivalScene {
     this.renderer.dispose();
   }
 }
+
+function pixelRatioFor(level: Quality): number {
+  const screen = window.devicePixelRatio || 1;
+  return [Math.min(screen, 0.75), Math.min(screen, 1), Math.min(screen, 1.5), Math.min(screen, 2)][level];
+}
+
+function addShieldBubble(group: THREE.Group): THREE.Object3D {
+  const bubble = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(2.5, 2),
+    new THREE.MeshStandardMaterial({
+      color: "#5fe3ff",
+      emissive: "#2fb8ff",
+      emissiveIntensity: 0.6,
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.1,
+      depthWrite: false,
+      flatShading: true,
+    }),
+  );
+  bubble.position.y = 1;
+  bubble.scale.set(1.2, 0.85, 0.95);
+  bubble.name = "shieldBubble";
+  bubble.visible = false;
+  group.add(bubble);
+  return bubble;
+}
+
+function addMagnetRing(group: THREE.Group): THREE.Object3D {
+  const holder = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.08, 8, 48), new THREE.MeshBasicMaterial({ color: "#ff4d5e", transparent: true, opacity: 0.8 }));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.15;
+  holder.add(ring);
+  // Little dots round the ring so its spin shows.
+  for (let i = 0; i < 6; i += 1) {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: "#ffffff" }));
+    const a = (i / 6) * Math.PI * 2;
+    dot.position.set(Math.cos(a) * 2.3, 0.15, Math.sin(a) * 2.3);
+    holder.add(dot);
+  }
+  holder.name = "magnetRing";
+  holder.visible = false;
+  group.add(holder);
+  return holder;
+}
+
+/** The chevron pattern painted on the ramps. */
+let chevronTexture: THREE.Texture | null = null;
+function chevrons(): THREE.Texture {
+  if (chevronTexture) return chevronTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#8d96a1";
+  ctx.fillRect(0, 0, 256, 512);
+  // A lighter panel with a dark border, and white chevrons pointing up the slope.
+  ctx.fillStyle = "#a9b2bc";
+  ctx.fillRect(14, 14, 228, 484);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 30;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (let i = 0; i < 3; i += 1) {
+    const y = 360 - i * 130;
+    ctx.beginPath();
+    ctx.moveTo(48, y + 60);
+    ctx.lineTo(128, y - 10);
+    ctx.lineTo(208, y + 60);
+    ctx.stroke();
+  }
+  chevronTexture = new THREE.CanvasTexture(canvas);
+  chevronTexture.colorSpace = THREE.SRGBColorSpace;
+  chevronTexture.anisotropy = 4;
+  return chevronTexture;
+}
+
+/** A jump ramp: a grey wedge with white chevrons pointing up the slope. Local +x points uphill. */
+function makeRamp(look: Look): THREE.Group {
+  const L = RAMP_LENGTH;
+  const W = RAMP_WIDTH / 2;
+  const H = RAMP_HEIGHT;
+  const group = new THREE.Group();
+  // The solid wedge: two side triangles and the tall back.
+  const points = [
+    [-L / 2, 0, -W], [L / 2, 0, -W], [L / 2, H, -W],
+    [-L / 2, 0, W], [L / 2, H, W], [L / 2, 0, W],
+    [L / 2, 0, -W], [L / 2, 0, W], [L / 2, H, W],
+    [L / 2, 0, -W], [L / 2, H, W], [L / 2, H, -W],
+  ].flat();
+  const wedge = new THREE.BufferGeometry();
+  wedge.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  wedge.computeVertexNormals();
+  const sides = new THREE.Mesh(wedge, new THREE.MeshStandardMaterial({ color: look.stars ? "#5a5f88" : "#7f8893", roughness: 0.7, side: THREE.DoubleSide }));
+  sides.castShadow = true;
+  sides.receiveShadow = true;
+  group.add(sides);
+  // The slope, with the chevrons.
+  const slope = new THREE.Mesh(new THREE.PlaneGeometry(RAMP_WIDTH, Math.hypot(L, H)), new THREE.MeshStandardMaterial({ map: chevrons(), roughness: 0.55 }));
+  slope.rotation.order = "YXZ";
+  slope.rotation.y = -Math.PI / 2;
+  slope.rotation.x = -Math.PI / 2 + Math.atan2(H, L);
+  slope.position.set(0, H / 2 + 0.01, 0);
+  slope.receiveShadow = true;
+  group.add(slope);
+  // A yellow lip along the top edge.
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.2, RAMP_WIDTH + 0.1), new THREE.MeshStandardMaterial({ color: "#ffcc1a", roughness: 0.4 }));
+  lip.position.set(L / 2 - 0.1, H, 0);
+  group.add(lip);
+  return group;
+}
+
+function glowMaterial(colour: string, opacity = 0.35): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+}
+
+/** A floating power-up: an icon inside a glowing ring, with a soft pool of light underneath. */
+function pickupFrame(colour: string, icon: THREE.Object3D): THREE.Group {
+  const group = new THREE.Group();
+  icon.name = "icon";
+  group.add(icon);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.09, 10, 40), new THREE.MeshBasicMaterial({ color: colour }));
+  halo.name = "halo";
+  group.add(halo);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), glowMaterial(colour, 0.22));
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = -1.25;
+  group.add(disc);
+  return group;
+}
+
+function makeSpeedPickup(): THREE.Group {
+  const bolt = new THREE.Shape();
+  bolt.moveTo(0.15, 0.75);
+  bolt.lineTo(-0.35, -0.05);
+  bolt.lineTo(-0.02, -0.05);
+  bolt.lineTo(-0.2, -0.75);
+  bolt.lineTo(0.38, 0.12);
+  bolt.lineTo(0.05, 0.12);
+  bolt.closePath();
+  const geometry = new THREE.ExtrudeGeometry(bolt, { depth: 0.18, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 });
+  geometry.center();
+  const icon = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#ffd21f", emissive: "#ffb000", emissiveIntensity: 0.7, roughness: 0.3 }));
+  return pickupFrame("#ffd21f", icon);
+}
+
+function makeShieldPickup(): THREE.Group {
+  const icon = new THREE.Group();
+  const orb = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.62, 2),
+    new THREE.MeshStandardMaterial({ color: "#35d6ff", emissive: "#1aa8ff", emissiveIntensity: 0.6, roughness: 0.15, transparent: true, opacity: 0.85, flatShading: true }),
+  );
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#bff4ff", emissiveIntensity: 0.8 }));
+  icon.add(orb, core);
+  return pickupFrame("#35d6ff", icon);
+}
+
+function makeMagnetPickup(): THREE.Group {
+  const icon = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: "#ff3b4e", emissive: "#c0102a", emissiveIntensity: 0.45, roughness: 0.35 });
+  const silver = new THREE.MeshStandardMaterial({ color: "#f1f4f8", roughness: 0.2, metalness: 0.6 });
+  // A horseshoe magnet: a half ring with two straight legs and silver tips.
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.16, 12, 24, Math.PI), red);
+  arc.rotation.z = Math.PI;
+  arc.position.y = -0.1;
+  icon.add(arc);
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.5, 14), red);
+    leg.position.set(side * 0.42, 0.15, 0);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.2, 14), silver);
+    tip.position.set(side * 0.42, 0.5, 0);
+    icon.add(leg, tip);
+  }
+  return pickupFrame("#ff4d5e", icon);
+}
+
 
 /**
  * A blurred studio-room reflection map for glossy surfaces, or null where

@@ -43,7 +43,7 @@ function tyreGeometry(radius: number, width: number): THREE.BufferGeometry {
     points.push(new THREE.Vector2(r - shoulder + Math.cos(a) * shoulder, w - shoulder + Math.sin(a) * shoulder));
   }
   points.push(new THREE.Vector2(r * 0.62, w));
-  const geometry = new THREE.LatheGeometry(points, 22);
+  const geometry = new THREE.LatheGeometry(points, 36);
   // Lathe spins round y; turn it so the axle runs along z (across the car).
   geometry.rotateX(Math.PI / 2);
   return geometry;
@@ -70,7 +70,7 @@ function wheel(radius: number, width: number, side: number): THREE.Group {
   // The rim: a silver disc with a dark hub and five spokes, on the outer face.
   const rim = new THREE.Mesh(
     cached(`rim${radius}-${width}`, () => {
-      const g = new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, width * 0.5, 20);
+      const g = new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, width * 0.5, 30);
       g.rotateX(Math.PI / 2);
       return g;
     }),
@@ -143,8 +143,8 @@ interface LoftSpec {
   region?: (t: number, up: number, side: number) => number;
 }
 
-const SLICES = 30;
-const AROUND = 32;
+const SLICES = 46;
+const AROUND = 44;
 
 function loft(spec: LoftSpec): THREE.BufferGeometry {
   const positions: number[] = [];
@@ -488,11 +488,11 @@ export function buildCar(style: BodyStyle, paintColour: string, trimColour: stri
   const headY = Math.max(design.bodyBottom + 0.22, top(0.03) - 0.16);
   const tailY = Math.max(design.bodyBottom + 0.25, top(0.97) - 0.2);
   for (const side of [-1, 1]) {
-    const head = new THREE.Mesh(cached("headlight", () => new THREE.SphereGeometry(0.16, 12, 8)), headlightMaterial);
+    const head = new THREE.Mesh(cached("headlight", () => new THREE.SphereGeometry(0.16, 16, 12)), headlightMaterial);
     head.scale.set(0.6, 0.7, 1.35);
     head.position.set(front - 0.16, headY, side * halfW * 0.6);
     body.add(head);
-    const tail = new THREE.Mesh(cached("taillight", () => new THREE.SphereGeometry(0.14, 12, 8)), taillightMaterial);
+    const tail = new THREE.Mesh(cached("taillight", () => new THREE.SphereGeometry(0.14, 16, 12)), taillightMaterial);
     tail.scale.set(0.5, 0.75, 1.5);
     tail.position.set(back + 0.12, tailY, side * halfW * 0.6);
     body.add(tail);

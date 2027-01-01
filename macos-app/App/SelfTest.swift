@@ -192,7 +192,7 @@ final class SelfTest {
 
             // Survival Race opens on its garage; start a race too, to photograph the 3D arena.
             if game == "survival" {
-                _ = await evaluate("document.querySelector('.sr-garage__go')?.click(); true", in: webView)
+                _ = await evaluate("document.querySelector('.sr-garage__go button')?.click(); true", in: webView)
                 try? await Task.sleep(nanoseconds: 5_500_000_000)
                 for _ in 0..<40 {
                     let waiting = await evaluate("!!document.querySelector('[data-drawn=\"no\"]')", in: webView) as? Bool

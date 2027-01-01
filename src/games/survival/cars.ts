@@ -26,18 +26,18 @@ export interface CarDef {
 }
 
 export const CARS: CarDef[] = [
-  { id: "pebble", name: "Pebble", style: "roadster", paint: "#e3262b", trim: "#b3151a", price: 0, speed: 9.3, turn: 2.7, mass: 1 },
-  { id: "dune", name: "Dune Hopper", style: "buggy", paint: "#ffb020", trim: "#2b2b2b", price: 150, speed: 9.9, turn: 2.9, mass: 0.85 },
-  { id: "parcel", name: "Parcel", style: "van", paint: "#3d8bff", trim: "#ffffff", price: 250, speed: 8.8, turn: 2.4, mass: 1.35 },
-  { id: "haybale", name: "Haybale", style: "pickup", paint: "#4fbf5a", trim: "#f3e3b0", price: 350, speed: 9.2, turn: 2.5, mass: 1.25 },
-  { id: "thunder", name: "Thunder", style: "muscle", paint: "#8a3dff", trim: "#ffd23f", price: 500, speed: 10.2, turn: 2.6, mass: 1.15 },
-  { id: "comet", name: "Comet", style: "racer", paint: "#ff3fa4", trim: "#ffffff", price: 650, speed: 10.7, turn: 2.8, mass: 0.95 },
-  { id: "trail", name: "Trail Boss", style: "jeep", paint: "#6b7f3a", trim: "#d9c38a", price: 800, speed: 9.5, turn: 2.6, mass: 1.3 },
-  { id: "bubble", name: "Bubble", style: "bubble", paint: "#33d1c4", trim: "#ffffff", price: 950, speed: 9.7, turn: 3.2, mass: 0.8 },
-  { id: "stomp", name: "Stomper", style: "monster", paint: "#e2452f", trim: "#1d1d1d", price: 1200, speed: 9.3, turn: 2.4, mass: 1.6 },
-  { id: "glide", name: "Glider", style: "hover", paint: "#b8c4d6", trim: "#35f2ff", price: 1500, speed: 10.5, turn: 3.0, mass: 1 },
-  { id: "bigyellow", name: "Big Yellow", style: "bus", paint: "#ffcc1a", trim: "#1d1d1d", price: 1800, speed: 8.7, turn: 2.2, mass: 1.9 },
-  { id: "rocket", name: "Sky Rocket", style: "rocket", paint: "#f4f4f4", trim: "#ff4d2e", price: 2500, speed: 11.0, turn: 2.8, mass: 1.1 },
+  { id: "pebble", name: "Pebble", style: "roadster", paint: "#e3262b", trim: "#b3151a", price: 0, speed: 14.4, turn: 2.97, mass: 1 },
+  { id: "dune", name: "Dune Hopper", style: "buggy", paint: "#ffb020", trim: "#2b2b2b", price: 150, speed: 15.3, turn: 3.19, mass: 0.85 },
+  { id: "parcel", name: "Parcel", style: "van", paint: "#3d8bff", trim: "#ffffff", price: 250, speed: 13.6, turn: 2.64, mass: 1.35 },
+  { id: "haybale", name: "Haybale", style: "pickup", paint: "#4fbf5a", trim: "#f3e3b0", price: 350, speed: 14.3, turn: 2.75, mass: 1.25 },
+  { id: "thunder", name: "Thunder", style: "muscle", paint: "#8a3dff", trim: "#ffd23f", price: 500, speed: 15.8, turn: 2.86, mass: 1.15 },
+  { id: "comet", name: "Comet", style: "racer", paint: "#ff3fa4", trim: "#ffffff", price: 650, speed: 16.6, turn: 3.08, mass: 0.95 },
+  { id: "trail", name: "Trail Boss", style: "jeep", paint: "#6b7f3a", trim: "#d9c38a", price: 800, speed: 14.7, turn: 2.86, mass: 1.3 },
+  { id: "bubble", name: "Bubble", style: "bubble", paint: "#33d1c4", trim: "#ffffff", price: 950, speed: 15.0, turn: 3.52, mass: 0.8 },
+  { id: "stomp", name: "Stomper", style: "monster", paint: "#e2452f", trim: "#1d1d1d", price: 1200, speed: 14.4, turn: 2.64, mass: 1.6 },
+  { id: "glide", name: "Glider", style: "hover", paint: "#b8c4d6", trim: "#35f2ff", price: 1500, speed: 16.3, turn: 3.3, mass: 1 },
+  { id: "bigyellow", name: "Big Yellow", style: "bus", paint: "#ffcc1a", trim: "#1d1d1d", price: 1800, speed: 13.5, turn: 2.42, mass: 1.9 },
+  { id: "rocket", name: "Sky Rocket", style: "rocket", paint: "#f4f4f4", trim: "#ff4d2e", price: 2500, speed: 17.1, turn: 3.08, mass: 1.1 },
 ];
 
 export function carById(id: string): CarDef {

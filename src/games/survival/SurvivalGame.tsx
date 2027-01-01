@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import "@fontsource/fredoka/latin-500.css";
+import "@fontsource/fredoka/latin-700.css";
 import { addToTally, countPlay, myBest, myGameValue, saveGameValue, submitScore } from "../../services/actions";
 import { useCurrentProfile } from "../../services/appStore";
 import { playSound } from "../../services/sound";
 import { useAnimationLoop, useEscape, useKeys, useLookAway, useSkin } from "../shared";
 import { CARS, type CarDef } from "./cars";
 import {
+  BOOST_TIME,
   JUMP_COOLDOWN,
+  MAGNET_TIME,
+  SHIELD_TIME,
   STEP,
   coinsFor,
   computerDrive,
@@ -16,21 +21,23 @@ import {
   type Brain,
   type DriveInput,
   type World,
+  type WorldEvent,
 } from "./engine";
-import { GarageScene, SurvivalScene, type Label, type LookId } from "./scene";
+import { GarageScene, SurvivalScene, type Label, type LookId, type Quality } from "./scene";
 import "./survival.css";
 
 /**
  * The Survival Race screen: a garage to pick (and buy) a car, then a round
- * on the crumbling hexagon arena against seven computer cars. The 3D
- * drawing is in scene.ts and the rules in engine.ts.
+ * on the crumbling hexagon arena against seven computer cars, then the
+ * results with a reward box that fills up round by round. The 3D drawing
+ * is in scene.ts and the rules in engine.ts.
  */
 
 type Phase = "garage" | "countdown" | "racing" | "out" | "results";
 
 const RIVALS = 7;
 const COUNTDOWN = 3;
-const STARTING_COINS = 0;
+const QUALITY_NAMES = ["Low", "Medium", "High", "Ultra"];
 
 interface Result {
   place: number;
@@ -38,6 +45,14 @@ interface Result {
   coins: number;
   won: boolean;
   pickedUp: number;
+  boxFrom: number;
+  boxTo: number;
+}
+
+interface BoxPrize {
+  kind: "car" | "coins";
+  car?: CarDef;
+  coins?: number;
 }
 
 function ownedMask(): number {
@@ -49,24 +64,30 @@ function ordinal(place: number): string {
   return `${place}${suffix}`;
 }
 
+/** How much a finish fills the reward box (out of 100). */
+function boxGain(place: number, knockouts: number): number {
+  const base = place === 1 ? 40 : place === 2 ? 30 : place === 3 ? 24 : place <= 5 ? 18 : 12;
+  return Math.min(60, base + knockouts * 6);
+}
+
 export function SurvivalGame() {
   const skin = useSkin("survival") as LookId;
   const profile = useCurrentProfile();
   const [phase, setPhase] = useState<Phase>("garage");
-  const [coins, setCoins] = useState(() => myGameValue("survival", "coins") ?? STARTING_COINS);
+  const [coins, setCoins] = useState(() => myGameValue("survival", "coins") ?? 0);
   const [owned, setOwned] = useState(ownedMask);
   const [chosen, setChosen] = useState(() => Math.min(CARS.length - 1, myGameValue("survival", "car") ?? 0));
   const [browsing, setBrowsing] = useState(chosen);
+  const [box, setBox] = useState(() => Math.min(100, myGameValue("survival", "box") ?? 0));
   const [count, setCount] = useState(COUNTDOWN);
   const [paused, setPaused] = useState(false);
-  const [hud, setHud] = useState({ left: RIVALS + 1, knockouts: 0, coins: 0, ready: true });
-  const jumpFill = useRef<HTMLSpanElement | null>(null);
+  const [hud, setHud] = useState({ left: RIVALS + 1, knockouts: 0, coins: 0, ready: true, power: "" as "" | "speed" | "shield" | "magnet" });
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
   const [banner, setBanner] = useState<{ id: number; text: string } | null>(null);
-  const bannerPlan = useRef<Array<{ at: number; text: string }>>([]);
-  const labelLayer = useRef<HTMLDivElement | null>(null);
-  const labelNodes = useRef(new Map<number, HTMLElement>());
+  const [result, setResult] = useState<Result | null>(null);
+  const [prize, setPrize] = useState<BoxPrize | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [showFps, setShowFps] = useState(false);
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const garageCanvas = useRef<HTMLCanvasElement | null>(null);
@@ -78,18 +99,29 @@ export function SurvivalGame() {
   const spare = useRef(0);
   const countClock = useRef(0);
   const fastForward = useRef(false);
+  const resultTimer = useRef(0);
+  const bannerPlan = useRef<Array<{ at: number; text: string }>>([]);
+  const labelLayer = useRef<HTMLDivElement | null>(null);
+  const labelNodes = useRef(new Map<number, HTMLElement>());
+  const jumpRing = useRef<HTMLDivElement | null>(null);
+  const powerRing = useRef<HTMLDivElement | null>(null);
+  const fpsText = useRef<HTMLSpanElement | null>(null);
+  const frameTimes = useRef<number[]>([]);
+  const quality = useRef<Quality>(2);
+  const raised = useRef(false);
+
+  useEffect(() => () => window.clearTimeout(resultTimer.current), []);
 
   // ---------- The 3D views ----------
 
   const arena = phase !== "garage";
-  const resultTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(resultTimer.current), []);
 
   // The arena view lives while a round is on screen, and is rebuilt if the look changes.
   useEffect(() => {
     if (!arena || !canvas.current) return;
     const element = canvas.current;
     const view = new SurvivalScene(element, skin === "night" ? "night" : "sunny");
+    view.setQuality(quality.current);
     scene.current = view;
     if (world.current) view.setWorld(world.current);
     const fit = () => view.resize(element.clientWidth, element.clientHeight);
@@ -139,13 +171,16 @@ export function SurvivalGame() {
     countClock.current = 0;
     fastForward.current = false;
     bannerPlan.current = [];
+    frameTimes.current = [];
     setBanner(null);
+    setPrize(null);
+    setOpening(false);
     for (const tag of labelNodes.current.values()) tag.remove();
     labelNodes.current.clear();
     setCount(COUNTDOWN);
     setResult(null);
     setPaused(false);
-    setHud({ left: next.cars.length, knockouts: 0, coins: 0, ready: true });
+    setHud({ left: next.cars.length, knockouts: 0, coins: 0, ready: true, power: "" });
     setPhase("countdown");
     countPlay("survival");
     playSound("tap");
@@ -159,18 +194,72 @@ export function SurvivalGame() {
     const won = current.winner === me.id;
     // Coins picked up on the arena count too.
     const earned = coinsFor(place, me.knockouts) + me.coins;
-    const total = (myGameValue("survival", "coins") ?? STARTING_COINS) + earned;
+    const total = (myGameValue("survival", "coins") ?? 0) + earned;
     saveGameValue("survival", "coins", total);
     setCoins(total);
+    const boxFrom = Math.min(100, myGameValue("survival", "box") ?? 0);
+    const boxTo = Math.min(100, boxFrom + boxGain(place, me.knockouts));
+    saveGameValue("survival", "box", boxTo);
+    setBox(boxTo);
     if (won) addToTally("survival", "crowns");
     if (me.knockouts > 0) submitScore("survival", "knockouts", me.knockouts);
-    setResult({ place, knockouts: me.knockouts, coins: earned, won, pickedUp: me.coins });
+    setResult({ place, knockouts: me.knockouts, coins: earned, won, pickedUp: me.coins, boxFrom, boxTo });
     setPhase("results");
     fastForward.current = false;
     playSound(won ? "win" : "draw");
   }, []);
 
+  /** Opens a full reward box: a new car now and then, otherwise a pile of coins. */
+  function openBox() {
+    if (box < 100 || opening) return;
+    setOpening(true);
+    playSound("chip");
+    window.setTimeout(() => {
+      const locked = CARS.map((car, index) => ({ car, index })).filter(({ index }) => !(owned & (1 << index)));
+      let won: BoxPrize;
+      if (locked.length > 0 && Math.random() < 0.4) {
+        const pick = locked[Math.floor(Math.random() * locked.length)];
+        const mask = owned | (1 << pick.index);
+        saveGameValue("survival", "owned", mask);
+        setOwned(mask);
+        won = { kind: "car", car: pick.car };
+      } else {
+        const amount = 150 + Math.floor(Math.random() * 6) * 50;
+        const total = (myGameValue("survival", "coins") ?? 0) + amount;
+        saveGameValue("survival", "coins", total);
+        setCoins(total);
+        won = { kind: "coins", coins: amount };
+      }
+      saveGameValue("survival", "box", 0);
+      setBox(0);
+      setPrize(won);
+      setOpening(false);
+      playSound("win");
+    }, 1100);
+  }
+
   // ---------- The game loop ----------
+
+  /** Keeps the frame rate up: drops to a lighter quality if frames are slow, and steps back up once if there is plenty of time to spare. */
+  function watchFrameRate(elapsed: number) {
+    const times = frameTimes.current;
+    times.push(elapsed);
+    if (times.length < 75) return;
+    const sorted = times.slice().sort((a, b) => a - b);
+    const typical = sorted[Math.floor(sorted.length * 0.6)];
+    frameTimes.current = [];
+    const view = scene.current;
+    if (!view) return;
+    if (typical > 21 && quality.current > 0) {
+      quality.current = (quality.current - 1) as Quality;
+      view.setQuality(quality.current);
+    } else if (typical < 12 && quality.current < 3 && !raised.current && window.devicePixelRatio > 1.5) {
+      raised.current = true;
+      quality.current = (quality.current + 1) as Quality;
+      view.setQuality(quality.current);
+    }
+    if (fpsText.current) fpsText.current.textContent = `${Math.round(1000 / Math.max(1, typical))} fps · ${QUALITY_NAMES[quality.current]}`;
+  }
 
   useAnimationLoop((elapsed) => {
     if (phase === "garage") {
@@ -186,6 +275,7 @@ export function SurvivalGame() {
     if (!current || !view) return;
     const me = current.cars[0];
     if (canvas.current && canvas.current.dataset.drawn !== "yes") canvas.current.dataset.drawn = "yes";
+    if (!paused && phase !== "results") watchFrameRate(elapsed);
 
     if (phase === "countdown") {
       if (!paused) countClock.current += elapsed / 1000;
@@ -198,8 +288,9 @@ export function SurvivalGame() {
         setPhase("racing");
         showBanner("Collect coins!");
         bannerPlan.current = [
-          { at: 7, text: "Press Space twice to fly!" },
-          { at: 16, text: "Jump over the pits!" },
+          { at: 6, text: "Press Space twice to fly!" },
+          { at: 13, text: "Hit the ramps!" },
+          { at: 20, text: "Jump over the pits!" },
         ];
       }
       view.update(current, elapsed / 1000, me);
@@ -211,7 +302,8 @@ export function SurvivalGame() {
     if (paused && phase === "racing") dt = 0;
     spare.current += dt * (fastForward.current ? 8 : 1);
     let steps = 0;
-    const limit = fastForward.current ? 80 : 6;
+    const limit = fastForward.current ? 80 : 8;
+    const events: WorldEvent[] = [];
     while (spare.current >= STEP && steps < limit && current.winner === null) {
       const inputs = new Map<number, DriveInput>();
       const keys = held.current;
@@ -219,27 +311,33 @@ export function SurvivalGame() {
       for (const car of current.cars) if (!car.isPlayer) inputs.set(car.id, computerDrive(current, car, brains.current[car.id]));
       stepWorld(current, inputs);
       handleEvents(current);
+      events.push(...current.events);
       spare.current -= STEP;
       steps += 1;
     }
     if (steps === limit) spare.current = 0;
 
     const standing = current.cars.filter((car) => car.alive && !car.falling).length;
-    // Only re-draw the page when a number changes; the jump bar is moved directly every frame.
     const ready = me.jumpCooldown === 0;
-    if (standing !== hud.left || me.knockouts !== hud.knockouts || me.coins !== hud.coins || ready !== hud.ready) {
-      setHud({ left: standing, knockouts: me.knockouts, coins: me.coins, ready });
+    const power = me.boost > 0 ? "speed" : me.shield > 0 ? "shield" : me.magnet > 0 ? "magnet" : "";
+    // Only re-draw the page when a number changes; the rings are moved directly every frame.
+    if (standing !== hud.left || me.knockouts !== hud.knockouts || me.coins !== hud.coins || ready !== hud.ready || power !== hud.power) {
+      setHud({ left: standing, knockouts: me.knockouts, coins: me.coins, ready, power });
     }
-    if (jumpFill.current) jumpFill.current.style.transform = `scaleX(${(1 - me.jumpCooldown / JUMP_COOLDOWN).toFixed(3)})`;
+    if (jumpRing.current) jumpRing.current.style.setProperty("--fill", (1 - me.jumpCooldown / JUMP_COOLDOWN).toFixed(3));
+    if (powerRing.current && power) {
+      const left = power === "speed" ? me.boost / BOOST_TIME : power === "shield" ? me.shield / SHIELD_TIME : me.magnet / MAGNET_TIME;
+      powerRing.current.style.setProperty("--fill", left.toFixed(3));
+    }
     if (phase === "racing" && me.falling) setPhase("out");
     if (current.winner !== null && (phase === "racing" || phase === "out") && !resultTimer.current) {
       resultTimer.current = window.setTimeout(() => {
         resultTimer.current = 0;
         finish();
-      }, fastForward.current ? 300 : 2200);
+      }, fastForward.current ? 300 : 2400);
     }
     const followed = me.alive && !me.falling ? me : me.falling && me.y > -12 ? me : null;
-    view.update(current, dt, followed);
+    view.update(current, dt, followed, false, events);
     drawLabels(phase === "results" ? [] : view.labels(current, me.alive && !me.falling ? me : null));
     const next = bannerPlan.current[0];
     if (next && current.time >= next.at && phase === "racing") {
@@ -266,21 +364,19 @@ export function SurvivalGame() {
       tag.style.setProperty("--tag", label.paint);
       (tag.firstChild as HTMLElement).textContent = label.name;
       if (label.onScreen) {
-        // Names shrink with distance, and far-away cars show just a small tag.
-        const scale = Math.max(0.55, Math.min(1, 26 / Math.max(1, label.distance)));
+        // Names shrink with distance.
+        const scale = Math.max(0.55, Math.min(1, 30 / Math.max(1, label.distance)));
         tag.dataset.mode = "name";
         tag.style.transform = `translate(${label.x * layer.clientWidth}px, ${label.y * layer.clientHeight}px) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
       } else {
         // Pin an arrow to the edge of the view, pointing at the car.
         const w = layer.clientWidth;
         const h = layer.clientHeight;
-        const cx = w / 2;
-        const cy = h / 2;
         const dx = Math.cos(label.angle);
         const dy = Math.sin(label.angle);
-        const reach = Math.min((w / 2 - 26) / Math.max(0.001, Math.abs(dx)), (h / 2 - 26) / Math.max(0.001, Math.abs(dy)));
+        const reach = Math.min((w / 2 - 30) / Math.max(0.001, Math.abs(dx)), (h / 2 - 30) / Math.max(0.001, Math.abs(dy)));
         tag.dataset.mode = "arrow";
-        tag.style.transform = `translate(${cx + dx * reach}px, ${cy + dy * reach}px) translate(-50%, -50%) rotate(${label.angle}rad)`;
+        tag.style.transform = `translate(${w / 2 + dx * reach}px, ${h / 2 + dy * reach}px) translate(-50%, -50%) rotate(${label.angle}rad)`;
       }
     }
     for (const [id, tag] of labelNodes.current) {
@@ -296,13 +392,25 @@ export function SurvivalGame() {
     setBanner({ id, text });
     window.setTimeout(() => setBanner((current) => (current?.id === id ? null : current)), 2400);
   }
+
+  function showToast(text: string) {
+    const id = Date.now() + Math.random();
+    setToast({ id, text });
+    window.setTimeout(() => setToast((current) => (current?.id === id ? null : current)), 1800);
+  }
+
   function handleEvents(current: World) {
     for (const event of current.events) {
       if (event.kind === "ram" && (event.a === 0 || event.b === 0)) playSound("crash");
       else if (event.kind === "ram") playSound("drop");
       if (event.kind === "jump" && event.car === 0) playSound("jump");
+      if (event.kind === "ramp" && event.car === 0) playSound("jump");
       if (event.kind === "glide" && event.car === 0) playSound("power");
       if (event.kind === "coin" && event.car === 0) playSound("eat");
+      if (event.kind === "pickup" && event.car === 0) {
+        playSound("power");
+        showBanner(event.what === "speed" ? "Speed up!" : event.what === "shield" ? "Shield!" : "Coin magnet!");
+      }
       if (event.kind === "shrink") showBanner("Arena is shrinking!");
       if (event.kind === "fall") {
         if (event.car === 0) {
@@ -315,12 +423,6 @@ export function SurvivalGame() {
         }
       }
     }
-  }
-
-  function showToast(text: string) {
-    const id = Date.now() + Math.random();
-    setToast({ id, text });
-    window.setTimeout(() => setToast((current) => (current?.id === id ? null : current)), 1800);
   }
 
   // ---------- Controls ----------
@@ -350,6 +452,10 @@ export function SurvivalGame() {
 
   useKeys(
     (event) => {
+      if (event.key === "f" || event.key === "F") {
+        setShowFps((value) => !value);
+        return;
+      }
       if (phase === "racing" || phase === "countdown") {
         if (setKey(event.key, true)) {
           event.preventDefault();
@@ -372,7 +478,8 @@ export function SurvivalGame() {
         }
       } else if (phase === "results" && (event.key === " " || event.key === "Enter")) {
         event.preventDefault();
-        startRound();
+        if (box >= 100 && !prize) openBox();
+        else startRound();
       } else if (phase === "out" && event.key === "Enter") {
         fastForward.current = true;
       }
@@ -403,114 +510,152 @@ export function SurvivalGame() {
   }
 
   const crowns = myBest("survival", "crowns") ?? 0;
+  const wallet = (
+    <div className="sr-ui__counters">
+      <div className="sr-ui__counter">
+        <span className="sr-ui__crown" aria-hidden="true" />
+        <span>{crowns}</span>
+      </div>
+      <div className="sr-ui__counter" data-stat="coins">
+        <span className="sr-coin" aria-hidden="true" />
+        <span>{(coins + (arena && phase !== "results" ? hud.coins : 0)).toLocaleString("en-US")}</span>
+      </div>
+    </div>
+  );
 
   if (phase === "garage") {
     const car = CARS[browsing];
     const isOwned = (owned & (1 << browsing)) !== 0;
     const stat = (value: number, low: number, high: number) => Math.round(((value - low) / (high - low)) * 100);
     return (
-      <div className="sr sr--garage">
-        <div className="sr-garage">
-          <div className="sr-garage__stage">
-            <canvas ref={garageCanvas} className="sr-garage__canvas" data-drawn="no" />
-            <button type="button" className="sr-garage__arrow sr-garage__arrow--left" aria-label="Previous car" onClick={() => setBrowsing((browsing + CARS.length - 1) % CARS.length)}>
-              ‹
-            </button>
-            <button type="button" className="sr-garage__arrow sr-garage__arrow--right" aria-label="Next car" onClick={() => setBrowsing((browsing + 1) % CARS.length)}>
-              ›
-            </button>
+      <div className="sr sr--garage sr-ui" data-skin={skin}>
+        <canvas ref={garageCanvas} className="sr-garage__canvas" data-drawn="no" />
+        <div className="sr-garage__top">
+          <div className="sr-garage__title">
+            <span className="sr-ui__label">Garage</span>
+            <h2 className="sr-ui__big">{car.name}</h2>
           </div>
-          <div className="sr-garage__panel">
-            <div className="sr-garage__wallet">
-              <span className="sr-coin" aria-hidden="true" />
-              <strong data-stat="coins">{coins.toLocaleString("en-US")}</strong>
-              <span className="sr-garage__crowns">👑 {crowns}</span>
-            </div>
-            <h2 className="sr-garage__name">{car.name}</h2>
-            <dl className="sr-garage__stats">
-              {[
-                ["Speed", stat(car.speed, 8, 11.2)],
-                ["Handling", stat(car.turn, 2, 3.3)],
-                ["Weight", stat(car.mass, 0.7, 2)],
-              ].map(([label, value]) => (
-                <div key={label as string} className="sr-garage__stat">
-                  <dt>{label}</dt>
-                  <dd>
-                    <span style={{ width: `${Math.max(8, value as number)}%` }} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <div className="sr-garage__actions">
-              {isOwned ? (
-                <button
-                  type="button"
-                  className="gbtn gbtn--primary sr-garage__go"
-                  onClick={() => {
-                    choose(browsing);
-                    startRound();
-                  }}
-                >
-                  Race <kbd>Space</kbd>
-                </button>
-              ) : (
-                <button type="button" className="gbtn gbtn--primary sr-garage__go" disabled={coins < car.price} onClick={() => buy(browsing)}>
-                  Buy for <span className="sr-coin sr-coin--small" aria-hidden="true" /> {car.price.toLocaleString("en-US")}
-                </button>
-              )}
-            </div>
-            <div className="sr-garage__strip" role="list">
-              {CARS.map((item, index) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="listitem"
-                  className={`sr-garage__chip${index === browsing ? " sr-garage__chip--on" : ""}${owned & (1 << index) ? "" : " sr-garage__chip--locked"}`}
-                  style={{ "--chip": item.paint } as CSSProperties}
-                  onClick={() => setBrowsing(index)}
-                  aria-label={item.name}
-                  title={item.name}
-                >
-                  {owned & (1 << index) ? (index === chosen ? "✓" : "") : "🔒"}
-                </button>
-              ))}
-            </div>
-            <p className="sr-garage__help">
-              Steer with ← → or A D. Jump with Space. Tiles drop away behind every car, so keep moving, ram the others off and be the last one
-              standing.
-            </p>
-          </div>
+          {wallet}
         </div>
+        <button type="button" className="sr-ui__round sr-garage__arrow sr-garage__arrow--left" aria-label="Previous car" onClick={() => setBrowsing((browsing + CARS.length - 1) % CARS.length)}>
+          ‹
+        </button>
+        <button type="button" className="sr-ui__round sr-garage__arrow sr-garage__arrow--right" aria-label="Next car" onClick={() => setBrowsing((browsing + 1) % CARS.length)}>
+          ›
+        </button>
+        <div className="sr-garage__stats">
+          {[
+            ["Speed", stat(car.speed, 12.5, 17.5)],
+            ["Handling", stat(car.turn, 2.2, 3.6)],
+            ["Weight", stat(car.mass, 0.7, 2)],
+          ].map(([label, value]) => (
+            <div key={label as string} className="sr-garage__stat">
+              <span>{label}</span>
+              <span className="sr-garage__bar">
+                <span style={{ width: `${Math.max(8, value as number)}%` }} />
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="sr-garage__box">
+          <span className="sr-ui__gift" aria-hidden="true" />
+          <span className="sr-garage__box-bar">
+            <span style={{ width: `${box}%` }} />
+          </span>
+          <span className="sr-garage__box-value">{box}%</span>
+        </div>
+        <div className="sr-garage__strip" role="list">
+          {CARS.map((item, index) => (
+            <button
+              key={item.id}
+              type="button"
+              role="listitem"
+              className={`sr-garage__chip${index === browsing ? " sr-garage__chip--on" : ""}${owned & (1 << index) ? "" : " sr-garage__chip--locked"}`}
+              style={{ "--chip": item.paint } as CSSProperties}
+              onClick={() => setBrowsing(index)}
+              aria-label={item.name}
+              title={item.name}
+            >
+              {owned & (1 << index) ? (index === chosen ? "✓" : "") : "🔒"}
+            </button>
+          ))}
+        </div>
+        <div className="sr-garage__go">
+          {isOwned ? (
+            <button
+              type="button"
+              className="sr-ui__button sr-ui__button--green"
+              onClick={() => {
+                choose(browsing);
+                startRound();
+              }}
+            >
+              Play
+            </button>
+          ) : (
+            <button type="button" className="sr-ui__button sr-ui__button--orange" disabled={coins < car.price} onClick={() => buy(browsing)}>
+              <span className="sr-coin" aria-hidden="true" /> {car.price.toLocaleString("en-US")}
+            </button>
+          )}
+        </div>
+        <p className="sr-garage__help">← → steer · Space jump · Space again to fly · grab the power-ups · hit the ramps</p>
       </div>
     );
   }
 
   return (
-    <div className="sr" data-phase={phase}>
+    <div className="sr sr-ui" data-phase={phase} data-skin={skin}>
       <canvas ref={canvas} className="sr__canvas" data-drawn="no" />
       <div className="sr__labels" ref={labelLayer} aria-hidden="true" />
+
+      <div className="sr-hud__left">
+        <button type="button" className="sr-ui__round sr-ui__round--small" aria-label="Pause" onClick={() => setPaused((value) => !value)}>
+          <span className="sr-ui__pause" aria-hidden="true" />
+        </button>
+        <div className="sr-ui__counter" data-stat="left">
+          <span className="sr-ui__car" aria-hidden="true" />
+          <span>{hud.left}</span>
+        </div>
+        {hud.knockouts > 0 && (
+          <div className="sr-ui__counter sr-ui__counter--red">
+            <span aria-hidden="true">💥</span>
+            <span>{hud.knockouts}</span>
+          </div>
+        )}
+      </div>
+      <div className="sr-hud__right">{wallet}</div>
+
+      {showFps && (
+        <div className="sr-hud__fps">
+          <span ref={fpsText}>measuring…</span>
+        </div>
+      )}
+
       {banner && (
         <div className="sr__banner-top" key={banner.id}>
           {banner.text}
         </div>
       )}
-      <div className="sr__hud">
-        <div className="sr__pill" data-stat="left">
-          <span className="sr__pill-icon">🚗</span> {hud.left} left
-        </div>
-        <div className="sr__pill">
-          <span className="sr__pill-icon">💥</span> {hud.knockouts} {hud.knockouts === 1 ? "knockout" : "knockouts"}
-        </div>
-        <div className="sr__pill sr__pill--coins">
-          <span className="sr-coin sr-coin--small" aria-hidden="true" /> {(coins + (phase === "results" ? 0 : hud.coins)).toLocaleString("en-US")}
-        </div>
-      </div>
+
       {(phase === "racing" || phase === "countdown") && (
-        <div className="sr__jump" data-ready={hud.ready || undefined}>
-          <span className="sr__jump-fill" ref={jumpFill} />
-          <span className="sr__jump-label">{hud.ready ? "Jump ready · Space" : "Jump charging"}</span>
+        <div className="sr-hud__bottom">
+          <div className="sr-hud__keys" aria-hidden="true">
+            <span className="sr-ui__key">←</span>
+            <span className="sr-ui__key">→</span>
+          </div>
+          {hud.power && (
+            <div className="sr-hud__power" ref={powerRing} data-power={hud.power}>
+              <span className="sr-hud__power-icon">{hud.power === "speed" ? "⚡" : hud.power === "shield" ? "🛡" : "🧲"}</span>
+            </div>
+          )}
+          <div className="sr-hud__jump" ref={jumpRing} data-ready={hud.ready || undefined}>
+            <span className="sr-hud__jump-label">JUMP</span>
+            <span className="sr-hud__jump-key">Space</span>
+            <span className="sr-hud__jump-fly">×2 fly</span>
+          </div>
         </div>
       )}
+
       {phase === "countdown" && !paused && (
         <div className="sr__count" key={count}>
           {count > 0 ? count : "GO!"}
@@ -522,51 +667,99 @@ export function SurvivalGame() {
         </div>
       )}
       {(phase === "racing" || phase === "countdown") && paused && (
-        <div className="sr__banner">
-          <strong>Paused</strong>
-          <span>Press Space or P to carry on</span>
+        <div className="sr-ui__overlay">
+          <div className="sr-ui__panel">
+            <h2 className="sr-ui__big">Paused</h2>
+            <div className="sr-ui__row">
+              <button type="button" className="sr-ui__button sr-ui__button--green" onClick={() => setPaused(false)}>
+                Resume
+              </button>
+              <button type="button" className="sr-ui__button sr-ui__button--blue" onClick={() => setPhase("garage")}>
+                Garage
+              </button>
+            </div>
+            <p className="sr-ui__small">Press F to show the frame rate.</p>
+          </div>
         </div>
       )}
       {phase === "out" && world.current && (
-        <div className="sr__banner sr__banner--out">
+        <div className="sr-ui__strip">
           <strong>You're out! {world.current.cars[0].place ? `${ordinal(world.current.cars[0].place)} place` : ""}</strong>
-          <span>Watching the rest of the round.</span>
-          <button type="button" className="gbtn gbtn--primary" onClick={() => (fastForward.current = true)}>
-            Skip to the end <kbd>Enter</kbd>
+          <button type="button" className="sr-ui__button sr-ui__button--orange sr-ui__button--small" onClick={() => (fastForward.current = true)}>
+            Skip <kbd>Enter</kbd>
           </button>
         </div>
       )}
       {phase === "results" && result && (
-        <div className="sr__results">
-          <div className="sr__results-panel">
-            <p className="sr__results-place">{result.won ? "👑" : ordinal(result.place)}</p>
-            <h2 className="sr__results-title">{result.won ? "Arena King!" : result.place <= 3 ? "So close!" : "Knocked out"}</h2>
-            <dl className="sr__results-stats">
-              <div>
-                <dt>Place</dt>
-                <dd>{ordinal(result.place)}</dd>
+        <div className="sr-ui__overlay sr-ui__overlay--results">
+          <div className="sr-ui__panel sr-results">
+            {result.won && <div className="sr-results__confetti" aria-hidden="true" />}
+            <div className="sr-results__place" data-won={result.won || undefined}>
+              {result.won ? <span className="sr-ui__crown sr-ui__crown--big" aria-hidden="true" /> : null}
+              <span>{result.won ? "ARENA KING!" : ordinal(result.place)}</span>
+            </div>
+            <div className="sr-results__chips">
+              <div className="sr-results__chip">
+                <span>Place</span>
+                <strong>{ordinal(result.place)}</strong>
               </div>
-              <div>
-                <dt>Knockouts</dt>
-                <dd>{result.knockouts}</dd>
+              <div className="sr-results__chip">
+                <span>Knockouts</span>
+                <strong>{result.knockouts}</strong>
               </div>
-              <div>
-                <dt>Coins</dt>
-                <dd>+{result.coins}</dd>
+              <div className="sr-results__chip sr-results__chip--gold">
+                <span>Coins</span>
+                <strong>+{result.coins}</strong>
               </div>
-            </dl>
-            <div className="sr__results-actions">
-              <button type="button" className="gbtn gbtn--primary" onClick={startRound}>
-                Race again <kbd>Space</kbd>
-              </button>
-              <button type="button" className="gbtn" onClick={() => setPhase("garage")}>
+            </div>
+
+            <div className="sr-box" data-state={prize ? "open" : opening ? "opening" : box >= 100 ? "full" : "filling"}>
+              <div className="sr-box__gift">
+                <span className="sr-box__base" />
+                <span className="sr-box__lid" />
+                <span className="sr-box__ribbon" />
+              </div>
+              {prize ? (
+                <div className="sr-box__prize">
+                  {prize.kind === "car" ? (
+                    <>
+                      <span className="sr-box__prize-swatch" style={{ background: prize.car!.paint }} />
+                      <strong>New car: {prize.car!.name}!</strong>
+                    </>
+                  ) : (
+                    <>
+                      <span className="sr-coin" aria-hidden="true" />
+                      <strong>+{prize.coins} coins</strong>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="sr-box__progress">
+                  <span className="sr-box__bar">
+                    <span style={{ "--from": `${result.boxFrom}%`, "--to": `${result.boxTo}%` } as CSSProperties} />
+                  </span>
+                  <span className="sr-box__value">{box >= 100 ? "Reward box full!" : `Reward box ${result.boxTo}%`}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="sr-ui__row">
+              {box >= 100 && !prize ? (
+                <button type="button" className="sr-ui__button sr-ui__button--orange" onClick={openBox} disabled={opening}>
+                  Open box
+                </button>
+              ) : (
+                <button type="button" className="sr-ui__button sr-ui__button--green" onClick={startRound}>
+                  Play again
+                </button>
+              )}
+              <button type="button" className="sr-ui__button sr-ui__button--blue" onClick={() => setPhase("garage")}>
                 Garage
               </button>
             </div>
           </div>
         </div>
       )}
-      <p className="sr__hint">← → steer · Space jump · Space again to fly · Esc pause</p>
     </div>
   );
 }

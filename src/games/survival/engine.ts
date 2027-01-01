@@ -16,20 +16,20 @@
 import { CARS, type CarDef } from "./cars";
 import { hexDisc, hexDistance, hexKey, hexToWorld, worldToHex, type Hex } from "./hex";
 
-export const RINGS = 28;
+export const RINGS = 36;
 export const CAR_RADIUS = 1.1;
 /** Seconds a tile shakes after being driven on, before it drops. */
 export const SHAKE_TIME = 0.8;
 /** Seconds a dropping tile is still visible (for the animation). */
 export const DROP_TIME = 1.4;
-export const GRAVITY = 30;
-export const JUMP_SPEED = 10;
+export const GRAVITY = 36;
+export const JUMP_SPEED = 12.5;
 export const JUMP_COOLDOWN = 2.2;
 /** Press jump again in the air to open the wings and glide for up to this long. */
 export const GLIDE_TIME = 1.6;
 /** The slowest a gliding car sinks, in units a second. */
 const GLIDE_SINK = 2.2;
-const ACCELERATION = 10;
+const ACCELERATION = 22;
 const KNOCK_DECAY = 3.4;
 const BOUNCE = 0.5;
 /** Extra shove on every ram, so hits feel strong. */
@@ -43,7 +43,24 @@ const OUT_DEPTH = -30;
 export const SHRINK_AFTER = 50;
 /** How many coins lie on the arena at once, and how close a car must get to collect one. */
 const COIN_COUNT = 14;
-const COIN_REACH = 1.7;
+const COIN_REACH = 1.9;
+/** Power-ups on the floor, and how long each lasts once picked up. */
+const PICKUP_COUNT = 7;
+const PICKUP_REACH = 2;
+export const BOOST_TIME = 3.5;
+export const SHIELD_TIME = 5;
+export const MAGNET_TIME = 6;
+/** How much faster a boosted car goes. */
+const BOOST_FACTOR = 1.45;
+const MAGNET_RANGE = 10;
+/** Jump ramps: how many, and their size (a wedge rising from the floor). */
+const RAMP_COUNT = 7;
+export const RAMP_LENGTH = 7;
+export const RAMP_WIDTH = 4.4;
+export const RAMP_HEIGHT = 2.2;
+/** A car leaving the top of a ramp gets this much extra lift on top of its climb. */
+const RAMP_KICK = 1.3;
+const RAMP_LIFT = 5.5;
 const SHRINK_EVERY = 0.35;
 export const STEP = 1 / 60;
 
@@ -69,6 +86,28 @@ export interface Coin {
   /** Spins it at its own angle when drawn. */
   spin: number;
   taken: boolean;
+}
+
+export type PickupKind = "speed" | "shield" | "magnet";
+
+export interface Pickup {
+  x: number;
+  z: number;
+  kind: PickupKind;
+  spin: number;
+  taken: boolean;
+}
+
+/**
+ * A jump ramp: a wedge sitting on the floor. `angle` points up the slope.
+ * It stands on the tile under its middle and drops when that tile does.
+ */
+export interface Ramp {
+  x: number;
+  z: number;
+  angle: number;
+  state: "standing" | "dropping" | "gone";
+  timer: number;
 }
 
 export interface Car {
@@ -99,6 +138,13 @@ export interface Car {
   /** True once the wings have been used in the current jump. */
   flown: boolean;
   coins: number;
+  /** Seconds left of each power-up. */
+  boost: number;
+  shield: number;
+  magnet: number;
+  /** Where the car was at the start of the step (to undo a move into a ramp's side). */
+  lastX: number;
+  lastZ: number;
   lastHitBy: number | null;
   lastHitAt: number;
   knockouts: number;
@@ -115,6 +161,8 @@ export interface World {
   shrinkClock: number;
   winner: number | null;
   coins: Coin[];
+  pickups: Pickup[];
+  ramps: Ramp[];
   /** For tests: never declare a winner, so a round keeps going with one car. */
   keepGoing?: boolean;
   /** Things that just happened, for sounds and effects. Cleared every step. */
@@ -124,7 +172,9 @@ export interface World {
 export type WorldEvent =
   | { kind: "ram"; a: number; b: number; strength: number; x: number; z: number }
   | { kind: "jump"; car: number }
-  | { kind: "land"; car: number }
+  | { kind: "land"; car: number; impact: number }
+  | { kind: "ramp"; car: number }
+  | { kind: "pickup"; car: number; what: PickupKind; x: number; z: number }
   | { kind: "fall"; car: number; by: number | null }
   | { kind: "out"; car: number; place: number }
   | { kind: "tileDrop"; x: number; z: number; shade: number; owner: number | null }
@@ -192,26 +242,59 @@ export function newWorld(player: CarDef, rivals: RivalSetup[], random: () => num
       glide: 0,
       flown: false,
       coins: 0,
+      boost: 0,
+      shield: 0,
+      magnet: 0,
+      lastX: x,
+      lastZ: z,
       lastHitBy: null,
       lastHitAt: -99,
       knockouts: 0,
       place: null,
     });
   }
-  const world: World = { tiles, byKey, cars, time: 0, shrinkClock: 0, winner: null, coins: [], events: [] };
+  const world: World = { tiles, byKey, cars, time: 0, shrinkClock: 0, winner: null, coins: [], pickups: [], ramps: [], events: [] };
+  for (let i = 0; i < RAMP_COUNT; i += 1) placeRamp(world, random);
   for (let i = 0; i < COIN_COUNT; i += 1) placeCoin(world, random);
+  for (let i = 0; i < PICKUP_COUNT; i += 1) placePickup(world, random);
   return world;
+}
+
+/** A random solid tile at least `clear` away from every car (and from the ramps), or null. */
+function openTile(world: World, random: () => number, clear: number, maxRing = RINGS - 2): Tile | null {
+  const limit = hexToWorld(maxRing, 0).x;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const tile = world.tiles[Math.floor(random() * world.tiles.length)];
+    if (tile.state !== "solid" || Math.hypot(tile.x, tile.z) > limit) continue;
+    if (world.cars.some((car) => Math.hypot(car.x - tile.x, car.z - tile.z) < clear)) continue;
+    if (world.ramps.some((ramp) => Math.hypot(ramp.x - tile.x, ramp.z - tile.z) < RAMP_LENGTH)) continue;
+    return tile;
+  }
+  return null;
+}
+
+function placeRamp(world: World, random: () => number): void {
+  // Spread out, and not right in front of the starting cars.
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const tile = openTile(world, random, 9, RINGS - 5);
+    if (!tile) return;
+    if (world.ramps.some((ramp) => Math.hypot(ramp.x - tile.x, ramp.z - tile.z) < 16)) continue;
+    world.ramps.push({ x: tile.x, z: tile.z, angle: random() * Math.PI * 2, state: "standing", timer: 0 });
+    return;
+  }
+}
+
+function placePickup(world: World, random: () => number): void {
+  const tile = openTile(world, random, 8);
+  if (!tile) return;
+  const kinds: PickupKind[] = ["speed", "speed", "shield", "magnet"];
+  world.pickups.push({ x: tile.x, z: tile.z, kind: kinds[Math.floor(random() * kinds.length)], spin: random() * Math.PI * 2, taken: false });
 }
 
 /** Puts a coin on a random solid tile away from the cars. */
 function placeCoin(world: World, random: () => number): void {
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    const tile = world.tiles[Math.floor(random() * world.tiles.length)];
-    if (tile.state !== "solid") continue;
-    if (world.cars.some((car) => Math.hypot(car.x - tile.x, car.z - tile.z) < 6)) continue;
-    world.coins.push({ x: tile.x, z: tile.z, spin: random() * Math.PI * 2, taken: false });
-    return;
-  }
+  const tile = openTile(world, random, 6);
+  if (tile) world.coins.push({ x: tile.x, z: tile.z, spin: random() * Math.PI * 2, taken: false });
 }
 
 /** Picks rivals with random cars and colours. */
@@ -243,6 +326,35 @@ export function tileAt(world: World, x: number, z: number): Tile | undefined {
   return world.byKey.get(hexKey(q, r));
 }
 
+/** Where a point lies on a ramp: how far up the slope (0 to RAMP_LENGTH) and how far to the side. */
+export function rampLocal(ramp: Ramp, x: number, z: number): { along: number; across: number } {
+  const dx = x - ramp.x;
+  const dz = z - ramp.z;
+  const c = Math.cos(ramp.angle);
+  const s = Math.sin(ramp.angle);
+  return { along: dx * c + dz * s + RAMP_LENGTH / 2, across: -dx * s + dz * c };
+}
+
+/** The height of the ramp surface under a point, or null if the point is not over a standing ramp. */
+export function rampHeight(world: World, x: number, z: number): number | null {
+  let best: number | null = null;
+  for (const ramp of world.ramps) {
+    if (ramp.state !== "standing") continue;
+    const { along, across } = rampLocal(ramp, x, z);
+    if (along < 0 || along > RAMP_LENGTH || Math.abs(across) > RAMP_WIDTH / 2) continue;
+    const height = (along / RAMP_LENGTH) * RAMP_HEIGHT;
+    if (best === null || height > best) best = height;
+  }
+  return best;
+}
+
+/** The height a car would rest at here (a ramp or the floor), or null if there is nothing to stand on. */
+export function surfaceAt(world: World, x: number, z: number): number | null {
+  const ramp = rampHeight(world, x, z);
+  if (ramp !== null) return ramp;
+  return standable(world, x, z) ? 0 : null;
+}
+
 /** True if a car can stand at this spot right now. */
 export function standable(world: World, x: number, z: number): boolean {
   const tile = tileAt(world, x, z);
@@ -272,22 +384,83 @@ export function stepWorld(world: World, inputs: Map<number, DriveInput>, dt = ST
   collide(world);
   for (const car of world.cars) if (car.alive) supportCar(world, car, dt);
   updateTiles(world, dt);
-  collectCoins(world);
+  updateRamps(world, dt);
+  collectCoins(world, dt);
+  collectPickups(world);
   shrink(world, dt);
   checkWinner(world);
 }
 
-function collectCoins(world: World): void {
+function updateRamps(world: World, dt: number): void {
+  for (const ramp of world.ramps) {
+    if (ramp.state === "standing") {
+      const tile = tileAt(world, ramp.x, ramp.z);
+      if (!tile || tile.state === "dropping" || tile.state === "gone") {
+        ramp.state = "dropping";
+        ramp.timer = 0;
+      }
+    } else if (ramp.state === "dropping") {
+      ramp.timer += dt;
+      if (ramp.timer >= DROP_TIME) ramp.state = "gone";
+    }
+  }
+}
+
+function collectPickups(world: World): void {
+  for (const pickup of world.pickups) {
+    if (pickup.taken) continue;
+    const tile = tileAt(world, pickup.x, pickup.z);
+    if (!tile || tile.state === "dropping" || tile.state === "gone") {
+      pickup.taken = true;
+      continue;
+    }
+    for (const car of world.cars) {
+      if (!car.alive || car.falling || car.y > 3) continue;
+      if (Math.hypot(car.x - pickup.x, car.z - pickup.z) < PICKUP_REACH) {
+        pickup.taken = true;
+        if (pickup.kind === "speed") {
+          car.boost = BOOST_TIME;
+          car.speed = Math.max(car.speed, car.def.speed * BOOST_FACTOR);
+        } else if (pickup.kind === "shield") {
+          car.shield = SHIELD_TIME;
+        } else {
+          car.magnet = MAGNET_TIME;
+        }
+        world.events.push({ kind: "pickup", car: car.id, what: pickup.kind, x: pickup.x, z: pickup.z });
+        break;
+      }
+    }
+  }
+  world.pickups = world.pickups.filter((pickup) => !pickup.taken);
+  if (world.pickups.length < PICKUP_COUNT && Math.floor(world.time * 60) % 150 === 75) placePickup(world, Math.random);
+}
+
+function collectCoins(world: World, dt: number): void {
+  // A magnet pulls nearby coins towards its car.
+  for (const car of world.cars) {
+    if (car.magnet <= 0 || !car.alive || car.falling) continue;
+    for (const coin of world.coins) {
+      const dx = car.x - coin.x;
+      const dz = car.z - coin.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < MAGNET_RANGE && distance > 0.01) {
+        const pull = Math.min(distance, 28 * dt);
+        coin.x += (dx / distance) * pull;
+        coin.z += (dz / distance) * pull;
+      }
+    }
+  }
   for (const coin of world.coins) {
     if (coin.taken) continue;
     const tile = tileAt(world, coin.x, coin.z);
-    // A coin on a tile that has dropped goes with it.
-    if (!tile || tile.state === "dropping" || tile.state === "gone") {
+    // A coin on a tile that has dropped goes with it (unless a magnet is carrying it).
+    const carried = world.cars.some((car) => car.magnet > 0 && Math.hypot(car.x - coin.x, car.z - coin.z) < MAGNET_RANGE);
+    if (!carried && (!tile || tile.state === "dropping" || tile.state === "gone")) {
       coin.taken = true;
       continue;
     }
     for (const car of world.cars) {
-      if (!car.alive || car.falling || car.y > 2.5) continue;
+      if (!car.alive || car.falling || car.y > 3) continue;
       if (Math.hypot(car.x - coin.x, car.z - coin.z) < COIN_REACH) {
         coin.taken = true;
         car.coins += 1;
@@ -301,13 +474,26 @@ function collectCoins(world: World): void {
   if (world.coins.length < COIN_COUNT && Math.floor(world.time * 60) % 90 === 0) placeCoin(world, Math.random);
 }
 
+/** The top speed a car can reach right now (faster with a speed boost). */
+export function topSpeed(car: Car): number {
+  return car.def.speed * (car.boost > 0 ? BOOST_FACTOR : 1);
+}
+
 function driveCar(world: World, car: Car, input: DriveInput, dt: number): void {
   car.jumpCooldown = Math.max(0, car.jumpCooldown - dt);
+  car.boost = Math.max(0, car.boost - dt);
+  car.shield = Math.max(0, car.shield - dt);
+  car.magnet = Math.max(0, car.magnet - dt);
+  car.lastX = car.x;
+  car.lastZ = car.z;
   if (!car.falling) {
     const steer = Math.max(-1, Math.min(1, input.steer));
-    // Steering works in the air too, but less.
-    car.heading += steer * car.def.turn * dt * (car.grounded ? 1 : 0.5);
-    car.speed = Math.min(car.def.speed, car.speed + ACCELERATION * dt);
+    // Steering works in the air too, but much less: a car in flight keeps its momentum.
+    car.heading += steer * car.def.turn * dt * (car.grounded ? 1 : 0.3);
+    const top = topSpeed(car);
+    // Speed up to the top speed on the ground; ease back down after a boost ends.
+    if (car.speed < top) car.speed = car.grounded ? Math.min(top, car.speed + ACCELERATION * dt) : car.speed;
+    else car.speed = Math.max(top, car.speed - ACCELERATION * 0.5 * dt);
     const pressed = input.jump && !car.jumpHeld;
     if (pressed && car.grounded && car.jumpCooldown === 0) {
       car.vy = JUMP_SPEED;
@@ -335,13 +521,31 @@ function driveCar(world: World, car: Car, input: DriveInput, dt: number): void {
 
 function supportCar(world: World, car: Car, dt: number): void {
   if (car.grounded) {
-    if (standable(world, car.x, car.z)) {
-      touchTile(world, car, car.x, car.z);
+    const surface = surfaceAt(world, car.x, car.z);
+    if (surface !== null && surface > car.y + 0.6) {
+      // Drove into the tall side of a ramp: bounce back off it.
+      car.x = car.lastX;
+      car.z = car.lastZ;
+      car.speed *= 0.4;
+      car.knockX -= Math.cos(car.heading) * 6;
+      car.knockZ -= Math.sin(car.heading) * 6;
       return;
     }
-    // Driven or pushed over a hole or off the edge.
+    if (surface !== null && surface >= car.y - 0.35) {
+      // Follow the floor or the ramp; climbing a ramp builds up upward speed.
+      car.vy = (surface - car.y) / dt;
+      car.y = surface;
+      if (surface < 0.05) touchTile(world, car, car.x, car.z);
+      return;
+    }
+    // Ran out of support: off the top of a ramp (launched), or over a hole or the edge.
     car.grounded = false;
-    car.vy = Math.min(car.vy, 0);
+    if (car.vy > 0.5) {
+      car.vy = car.vy * RAMP_KICK + RAMP_LIFT;
+      world.events.push({ kind: "ramp", car: car.id });
+    } else {
+      car.vy = Math.min(car.vy, 0);
+    }
   }
   if (car.glide > 0 && !car.falling) {
     car.glide = Math.max(0, car.glide - dt);
@@ -350,17 +554,19 @@ function supportCar(world: World, car: Car, dt: number): void {
     car.vy -= GRAVITY * dt;
   }
   car.y += car.vy * dt;
-  if (!car.falling && car.y <= 0 && car.vy <= 0) {
-    if (car.y > NO_LANDING && standable(world, car.x, car.z)) {
-      car.y = 0;
+  if (!car.falling && car.vy <= 0) {
+    const surface = surfaceAt(world, car.x, car.z);
+    if (surface !== null && car.y <= surface && car.y > surface + NO_LANDING) {
+      const impact = -car.vy;
+      car.y = surface;
       car.vy = 0;
       car.grounded = true;
       car.glide = 0;
-      touchTile(world, car, car.x, car.z);
-      world.events.push({ kind: "land", car: car.id });
+      if (surface < 0.05) touchTile(world, car, car.x, car.z);
+      world.events.push({ kind: "land", car: car.id, impact });
       return;
     }
-    if (car.y <= NO_LANDING || !standable(world, car.x, car.z)) startFalling(world, car);
+    if (car.y <= NO_LANDING || (car.y <= 0 && surface === null)) startFalling(world, car);
   }
   if (car.y < OUT_DEPTH) knockOut(world, car);
 }
@@ -387,8 +593,8 @@ function knockOut(world: World, car: Car): void {
 
 /** Sets off the tiles under the car: the one in the middle and the ones under each side, so the trail is as wide as the car. */
 function touchTile(world: World, car: Car, x: number, z: number): void {
-  const sideX = -Math.sin(car.heading) * 0.75;
-  const sideZ = Math.cos(car.heading) * 0.75;
+  const sideX = -Math.sin(car.heading) * 0.5;
+  const sideZ = Math.cos(car.heading) * 0.5;
   for (const k of [0, 1, -1]) {
     const tile = tileAt(world, x + sideX * k, z + sideZ * k);
     if (tile && tile.state === "solid") {
@@ -464,8 +670,9 @@ function collide(world: World): void {
       if (distance >= touching || distance === 0) continue;
       const nx = dx / distance;
       const nz = dz / distance;
-      const ma = a.def.mass;
-      const mb = b.def.mass;
+      // A shielded car is hard to move and hits hard.
+      const ma = a.def.mass * (a.shield > 0 ? 4 : 1);
+      const mb = b.def.mass * (b.shield > 0 ? 4 : 1);
       // Push them apart so they no longer overlap, the lighter one moving more.
       const overlap = touching - distance;
       a.x -= nx * overlap * (mb / (ma + mb));
@@ -485,8 +692,8 @@ function collide(world: World): void {
       b.knockX += (impulse / mb) * nx;
       b.knockZ += (impulse / mb) * nz;
       // Both lose some speed, and each remembers who hit it, so a fall soon after counts as the other's knockout.
-      a.speed *= 0.55;
-      b.speed *= 0.55;
+      if (a.shield <= 0) a.speed *= 0.55;
+      if (b.shield <= 0) b.speed *= 0.55;
       a.lastHitBy = b.id;
       a.lastHitAt = world.time;
       b.lastHitBy = a.id;
@@ -551,7 +758,7 @@ const SAMPLE = 0.1;
 function tryPlan(world: World, car: Car, first: number, second: number, jump: boolean, horizon: number): { survives: number; end: Pose } {
   const speed = Math.max(car.speed, car.def.speed * 0.6);
   const start: Pose = { x: car.x, z: car.z, heading: car.heading };
-  const airtime = jump ? (2 * JUMP_SPEED) / GRAVITY : 0;
+  const airtime = jump ? (2 * JUMP_SPEED) / GRAVITY - 0.05 : 0;
   const mid = arc(start, speed, car.def.turn * (jump ? 0.5 : 1), first, FIRST_LEG);
   let end = start;
   for (let t = SAMPLE; t <= horizon + 1e-9; t += SAMPLE) {
@@ -595,15 +802,16 @@ export function computerDrive(world: World, car: Car, brain: Brain, random: () =
     }
   }
   if (brain.think <= 0 && car.grounded) {
-    brain.think = 0.06 + (1 - brain.skill) * 0.2;
+    brain.think = 0.04 + (1 - brain.skill) * 0.1;
     // Clumsy drivers sometimes stop paying attention for a moment.
-    if (brain.blind === 0 && random() < (1 - brain.skill) * 0.06) brain.blind = 0.25 + random() * 0.4;
+    if (brain.blind === 0 && random() < (1 - brain.skill) * 0.03) brain.blind = 0.2 + random() * 0.3;
     if (brain.blind > 0) return { steer: brain.steer, jump: false };
 
     const horizon = 0.9 + brain.skill * 1.3;
     const target = brain.target === null ? null : world.cars[brain.target];
     const edge = arenaRadius() - 7;
     const canJump = car.jumpCooldown === 0;
+    const goal = nearestGoal(world, car);
     let bestScore = -Infinity;
     for (const withJump of canJump ? [false, true] : [false]) {
       for (const first of STEERS) {
@@ -621,6 +829,11 @@ export function computerDrive(world: World, car: Car, brain: Brain, random: () =
           const want = Math.atan2(target.z - car.z, target.x - car.x);
           score -= Math.abs(angleDifference(soon.heading, want)) * 12 * brain.aggression;
         }
+        // Head for a nearby power-up or coin when it's safe to.
+        if (goal) {
+          const want = Math.atan2(goal.z - car.z, goal.x - car.x);
+          score -= Math.abs(angleDifference(soon.heading, want)) * 6 * brain.skill;
+        }
         // Keep away from the rim, and save jumps for when they are needed.
         score -= Math.max(0, Math.hypot(soon.x, soon.z) - edge) * 6;
         if (withJump) score -= 25;
@@ -634,6 +847,21 @@ export function computerDrive(world: World, car: Car, brain: Brain, random: () =
     }
   }
   return { steer: brain.steer, jump };
+}
+
+/** The closest power-up (or failing that, coin) ahead of the car within reach, if any. */
+function nearestGoal(world: World, car: Car): { x: number; z: number } | null {
+  let best: { x: number; z: number } | null = null;
+  let bestDistance = 14;
+  for (const item of [...world.pickups, ...world.coins]) {
+    const distance = Math.hypot(item.x - car.x, item.z - car.z) * ("kind" in item ? 0.7 : 1);
+    const ahead = Math.abs(angleDifference(car.heading, Math.atan2(item.z - car.z, item.x - car.x))) < 1.2;
+    if (ahead && distance < bestDistance) {
+      bestDistance = distance;
+      best = item;
+    }
+  }
+  return best;
 }
 
 /** Share of the nearby tiles (three rings around the spot) that are still solid. */

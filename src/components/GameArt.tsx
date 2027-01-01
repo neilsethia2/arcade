@@ -525,4 +525,69 @@ const ART: Record<GameId, ReactNode> = {
       </g>
     </>
   ),
+  pong: (
+    <>
+      <rect width="320" height="200" fill="#000000" />
+      {Array.from({ length: 10 }, (_, i) => (
+        <rect key={i} x="158" y={6 + i * 20} width="4" height="12" fill="#ffffff" />
+      ))}
+      {[
+        ["####", "#..#", "#..#", "#..#", "####"],
+        ["..#.", "..#.", "..#.", "..#.", "..#."],
+      ].map((digit, d) =>
+        digit.flatMap((row, r) =>
+          row.split("").map((cell, c) =>
+            cell === "#" ? <rect key={`${d}-${r}-${c}`} x={(d === 0 ? 106 : 186) + c * 7} y={18 + r * 7} width="7" height="7" fill="#ffffff" /> : null,
+          ),
+        ),
+      )}
+      <rect x="28" y="92" width="7" height="42" fill="#ffffff" />
+      <rect x="285" y="58" width="7" height="42" fill="#ffffff" />
+      <rect x="212" y="120" width="8" height="8" fill="#ffffff" />
+      <rect x="196" y="128" width="8" height="8" fill="#ffffff" opacity="0.25" />
+    </>
+  ),
+  survival: (
+    <>
+      <defs>
+        <linearGradient id="art-sr-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#3d8df5" />
+          <stop offset="1" stopColor="#cfeaff" />
+        </linearGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#art-sr-sky)" />
+      <rect y="168" width="320" height="32" fill="#1aa6c9" />
+      {Array.from({ length: 30 }, (_, i) => {
+        const row = Math.floor(i / 6);
+        const col = i % 6;
+        const gone = [8, 14, 15, 21].includes(i);
+        const x = 48 + col * 40 + (row % 2) * 20;
+        const y = 74 + row * 17;
+        const colours = ["#ffd84d", "#ff8fb1", "#7fd8ff"];
+        return gone ? null : (
+          <g key={i}>
+            <path d={`M${x - 20} ${y}L${x} ${y - 9}L${x + 20} ${y}L${x + 20} ${y + 8}L${x} ${y + 17}L${x - 20} ${y + 8}Z`} fill="#00000033" />
+            <path d={`M${x - 20} ${y - 4}L${x} ${y - 13}L${x + 20} ${y - 4}L${x} ${y + 5}Z`} fill={colours[(row + col) % 3]} />
+            <path d={`M${x - 20} ${y - 4}L${x} ${y + 5}L${x} ${y + 12}L${x - 20} ${y + 3}Z`} fill="#00000022" />
+          </g>
+        );
+      })}
+      <g transform="translate(150 92)">
+        <ellipse cx="0" cy="14" rx="20" ry="6" fill="#00000033" />
+        <rect x="-18" y="-4" width="36" height="14" rx="4" fill="#ff5a4e" />
+        <rect x="-9" y="-13" width="18" height="11" rx="3" fill="#1c2a44" />
+        <circle cx="-11" cy="11" r="5" fill="#1b1b1f" />
+        <circle cx="11" cy="11" r="5" fill="#1b1b1f" />
+      </g>
+      <g transform="translate(226 118) rotate(-12)">
+        <rect x="-16" y="-4" width="32" height="13" rx="4" fill="#3d8bff" />
+        <rect x="-8" y="-12" width="16" height="10" rx="3" fill="#1c2a44" />
+        <circle cx="-10" cy="10" r="4.500" fill="#1b1b1f" />
+        <circle cx="10" cy="10" r="4.500" fill="#1b1b1f" />
+      </g>
+      <g transform="translate(150 60)" fill="#ffcc33">
+        <path d="M-12 8L-14 -6L-6 1L0 -9L6 1L14 -6L12 8Z" />
+      </g>
+    </>
+  ),
 };

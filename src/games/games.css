@@ -331,3 +331,8 @@ kbd {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
+
+.game-loading {
+  color: var(--g-muted);
+  font-size: 14px;
+}

@@ -38,7 +38,10 @@ export type SoundName =
   | "card"
   | "chip"
   | "pen"
-  | "claim";
+  | "claim"
+  | "pongPaddle"
+  | "pongWall"
+  | "pongScore";
 
 interface Note {
   /** Pitch in hertz. */
@@ -111,6 +114,10 @@ const EFFECTS: Record<SoundName, Note[]> = {
   chip: [n(2400, 0, 0.025, 0.05, "square", 1800), n(2000, 0.03, 0.02, 0.035, "square", 1500)],
   pen: [n(900, 0, 0.07, 0.025, "sawtooth", 1300)],
   claim: [n(587, 0, 0.07, 0.08, "triangle"), n(880, 0.07, 0.11, 0.08, "triangle")],
+  // Pong's three beeps: a square-wave blip for the paddle, a lower one for the walls, a long tone for a point.
+  pongPaddle: [n(459, 0, 0.035, 0.1, "square")],
+  pongWall: [n(226, 0, 0.018, 0.1, "square")],
+  pongScore: [n(490, 0, 0.26, 0.1, "square")],
 };
 
 let enabled = true;

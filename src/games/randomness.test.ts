@@ -8,6 +8,15 @@ import { newGame as newPacman, step as pacmanStep, type PacState } from "./pacma
 import { SnakeEngine } from "./snake/engine";
 import { makePuzzle } from "./sudoku/engine";
 import { chooseMove, emptyBoard, play } from "./tictactoe/engine";
+import { randomFleet } from "./battleship/engine";
+import { newGame as newBlast } from "./blockblast/engine";
+import { chooseColumn, drop as c4Drop, newGame as newC4 } from "./connect4/engine";
+import { pickWord } from "./hangman/engine";
+import { EVERYTHING } from "./hangman/words";
+import { newMatch as newPong, step as pongStep } from "./pong/engine";
+import { Predictor, computerMove } from "./rps/engine";
+import { CARS } from "./survival/cars";
+import { newWorld, randomRivals } from "./survival/engine";
 
 /**
  * Every game must come out differently each time it is played. These
@@ -28,7 +37,9 @@ describe("every game is different each time", () => {
       const game = new BlocksEngine();
       orders.push([game.active?.type, ...game.queue].join("").slice(0, 14));
     }
-    expect(distinct(orders)).toBe(30);
+    // Only six pieces are visible and there are 5,040 ways to deal six from a bag of seven, so an
+    // odd match can happen by chance. Nearly all must differ.
+    expect(distinct(orders)).toBeGreaterThanOrEqual(27);
   });
 
   it("Tetris deals a different order again after restarting", () => {
@@ -155,5 +166,71 @@ describe("the new games start differently every time", () => {
       endings.add(game.chasers.map((chaser) => `${Math.round(chaser.x)},${Math.round(chaser.y)}`).join("|"));
     }
     expect(endings.size).toBeGreaterThan(2);
+  });
+
+  it("Rock Paper Scissors: the computer's throws vary from match to match", () => {
+    const runs: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const predictor = new Predictor();
+      runs.push(Array.from({ length: 12 }, () => computerMove("easy", predictor).move[0]).join(""));
+    }
+    expect(distinct(runs)).toBe(20);
+  });
+
+  it("Hangman picks a different run of words each time", () => {
+    const runs: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const recent: string[] = [];
+      for (let w = 0; w < 4; w++) recent.push(pickWord(EVERYTHING.words, recent));
+      runs.push(recent.join(","));
+    }
+    expect(distinct(runs)).toBe(20);
+  });
+
+  it("Connect 4: the computer doesn't play the same game every time", () => {
+    const games: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      let game = newC4(1);
+      const moves: number[] = [];
+      for (let m = 0; m < 8 && game.winner === null; m++) {
+        const col = chooseColumn(game, "easy");
+        moves.push(col);
+        game = c4Drop(game, col);
+      }
+      games.push(moves.join(""));
+    }
+    expect(distinct(games)).toBeGreaterThanOrEqual(11);
+  });
+
+  it("Battleship hides the computer's fleet somewhere new each game", () => {
+    const fleets = Array.from({ length: 20 }, () => JSON.stringify(randomFleet()));
+    expect(distinct(fleets)).toBe(20);
+  });
+
+  it("Block Blast deals different pieces each game", () => {
+    const trays = Array.from({ length: 20 }, () =>
+      newBlast()
+        .tray.map((piece) => `${piece?.id}${piece?.color}`)
+        .join(","),
+    );
+    expect(distinct(trays)).toBeGreaterThanOrEqual(19);
+  });
+
+  it("Pong serves in a different direction and angle each match", () => {
+    const serves: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      let match = newPong();
+      while (match.serveIn > 0) match = pongStep(match, 0, 0).state;
+      serves.push(`${match.ball.y.toFixed(3)}${match.ball.vy.toFixed(3)}${Math.sign(match.ball.vx)}`);
+    }
+    expect(distinct(serves)).toBe(20);
+  });
+
+  it("Survival Race builds a different arena, grid and set of rivals each round", () => {
+    const rounds = Array.from({ length: 20 }, () => {
+      const world = newWorld(CARS[0], randomRivals(7));
+      return world.tiles.map((tile) => tile.shade).join("") + world.cars.map((car) => `${car.def.id}${car.paint}${car.heading.toFixed(3)}`).join("");
+    });
+    expect(distinct(rounds)).toBe(20);
   });
 });

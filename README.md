@@ -6,7 +6,7 @@ The project is built in milestones. See [docs/CHECKLIST.md](docs/CHECKLIST.md) f
 
 ## What's in it
 
-**Nine games** on three shelves, each with its own look and at least one other look you can switch to while playing:
+**Sixteen games** on three shelves, each with its own look and at least one other look you can switch to while playing:
 
 | Game | What it is | Looks |
 | --- | --- | --- |
@@ -19,10 +19,17 @@ The project is built in milestones. See [docs/CHECKLIST.md](docs/CHECKLIST.md) f
 | Tic Tac Toe | Against the computer (Easy, Medium, or Hard, which never loses) or two players on one Mac | Notebook, Chalkboard |
 | Dots and Boxes | 3x3, 5x5 or 7x7 boxes, against the computer (Hard counts chains and gives boxes away on purpose to keep control) or two players | Graph Paper, Whiteboard |
 | Blackjack | Six-deck shoe, blackjack pays 3 to 2, dealer stands on 17, insurance, doubling, splitting up to four hands, bets up to all in, and a How to play panel. Play chips, kept for each player | Vegas Green, Monte Carlo |
+| Pong | The arcade rules: first to 11, the paddle's eight parts set the angle, the ball speeds up after the 4th and 12th hits and every 8 after. Against the computer (Easy, Medium, Hard) with keys or the mouse, or two players on one keyboard | Classic (black and white with a tube glow), Neon |
+| Survival Race | 3D. Eight cars on a floating arena of hexagon tiles that drop away half a second after anyone drives over them. Steer and jump, ram rivals into the holes, be the last car left for the crown. Seven computer cars, each with its own random skill. Coins buy twelve original cars in the garage | Sunny (sky and sea), Neon Night |
+| Hangman | Twelve categories of words (Animals, Countries, Cities of India and more) or Anything; the computer picks, or a friend types a secret word. Hints cost a guess | Pencil, Chalkboard |
+| Block Blast | An 8x8 board and three pieces at a time, no rotating; fill rows or columns to clear them, with bonuses for several lines at once, combos and clearing the board. Endless, and carries on where you left off | Jewel, Light |
+| Rock Paper Scissors | Best of 3, 5 or 7, or endless. Easy throws at random; Hard learns your habits. Or two players with hidden picks | Arena, Comic |
+| Connect 4 | The 7 by 6 board; against the computer (Hard searches up to 12 moves ahead) or two players | Classic, Wooden |
+| Battleship | The standard fleet of five on a 10 by 10 grid. Place your ships or let the app place them; Easy fires at random, Medium hunts then follows up hits, Hard works out where ships are most likely to be. Or two players with a cover screen between turns | Radar, Paper |
 
-The characters in Pac-Man and the Dino game are original designs drawn in the arcade style (a green muncher chased by four beetles; a baby triceratops), as are the maze layout, the playing cards' picture cards and every sound. Nothing is copied from the original games.
+The characters in Pac-Man and the Dino game, and every car in Survival Race, are original designs drawn in the arcade style (a green muncher chased by four beetles; a baby triceratops), as are the maze layout, the playing cards' picture cards and every sound. Nothing is copied from the original games.
 
-Every game comes out differently each time: Tetris shuffles its pieces, Minesweeper lays new mines, Snake puts each apple in a random spot, Sudoku sets a fresh puzzle, Blackjack shuffles a new shoe, the Dino obstacles come in a new order, frightened Pac-Man chasers wander at random, and the computer opponents vary their moves. Tests check this on every build.
+Every game comes out differently each time: Tetris shuffles its pieces, Minesweeper lays new mines, Snake puts each apple in a random spot, Sudoku sets a fresh puzzle, Blackjack shuffles a new shoe, the Dino obstacles come in a new order, frightened Pac-Man chasers wander at random, Hangman and Block Blast deal new words and pieces, Battleship hides the fleet somewhere new, Pong serves at a new angle, Survival Race builds a new arena with new rivals, and the computer opponents vary their moves. Tests check this on every build.
 
 "Tetris", "Pac-Man" and "Chrome" are trademarks of their owners (The Tetris Company, Bandai Namco and Google). This is a personal project for private use and is not for distribution.
 
@@ -32,7 +39,7 @@ Every game comes out differently each time: Tetris shuffles its pieces, Mineswee
 
 **Settings** has light, dark or "Match my Mac", eight accent colours, sound on or off, the look for each game, and adding, renaming, recolouring or removing players.
 
-The two 3D games, Survival Race and Table Tennis Tour, come in later milestones.
+Still to come, in Neil's order: Stack Tower, Breakout, Poker, Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, Space Invaders, Galaga, slither.io, Street Fighter II and Crazy Taxi. Then a Windows version and two-player over the same Wi-Fi.
 
 ## Installing
 

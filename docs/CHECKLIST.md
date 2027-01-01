@@ -71,13 +71,28 @@ Neil's plan of 1 Jan 2027: the easiest four new games plus Pac-Man, and the firs
   - Tetris carries on where it was left: saved after every piece, on pause, and when leaving the screen; reopening shows "Welcome back" with Carry on or New game. Tests for saving and for refusing damaged saves; play-through leaves mid-game and comes back to the same score.
   - Pac-Man: arcade cornering (a turn asked for up to 4 pixels early is taken at once and cuts the corner). Levels after the first were already there: speeds rise, fright shortens and stops at level 19, the fruit changes.
   - Blackjack: no 500 limit, bets go up to everything you have, an All in button, and a How to play panel with the rules and a few tips.
-- [ ] 0.5.2 played on Neil's Mac
+- [x] 0.5.2 played on Neil's Mac (his next message asked for more games rather than changes).
 
-Next, as agreed: a Windows version of the app and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows), then Space Invaders, Galaga, slither.io and Street Fighter II, then Crazy Taxi with the other 3D games.
+## Milestone 3c: Seven more games (0.6.0)
+
+Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survival Race and Pong, as he asked. Computer opponents only for now; Wi-Fi play comes later.
+
+- [x] **Rock Paper Scissors**. 8 tests: who beats whom, Easy is random, Hard's pattern-spotting beats someone who repeats, cycles, or stays after a win and switches after a loss, match lengths. Play-through: a round with the 1 key.
+- [x] **Hangman**. 10 tests: six wrong guesses lose, repeated letters, words with spaces and dashes, hints cost a guess and never on the last life, recent words are not repeated. 12 categories of 40 to 60 words. Play-through: letters marked right and wrong.
+- [x] **Connect 4**. 13 tests: dropping, full columns, wins in every direction, draws, the computer takes a win and blocks one, Medium beats Easy, Hard beats Medium (tested at fixed depths so it doesn't depend on how busy the machine is). Play-through: your disc and the computer's reply.
+- [x] **Battleship**. 10 tests: placing, overlaps and edges refused, random fleets always legal, hits, sinks and repeats, Medium averages at least 15 fewer shots than Easy, Hard beats Medium and averages under 55 shots. Play-through: Place for me, start, fire, the computer fires back.
+- [x] **Block Blast**. 12 tests: shapes, fitting, row and column clears together, scoring, combos (kept through two misses, lost on the third), board-clear bonus, new pieces after all three are placed, game over when nothing fits, saving, and a whole random game to the end. Play-through: drag a piece, score, reopen and carry on.
+- [x] **Pong**. 10 tests: walls, the eight paddle angles, no passing through a paddle at top speed, speed-ups, points and serves, 11 wins, the computer's prediction and speed limit, and each level beating the one below. Found and fixed a lopsided paddle check (the left side was winning far more often at Hard) by working out exactly where the ball crosses the paddle.
+- [x] **Survival Race** (3D, three.js). 16 tests: hexagon maths, tiles shaking then dropping, the arena crumbling in after 45 seconds, speeding up and steering, falling through holes, jumping a one-tile gap, the jump cooldown, rams (a heavier car shoves harder), knockouts credited, whole rounds always ending with every place given once, sharp computer cars lasting far longer than blind ones, and each computer car getting its own skill. Garage with twelve original cars bought with coins. Played in the browser with real 3D drawing.
+- [x] Randomness tests for all seven new games. All sixteen games fit at seven window sizes from 940x640 to 1728x1080.
+- [ ] 0.6.0 Mac launch pictures checked
+- [ ] 0.6.0 played on Neil's Mac
+
+Next, in Neil's order: Stack Tower, Breakout, Poker (Texas Hold'em against computer players), Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, then Space Invaders, Galaga, slither.io and Street Fighter II, and Crazy Taxi last. After the games: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 
 ## Milestone 4: Survival Race (3D)
 
-- [ ] Not started. On hold at Neil's request (16 Nov 2026) until the four classic games are settled.
+- [x] Built in 0.6.0 (see above). Against computer cars; Wi-Fi play later.
 
 ## Milestone 5: Table Tennis Tour (3D)
 
@@ -96,6 +111,7 @@ Next, as agreed: a Windows version of the app and two-player over the same Wi-Fi
 - The build is not signed with an Apple Developer ID, so macOS asks for **Open Anyway** once per downloaded copy. See [SIGNING.md](SIGNING.md).
 - The app is still called Safari Arcade even though Safari is no longer involved. The sidebar says "Arcade". Renaming the app itself is a small change if wanted.
 - "Tetris", "Pac-Man" and "Chrome" are trademarks of The Tetris Company, Bandai Namco and Google. Neil chose the real names (1 Jan 2027) for this personal, private project. They would need changing before the app was ever shared publicly.
+- Survival Race rounds against seven computer cars are short and busy (often under half a minute), because every car leaves a trail of holes. The look-ahead of the computer drivers and the arena size can be tuned after Neil has played it.
 - Neil asked for exact copies of the original characters. They are drawn as original characters in the same style instead, since the originals belong to their owners.
 - The handwriting fonts for Tic Tac Toe (Bradley Hand, Chalkboard SE, Marker Felt) come with macOS. Other systems fall back to a plain font, which only matters for the browser preview.
 - Players are not protected by passwords. Anyone at the Mac can switch to any player, which suits a family computer.

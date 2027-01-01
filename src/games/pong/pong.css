@@ -1,0 +1,155 @@
+/*
+ * Pong's own look. "Classic": the arcade machine's black and white
+ * picture, with a soft glow and faint scan lines like an old tube screen.
+ * "Neon": a dark court with glowing coloured paddles.
+ */
+
+.game-screen--pong {
+  --g-font: var(--font-ui);
+}
+
+.game-screen--pong[data-skin="classic"] {
+  --g-bg: #111111;
+  --g-fg: #f2f2f2;
+  --g-muted: rgba(242, 242, 242, 0.6);
+  --g-panel: rgba(255, 255, 255, 0.07);
+  --g-panel-border: rgba(255, 255, 255, 0.16);
+  --g-accent: #ffffff;
+  --g-on-accent: #000000;
+  --pong-frame: #2a2a2a;
+  --pong-glow: rgba(255, 255, 255, 0.18);
+}
+
+.game-screen--pong[data-skin="neon"] {
+  --g-bg: radial-gradient(1000px 700px at 50% 30%, #1a1f4d 0%, #090b22 60%, #05060f 100%);
+  --g-fg: #eef0ff;
+  --g-muted: rgba(238, 240, 255, 0.6);
+  --g-panel: rgba(255, 255, 255, 0.07);
+  --g-panel-border: rgba(140, 160, 255, 0.25);
+  --g-accent: #35f2ff;
+  --g-on-accent: #051018;
+  --pong-frame: #1c2256;
+  --pong-glow: rgba(53, 242, 255, 0.16);
+}
+
+.pong {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pong__options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.pong__names {
+  display: flex;
+  justify-content: space-between;
+  width: min(100%, 640px);
+  color: var(--g-muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pong__screen {
+  position: relative;
+  border: 6px solid var(--pong-frame);
+  border-radius: 14px;
+  box-sizing: content-box;
+  box-shadow:
+    0 0 60px var(--pong-glow),
+    0 24px 50px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.game-screen--pong[data-skin="classic"] .pong__screen .pixel-screen__canvas {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55));
+}
+
+/* Faint scan lines and a curved-glass shine over the classic screen. */
+.game-screen--pong[data-skin="classic"] .pong__screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.22) 2px 3px),
+    radial-gradient(120% 90% at 50% 40%, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.35) 100%);
+}
+
+.pong__pad {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: none;
+}
+
+.pong[data-phase="ready"] .pong__pad,
+.pong[data-phase="over"] .pong__pad {
+  cursor: pointer;
+}
+
+.pong__message {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+  color: #ffffff;
+  text-align: center;
+}
+
+.pong__title {
+  margin: 0;
+  font-family: "Courier New", monospace;
+  font-size: clamp(40px, 8vw, 84px);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.6);
+}
+
+.game-screen--pong[data-skin="neon"] .pong__title {
+  color: #35f2ff;
+  text-shadow:
+    0 0 18px #35f2ff,
+    0 0 40px rgba(255, 63, 209, 0.6);
+}
+
+.pong__blink {
+  margin: 0;
+  font-family: "Courier New", monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  animation: pong-blink 1.1s steps(2, start) infinite;
+}
+
+.pong__screen .game-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.pong__hint {
+  margin: 0;
+  color: var(--g-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+@keyframes pong-blink {
+  to {
+    visibility: hidden;
+  }
+}

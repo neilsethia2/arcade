@@ -1,0 +1,564 @@
+/**
+ * The rules of Survival Race, worked out step by step without any drawing,
+ * so they can be tested.
+ *
+ * The arena is a big disc of hexagon tiles floating over nothing. Every car
+ * drives forward by itself; you only steer and jump. A tile starts to shake
+ * the moment a car drives over it and drops away half a second later, so
+ * every car leaves a trail of holes behind it. Fall through a hole or off
+ * the edge and you are out. Ram the others to knock them off. The last car
+ * still on the arena wins the crown.
+ *
+ * To make sure a round always ends, the arena starts crumbling in from the
+ * edge after 45 seconds.
+ */
+
+import { CARS, type CarDef } from "./cars";
+import { hexDisc, hexDistance, hexKey, hexToWorld, worldToHex, type Hex } from "./hex";
+
+export const RINGS = 12;
+export const CAR_RADIUS = 1.1;
+/** Seconds a tile shakes after being driven on, before it drops. */
+export const SHAKE_TIME = 0.8;
+/** Seconds a dropping tile is still visible (for the animation). */
+export const DROP_TIME = 1.4;
+export const GRAVITY = 30;
+export const JUMP_SPEED = 10;
+export const JUMP_COOLDOWN = 2.2;
+const ACCELERATION = 10;
+const KNOCK_DECAY = 3.4;
+const BOUNCE = 0.5;
+/** Extra shove on every ram, so hits feel strong. */
+const RAM_PUNCH = 2;
+/** A car that falls within this many seconds of being rammed counts as a knockout for the rammer. */
+const KO_WINDOW = 4;
+/** Below this height a car can no longer land: it has dropped into the hole. */
+const NO_LANDING = -0.7;
+/** A car this far down is out. */
+const OUT_DEPTH = -30;
+export const SHRINK_AFTER = 45;
+const SHRINK_EVERY = 0.35;
+export const STEP = 1 / 60;
+
+export type TileState = "solid" | "shaking" | "dropping" | "gone";
+
+export interface Tile extends Hex {
+  x: number;
+  z: number;
+  state: TileState;
+  /** Seconds since the tile changed to its current state. */
+  timer: number;
+  /** Which colour of the arena pattern it is (the drawing picks the actual colour). */
+  shade: number;
+}
+
+export interface Car {
+  id: number;
+  def: CarDef;
+  /** Paint to draw it in (computer cars get their own colours). */
+  paint: string;
+  name: string;
+  isPlayer: boolean;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  speed: number;
+  /** Sideways velocity from being rammed, which fades away. */
+  knockX: number;
+  knockZ: number;
+  vy: number;
+  grounded: boolean;
+  alive: boolean;
+  /** True from the moment it drops into a hole until it is out. */
+  falling: boolean;
+  jumpCooldown: number;
+  lastHitBy: number | null;
+  lastHitAt: number;
+  knockouts: number;
+  /** Finishing place, set when the car is out (or wins). 1 is the winner. */
+  place: number | null;
+}
+
+export interface World {
+  tiles: Tile[];
+  byKey: Map<string, Tile>;
+  cars: Car[];
+  time: number;
+  /** Time until the next edge tile crumbles once the arena is shrinking. */
+  shrinkClock: number;
+  winner: number | null;
+  /** For tests: never declare a winner, so a round keeps going with one car. */
+  keepGoing?: boolean;
+  /** Things that just happened, for sounds and effects. Cleared every step. */
+  events: WorldEvent[];
+}
+
+export type WorldEvent =
+  | { kind: "ram"; a: number; b: number; strength: number; x: number; z: number }
+  | { kind: "jump"; car: number }
+  | { kind: "land"; car: number }
+  | { kind: "fall"; car: number; by: number | null }
+  | { kind: "out"; car: number; place: number }
+  | { kind: "tileDrop"; x: number; z: number; shade: number };
+
+export interface DriveInput {
+  /** -1 full left, 1 full right. */
+  steer: number;
+  jump: boolean;
+}
+
+export interface RivalSetup {
+  name: string;
+  paint: string;
+  def: CarDef;
+}
+
+// ---------- Setting up ----------
+
+export function newWorld(player: CarDef, rivals: RivalSetup[], random: () => number = Math.random, playerName = "You"): World {
+  const pattern = Math.floor(random() * 3);
+  const tiles: Tile[] = hexDisc(RINGS).map(({ q, r }) => {
+    const { x, z } = hexToWorld(q, r);
+    const ring = hexDistance({ q, r }, { q: 0, r: 0 });
+    // A few different colour patterns, so the arena looks different each round.
+    const shade = pattern === 0 ? ring % 3 : pattern === 1 ? (((q - r) % 3) + 3) % 3 : Math.floor(random() * 3);
+    return { q, r, x, z, state: "solid", timer: 0, shade };
+  });
+  const byKey = new Map(tiles.map((tile) => [hexKey(tile.q, tile.r), tile]));
+
+  const count = rivals.length + 1;
+  const start = random() * Math.PI * 2;
+  const radius = hexToWorld(RINGS - 4, 0).x;
+  const cars: Car[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const angle = start + (i / count) * Math.PI * 2;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    // Set off around the arena rather than straight at each other, each at a slightly different angle.
+    const heading = angle + Math.PI / 2 + (random() - 0.5) * 0.9;
+    const rival = i === 0 ? null : rivals[i - 1];
+    cars.push({
+      id: i,
+      def: rival ? rival.def : player,
+      paint: rival ? rival.paint : player.paint,
+      name: rival ? rival.name : playerName,
+      isPlayer: i === 0,
+      x,
+      y: 0,
+      z,
+      heading,
+      // Start rolling, so nobody sits on their first tile long enough for it to drop.
+      speed: (rival ? rival.def : player).speed * 0.6,
+      knockX: 0,
+      knockZ: 0,
+      vy: 0,
+      grounded: true,
+      alive: true,
+      falling: false,
+      jumpCooldown: 0,
+      lastHitBy: null,
+      lastHitAt: -99,
+      knockouts: 0,
+      place: null,
+    });
+  }
+  return { tiles, byKey, cars, time: 0, shrinkClock: 0, winner: null, events: [] };
+}
+
+/** Picks rivals with random cars and colours. */
+export function randomRivals(count: number, random: () => number = Math.random): RivalSetup[] {
+  const names = ["Blaze", "Nova", "Turbo", "Rook", "Pixel", "Maverick", "Ziggy", "Dash", "Bolt", "Juno", "Ace", "Rex"];
+  const paints = ["#ff7a1a", "#2fd4ff", "#a45bff", "#2ecc71", "#ff4fa3", "#f5d90a", "#ffffff", "#ff3b3b", "#1e90ff", "#8bc34a"];
+  const shuffledNames = shuffle(names, random);
+  const shuffledPaints = shuffle(paints, random);
+  return Array.from({ length: count }, (_, i) => ({
+    name: shuffledNames[i % names.length],
+    paint: shuffledPaints[i % paints.length],
+    def: CARS[Math.floor(random() * CARS.length)],
+  }));
+}
+
+function shuffle<T>(items: T[], random: () => number): T[] {
+  const copy = items.slice();
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+// ---------- Looking things up ----------
+
+export function tileAt(world: World, x: number, z: number): Tile | undefined {
+  const { q, r } = worldToHex(x, z);
+  return world.byKey.get(hexKey(q, r));
+}
+
+/** True if a car can stand at this spot right now. */
+export function standable(world: World, x: number, z: number): boolean {
+  const tile = tileAt(world, x, z);
+  return tile !== undefined && (tile.state === "solid" || tile.state === "shaking");
+}
+
+/** True if the spot will still be standable `after` seconds from now (as far as anyone can tell). */
+export function safeIn(world: World, x: number, z: number, after: number): boolean {
+  const tile = tileAt(world, x, z);
+  if (!tile) return false;
+  if (tile.state === "solid") return true;
+  return tile.state === "shaking" && SHAKE_TIME - tile.timer > after;
+}
+
+export function aliveCars(world: World): Car[] {
+  return world.cars.filter((car) => car.alive);
+}
+
+// ---------- Moving on by one step ----------
+
+export function stepWorld(world: World, inputs: Map<number, DriveInput>, dt = STEP): void {
+  world.events = [];
+  if (world.winner !== null) return;
+  world.time += dt;
+
+  for (const car of world.cars) if (car.alive) driveCar(world, car, inputs.get(car.id) ?? { steer: 0, jump: false }, dt);
+  collide(world);
+  for (const car of world.cars) if (car.alive) supportCar(world, car, dt);
+  updateTiles(world, dt);
+  shrink(world, dt);
+  checkWinner(world);
+}
+
+function driveCar(world: World, car: Car, input: DriveInput, dt: number): void {
+  car.jumpCooldown = Math.max(0, car.jumpCooldown - dt);
+  if (!car.falling) {
+    const steer = Math.max(-1, Math.min(1, input.steer));
+    // Steering works in the air too, but less.
+    car.heading += steer * car.def.turn * dt * (car.grounded ? 1 : 0.5);
+    car.speed = Math.min(car.def.speed, car.speed + ACCELERATION * dt);
+    if (input.jump && car.grounded && car.jumpCooldown === 0) {
+      car.vy = JUMP_SPEED;
+      car.grounded = false;
+      car.jumpCooldown = JUMP_COOLDOWN;
+      world.events.push({ kind: "jump", car: car.id });
+    }
+  }
+  const fade = Math.exp(-KNOCK_DECAY * dt);
+  car.knockX *= fade;
+  car.knockZ *= fade;
+  // Falling cars keep drifting but slow down, so they drop into the hole rather than fly over it.
+  const drive = car.falling ? car.speed * 0.35 : car.speed;
+  car.x += (Math.cos(car.heading) * drive + car.knockX) * dt;
+  car.z += (Math.sin(car.heading) * drive + car.knockZ) * dt;
+}
+
+function supportCar(world: World, car: Car, dt: number): void {
+  if (car.grounded) {
+    if (standable(world, car.x, car.z)) {
+      touchTile(world, car.x, car.z);
+      return;
+    }
+    // Driven or pushed over a hole or off the edge.
+    car.grounded = false;
+    car.vy = Math.min(car.vy, 0);
+  }
+  car.vy -= GRAVITY * dt;
+  car.y += car.vy * dt;
+  if (!car.falling && car.y <= 0 && car.vy <= 0) {
+    if (car.y > NO_LANDING && standable(world, car.x, car.z)) {
+      car.y = 0;
+      car.vy = 0;
+      car.grounded = true;
+      touchTile(world, car.x, car.z);
+      world.events.push({ kind: "land", car: car.id });
+      return;
+    }
+    if (car.y <= NO_LANDING || !standable(world, car.x, car.z)) startFalling(world, car);
+  }
+  if (car.y < OUT_DEPTH) knockOut(world, car);
+}
+
+function startFalling(world: World, car: Car): void {
+  if (car.falling) return;
+  car.falling = true;
+  const by = car.lastHitBy !== null && world.time - car.lastHitAt <= KO_WINDOW ? car.lastHitBy : null;
+  if (by !== null) {
+    const rammer = world.cars[by];
+    if (rammer) rammer.knockouts += 1;
+  }
+  world.events.push({ kind: "fall", car: car.id, by });
+  // The place is decided the moment a car drops, so two cars can't both claim second.
+  const stillIn = world.cars.filter((other) => other.alive && !other.falling).length;
+  car.place = stillIn + 1;
+}
+
+function knockOut(world: World, car: Car): void {
+  car.alive = false;
+  world.events.push({ kind: "out", car: car.id, place: car.place ?? 0 });
+}
+
+function touchTile(world: World, x: number, z: number): void {
+  const tile = tileAt(world, x, z);
+  if (tile && tile.state === "solid") {
+    tile.state = "shaking";
+    tile.timer = 0;
+  }
+}
+
+function updateTiles(world: World, dt: number): void {
+  for (const tile of world.tiles) {
+    if (tile.state === "solid" || tile.state === "gone") continue;
+    tile.timer += dt;
+    if (tile.state === "shaking" && tile.timer >= SHAKE_TIME) {
+      tile.state = "dropping";
+      tile.timer = 0;
+      world.events.push({ kind: "tileDrop", x: tile.x, z: tile.z, shade: tile.shade });
+    } else if (tile.state === "dropping" && tile.timer >= DROP_TIME) {
+      tile.state = "gone";
+    }
+  }
+}
+
+function shrink(world: World, dt: number): void {
+  if (world.time < SHRINK_AFTER) return;
+  world.shrinkClock -= dt;
+  if (world.shrinkClock > 0) return;
+  world.shrinkClock = SHRINK_EVERY;
+  // Crumble the solid tile furthest from the middle.
+  let furthest: Tile | null = null;
+  let best = -1;
+  for (const tile of world.tiles) {
+    if (tile.state !== "solid") continue;
+    const distance = tile.x * tile.x + tile.z * tile.z;
+    if (distance > best) {
+      best = distance;
+      furthest = tile;
+    }
+  }
+  if (furthest) {
+    furthest.state = "shaking";
+    furthest.timer = 0;
+  }
+}
+
+function checkWinner(world: World): void {
+  if (world.keepGoing) return;
+  const standing = world.cars.filter((car) => car.alive && !car.falling);
+  if (standing.length === 1 && world.cars.length > 1) {
+    standing[0].place = 1;
+    world.winner = standing[0].id;
+  } else if (standing.length === 0) {
+    // Everyone dropped at once: the car that fell last (the best place) wins.
+    const best = world.cars.reduce((a, b) => ((a.place ?? 99) <= (b.place ?? 99) ? a : b));
+    best.place = 1;
+    world.winner = best.id;
+  }
+}
+
+function collide(world: World): void {
+  const cars = world.cars.filter((car) => car.alive && !car.falling);
+  for (let i = 0; i < cars.length; i += 1) {
+    for (let j = i + 1; j < cars.length; j += 1) {
+      const a = cars[i];
+      const b = cars[j];
+      if (Math.abs(a.y - b.y) > 1.3) continue;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const distance = Math.hypot(dx, dz);
+      const touching = CAR_RADIUS * 2;
+      if (distance >= touching || distance === 0) continue;
+      const nx = dx / distance;
+      const nz = dz / distance;
+      const ma = a.def.mass;
+      const mb = b.def.mass;
+      // Push them apart so they no longer overlap, the lighter one moving more.
+      const overlap = touching - distance;
+      a.x -= nx * overlap * (mb / (ma + mb));
+      a.z -= nz * overlap * (mb / (ma + mb));
+      b.x += nx * overlap * (ma / (ma + mb));
+      b.z += nz * overlap * (ma / (ma + mb));
+      // How fast they were closing on each other along the line between them.
+      const vax = Math.cos(a.heading) * a.speed + a.knockX;
+      const vaz = Math.sin(a.heading) * a.speed + a.knockZ;
+      const vbx = Math.cos(b.heading) * b.speed + b.knockX;
+      const vbz = Math.sin(b.heading) * b.speed + b.knockZ;
+      const closing = (vax - vbx) * nx + (vaz - vbz) * nz;
+      if (closing <= 0) continue;
+      const impulse = ((1 + BOUNCE) * closing) / (1 / ma + 1 / mb) + RAM_PUNCH * Math.min(ma, mb);
+      a.knockX -= (impulse / ma) * nx;
+      a.knockZ -= (impulse / ma) * nz;
+      b.knockX += (impulse / mb) * nx;
+      b.knockZ += (impulse / mb) * nz;
+      // Both lose some speed, and each remembers who hit it, so a fall soon after counts as the other's knockout.
+      a.speed *= 0.55;
+      b.speed *= 0.55;
+      a.lastHitBy = b.id;
+      a.lastHitAt = world.time;
+      b.lastHitBy = a.id;
+      b.lastHitAt = world.time;
+      world.events.push({ kind: "ram", a: a.id, b: b.id, strength: closing, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+    }
+  }
+}
+
+// ---------- The computer drivers ----------
+
+export interface Brain {
+  /** 0.25 (clumsy) to 1 (sharp), picked at random for each computer car. */
+  skill: number;
+  /** How keen it is to ram others rather than just survive. */
+  aggression: number;
+  target: number | null;
+  retarget: number;
+  think: number;
+  steer: number;
+  /** Seconds it is "not looking" (a low-skill mistake). */
+  blind: number;
+}
+
+export function newBrain(random: () => number = Math.random): Brain {
+  const skill = 0.25 + random() * 0.75;
+  return { skill, aggression: 0.2 + random() * 0.8, target: null, retarget: 0, think: 0, steer: 0, blind: 0 };
+}
+
+const STEERS = [-1, -0.5, 0, 0.5, 1];
+
+interface Pose {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+/** Where a car starting at `from` would be after `time` seconds of holding `steer`, driving an exact arc. */
+function arc(from: Pose, speed: number, turnRate: number, steer: number, time: number): Pose {
+  const turn = steer * turnRate;
+  if (Math.abs(turn) < 1e-6) {
+    return { x: from.x + Math.cos(from.heading) * speed * time, z: from.z + Math.sin(from.heading) * speed * time, heading: from.heading };
+  }
+  const heading = from.heading + turn * time;
+  return {
+    x: from.x + (speed / turn) * (Math.sin(heading) - Math.sin(from.heading)),
+    z: from.z - (speed / turn) * (Math.cos(heading) - Math.cos(from.heading)),
+    heading,
+  };
+}
+
+const FIRST_LEG = 0.5;
+const SAMPLE = 0.1;
+
+/**
+ * Tries one plan: hold `first` for half a second (jumping at the start if
+ * `jump`), then hold `second`. Returns how long the plan keeps the car on
+ * solid ground, up to `horizon`, and where it ends up.
+ */
+function tryPlan(world: World, car: Car, first: number, second: number, jump: boolean, horizon: number): { survives: number; end: Pose } {
+  const speed = Math.max(car.speed, car.def.speed * 0.6);
+  const start: Pose = { x: car.x, z: car.z, heading: car.heading };
+  const airtime = jump ? (2 * JUMP_SPEED) / GRAVITY : 0;
+  const mid = arc(start, speed, car.def.turn * (jump ? 0.5 : 1), first, FIRST_LEG);
+  let end = start;
+  for (let t = SAMPLE; t <= horizon + 1e-9; t += SAMPLE) {
+    end = t <= FIRST_LEG ? arc(start, speed, car.def.turn * (jump ? 0.5 : 1), first, t) : arc(mid, speed, car.def.turn, second, t - FIRST_LEG);
+    // In the air nothing underneath matters.
+    if (t < airtime) continue;
+    if (!safeIn(world, end.x, end.z, t)) return { survives: t - SAMPLE, end };
+  }
+  return { survives: horizon, end };
+}
+
+/**
+ * How the computer car `car` drives this step. It tries a handful of short
+ * two-part plans (turn this way, then that way, maybe with a jump) and picks
+ * the one that keeps it on the arena longest, heading for open ground and,
+ * if it is feeling aggressive, for another car. Lower skill means a shorter
+ * look ahead, slower reactions, more random choices and the odd lapse.
+ */
+export function computerDrive(world: World, car: Car, brain: Brain, random: () => number = Math.random, dt = STEP): DriveInput {
+  if (!car.alive || car.falling) return { steer: 0, jump: false };
+  brain.retarget -= dt;
+  brain.blind = Math.max(0, brain.blind - dt);
+  const others = world.cars.filter((other) => other.alive && !other.falling && other.id !== car.id);
+  if (brain.retarget <= 0 || brain.target === null || !others.some((other) => other.id === brain.target)) {
+    brain.retarget = 2 + random() * 3;
+    // Go after someone nearby, not always the very nearest.
+    const sorted = others.slice().sort((a, b) => Math.hypot(a.x - car.x, a.z - car.z) - Math.hypot(b.x - car.x, b.z - car.z));
+    brain.target = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(random() * 2))].id : null;
+  }
+
+  brain.think -= dt;
+  let jump = false;
+  if (brain.think <= 0 && car.grounded) {
+    brain.think = 0.06 + (1 - brain.skill) * 0.2;
+    // Clumsy drivers sometimes stop paying attention for a moment.
+    if (brain.blind === 0 && random() < (1 - brain.skill) * 0.06) brain.blind = 0.25 + random() * 0.4;
+    if (brain.blind > 0) return { steer: brain.steer, jump: false };
+
+    const horizon = 0.9 + brain.skill * 1.3;
+    const target = brain.target === null ? null : world.cars[brain.target];
+    const edge = arenaRadius() - 7;
+    const canJump = car.jumpCooldown === 0;
+    let bestScore = -Infinity;
+    for (const withJump of canJump ? [false, true] : [false]) {
+      for (const first of STEERS) {
+        let best = -Infinity;
+        for (const second of STEERS) {
+          const plan = tryPlan(world, car, first, second, withJump, horizon);
+          let score = plan.survives * 100;
+          if (plan.survives >= horizon) score += openness(world, plan.end.x, plan.end.z) * 40 * brain.skill;
+          best = Math.max(best, score);
+        }
+        const soon = arc({ x: car.x, z: car.z, heading: car.heading }, car.speed, car.def.turn, first, 0.5);
+        let score = best;
+        // Go after the target only when it is fairly close.
+        if (target && Math.hypot(target.x - car.x, target.z - car.z) < 16) {
+          const want = Math.atan2(target.z - car.z, target.x - car.x);
+          score -= Math.abs(angleDifference(soon.heading, want)) * 12 * brain.aggression;
+        }
+        // Keep away from the rim, and save jumps for when they are needed.
+        score -= Math.max(0, Math.hypot(soon.x, soon.z) - edge) * 6;
+        if (withJump) score -= 25;
+        score += (random() - 0.5) * (1 - brain.skill) * 60;
+        if (score > bestScore) {
+          bestScore = score;
+          brain.steer = first;
+          jump = withJump;
+        }
+      }
+    }
+  }
+  return { steer: brain.steer, jump };
+}
+
+/** Share of the nearby tiles (two rings around the spot) that are still solid. */
+function openness(world: World, x: number, z: number): number {
+  const centre = worldToHex(x, z);
+  let solid = 0;
+  let total = 0;
+  for (let dq = -2; dq <= 2; dq += 1) {
+    for (let dr = Math.max(-2, -dq - 2); dr <= Math.min(2, -dq + 2); dr += 1) {
+      total += 1;
+      const tile = world.byKey.get(hexKey(centre.q + dq, centre.r + dr));
+      if (tile && tile.state === "solid") solid += 1;
+    }
+  }
+  return solid / total;
+}
+
+/** The distance from the middle to the outer ring of tiles. */
+export function arenaRadius(): number {
+  return hexToWorld(RINGS, 0).x;
+}
+
+export function angleDifference(a: number, b: number): number {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+// ---------- Rewards ----------
+
+/** Coins for a finished round: more for a better place, plus a bonus for each knockout. */
+export function coinsFor(place: number, knockouts: number): number {
+  const forPlace = place === 1 ? 60 : place === 2 ? 35 : place === 3 ? 20 : 10;
+  return forPlace + knockouts * 15;
+}

@@ -1,0 +1,480 @@
+/*
+ * Survival Race's own look. The 3D scene has two looks of its own (sunny
+ * sky over the sea, or a neon night); this file styles the garage and the
+ * heads-up display laid over the arena.
+ */
+
+.game-screen--survival {
+  --g-font: var(--font-display);
+}
+
+.game-screen--survival[data-skin="sunny"] {
+  --g-bg: linear-gradient(180deg, #4d9bf7 0%, #a9d7ff 100%);
+  --g-fg: #0f2440;
+  --g-muted: rgba(15, 36, 64, 0.7);
+  --g-panel: rgba(255, 255, 255, 0.82);
+  --g-panel-border: rgba(255, 255, 255, 0.9);
+  --g-accent: #ff8a1f;
+  --g-on-accent: #ffffff;
+}
+
+.game-screen--survival[data-skin="night"] {
+  --g-bg: radial-gradient(1000px 700px at 50% 20%, #1e2260 0%, #0a0b24 60%, #04050f 100%);
+  --g-fg: #eef0ff;
+  --g-muted: rgba(238, 240, 255, 0.65);
+  --g-panel: rgba(18, 20, 52, 0.82);
+  --g-panel-border: rgba(140, 160, 255, 0.28);
+  --g-accent: #2fe3ff;
+  --g-on-accent: #04101a;
+}
+
+.sr {
+  position: relative;
+  width: min(100%, calc((100vh - 150px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 150px);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.35);
+  user-select: none;
+}
+
+.sr__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sr__hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.sr__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(10, 16, 40, 0.55);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr__pill--coins {
+  margin-left: auto;
+}
+
+.sr__pill-icon {
+  font-size: 15px;
+}
+
+.sr-coin {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3b0 0%, #ffd23f 35%, #e09b00 100%);
+  box-shadow:
+    inset 0 0 0 2px #c98a00,
+    inset 0 0 0 4px #ffe27a;
+  vertical-align: middle;
+}
+
+.sr-coin--small {
+  width: 16px;
+  height: 16px;
+}
+
+.sr__jump {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  width: 220px;
+  height: 30px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(10, 16, 40, 0.55);
+  pointer-events: none;
+}
+
+.sr__jump-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #4f8bff, #2fe3ff);
+  transition: transform 0.08s linear;
+}
+
+.sr__jump[data-ready] .sr__jump-fill {
+  background: linear-gradient(90deg, #ffb020, #ffe14d);
+}
+
+.sr__jump-label {
+  position: relative;
+  display: block;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 30px;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.sr__count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-size: clamp(80px, 14vw, 170px);
+  font-weight: 900;
+  -webkit-text-stroke: 4px rgba(20, 30, 70, 0.55);
+  text-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: sr-pop 0.9s ease-out forwards;
+}
+
+.sr__toast {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff4d5e, #ff9a2e);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 900;
+  box-shadow: 0 10px 30px rgba(255, 77, 94, 0.45);
+  pointer-events: none;
+  animation: sr-toast 1.8s ease-out forwards;
+}
+
+.sr__banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translate(-50%, -50%);
+  padding: 20px 28px;
+  border-radius: 20px;
+  background: rgba(10, 16, 40, 0.72);
+  color: #ffffff;
+  text-align: center;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.sr__banner strong {
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.sr__banner--out {
+  top: auto;
+  bottom: 24px;
+  transform: translateX(-50%);
+}
+
+.sr__results {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 12, 30, 0.35);
+}
+
+.sr__results-panel {
+  min-width: 340px;
+  padding: 26px 30px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 24px;
+  background: var(--g-panel);
+  color: var(--g-fg);
+  text-align: center;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.35);
+  animation: sr-pop-in 0.35s ease-out;
+}
+
+.sr__results-place {
+  margin: 0;
+  font-size: 64px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.sr__results-title {
+  margin: 8px 0 16px;
+  font-size: 26px;
+}
+
+.sr__results-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 0 0 20px;
+}
+
+.sr__results-stats dt {
+  color: var(--g-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sr__results-stats dd {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.sr__results-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.sr__hint {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* ---------- The garage ---------- */
+
+.sr--garage {
+  aspect-ratio: auto;
+  height: auto;
+  overflow: visible;
+  box-shadow: none;
+  width: min(100%, 1000px);
+  max-height: none;
+}
+
+.sr-garage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr);
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.sr-garage__stage {
+  position: relative;
+  min-height: min(56vh, 460px);
+  border-radius: 22px;
+  background:
+    radial-gradient(70% 60% at 50% 60%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--g-panel-border);
+}
+
+.game-screen--survival[data-skin="night"] .sr-garage__stage {
+  background:
+    radial-gradient(70% 60% at 50% 60%, rgba(47, 227, 255, 0.22) 0%, rgba(47, 227, 255, 0) 70%),
+    rgba(255, 255, 255, 0.03);
+}
+
+.sr-garage__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sr-garage__arrow {
+  position: absolute;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 50%;
+  background: var(--g-panel);
+  color: var(--g-fg);
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+.sr-garage__arrow--left {
+  left: 14px;
+}
+
+.sr-garage__arrow--right {
+  right: 14px;
+}
+
+.sr-garage__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 22px;
+  background: var(--g-panel);
+  color: var(--g-fg);
+}
+
+.sr-garage__wallet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-garage__crowns {
+  margin-left: auto;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.sr-garage__name {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+}
+
+.sr-garage__stats {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.sr-garage__stat {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.sr-garage__stat dt {
+  color: var(--g-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sr-garage__stat dd {
+  height: 10px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.2);
+  overflow: hidden;
+}
+
+.sr-garage__stat dd span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--g-accent);
+}
+
+.sr-garage__go {
+  width: 100%;
+  justify-content: center;
+  font-size: 17px;
+  padding: 12px;
+}
+
+.sr-garage__strip {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.sr-garage__chip {
+  aspect-ratio: 1;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: var(--chip);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.sr-garage__chip--locked {
+  filter: saturate(0.35) brightness(0.85);
+}
+
+.sr-garage__chip--on {
+  border-color: var(--g-fg);
+}
+
+.sr-garage__help {
+  margin: 0;
+  color: var(--g-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@keyframes sr-pop {
+  0% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  20% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes sr-toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes sr-pop-in {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .sr-garage {
+    grid-template-columns: 1fr;
+  }
+}

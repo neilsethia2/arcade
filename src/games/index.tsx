@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { Suspense, lazy, type ComponentType } from "react";
 import { BattleshipGame } from "./battleship/BattleshipGame";
 import { BlackjackGame } from "./blackjack/BlackjackGame";
 import { BlockBlastGame } from "./blockblast/BlockBlastGame";
@@ -10,6 +10,7 @@ import { HangmanGame } from "./hangman/HangmanGame";
 import type { GameId } from "./meta";
 import { MinesweeperGame } from "./minesweeper/MinesweeperGame";
 import { PacmanGame } from "./pacman/PacmanGame";
+import { PongGame } from "./pong/PongGame";
 import { RpsGame } from "./rps/RpsGame";
 import { SnakeGame } from "./snake/SnakeGame";
 import { GameScreen } from "./shared";
@@ -33,6 +34,9 @@ const SCREENS: Record<GameId, ComponentType> = {
   connect4: Connect4Game,
   battleship: BattleshipGame,
   blockblast: BlockBlastGame,
+  pong: PongGame,
+  // The 3D game brings in three.js, so it is only loaded when opened.
+  survival: lazy(() => import("./survival/SurvivalGame").then((module) => ({ default: module.SurvivalGame }))),
 };
 
 /** Opens a game inside the shared frame. */
@@ -40,7 +44,9 @@ export function PlayGame({ game }: { game: GameId }) {
   const Screen = SCREENS[game];
   return (
     <GameScreen game={game}>
-      <Screen />
+      <Suspense fallback={<p className="game-loading">Loading…</p>}>
+        <Screen />
+      </Suspense>
     </GameScreen>
   );
 }

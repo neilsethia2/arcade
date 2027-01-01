@@ -21,6 +21,8 @@ export const GAME_IDS = [
   "connect4",
   "battleship",
   "blockblast",
+  "pong",
+  "survival",
 ] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -343,6 +345,46 @@ export const GAMES: Record<GameId, GameMeta> = {
     controls: [
       { keys: ["Drag"], action: "Put a piece on the board" },
       { keys: ["R"], action: "New game" },
+    ],
+  },
+  pong: {
+    id: "pong",
+    name: "Pong",
+    tagline: "The first arcade hit. First to 11.",
+    shelf: "arcade",
+    boards: [
+      { key: "easy", label: "Wins vs Easy", order: "high", unit: "wins" },
+      { key: "medium", label: "Wins vs Medium", order: "high", unit: "wins" },
+      { key: "hard", label: "Wins vs Hard", order: "high", unit: "wins" },
+    ],
+    skins: [
+      { id: "classic", label: "Classic" },
+      { id: "neon", label: "Neon" },
+    ],
+    controls: [
+      { keys: ["W", "S"], action: "Move (left paddle)" },
+      { keys: ["↑", "↓"], action: "Move (right paddle, or yours against the computer)" },
+      { keys: ["Mouse"], action: "Move against the computer" },
+      { keys: ["Space"], action: "Serve, pause" },
+    ],
+  },
+  survival: {
+    id: "survival",
+    name: "Survival Race",
+    tagline: "The floor falls away. Be the last car standing.",
+    shelf: "arcade",
+    boards: [
+      { key: "crowns", label: "Crowns won", order: "high", unit: "wins" },
+      { key: "knockouts", label: "Most knockouts in a round", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "sunny", label: "Sunny" },
+      { id: "night", label: "Neon Night" },
+    ],
+    controls: [
+      { keys: ["←", "→"], action: "Steer (A and D work too)" },
+      { keys: ["Space"], action: "Jump" },
+      { keys: ["Esc", "P"], action: "Pause" },
     ],
   },
 };

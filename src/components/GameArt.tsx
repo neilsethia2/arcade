@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { PIECE_COLORS, bevelPolygons, bevelShades, svgPoints } from "../games/blocks/look";
 import type { GameId } from "../games/meta";
+import { CACTUS_LARGE, CACTUS_SMALL, CLOUD, DINO_RUN, BIRD } from "../games/dino/sprites";
+import { BEETLE_FRAMES, FRUITS, HERO_FRAMES, HERO_PALETTE, beetlePalette, FRIGHTENED_PALETTE, FRIGHTENED_FACE } from "../games/pacman/sprites";
+import type { Palette, Sprite } from "../games/pixel/sprite";
 
 /**
  * The picture for each game, used on the home screen. Each is an original
@@ -69,6 +72,28 @@ const MINE_NUMBERS: Array<[number, number, string, string]> = [
   [1, 2, "1", "#3478f6"], [3, 2, "3", "#e5484d"], [4, 2, "2", "#2a9d5c"],
   [2, 3, "1", "#3478f6"], [3, 3, "2", "#2a9d5c"],
 ];
+
+/** Draws one of the games' pixel sprites as SVG squares, so the pictures match the games exactly. */
+function SpriteArt({ sprite, palette, x, y, scale }: { sprite: Sprite; palette: Palette; x: number; y: number; scale: number }) {
+  const rects: ReactNode[] = [];
+  sprite.rows.forEach((row, r) => {
+    let c = 0;
+    while (c < row.length) {
+      const key = row[c];
+      let end = c + 1;
+      while (end < row.length && row[end] === key) end += 1;
+      const fill = key === "." ? undefined : palette[key];
+      if (fill) {
+        rects.push(<rect key={`${r}-${c}`} x={x + c * scale} y={y + r * scale} width={(end - c) * scale + 0.15} height={scale + 0.15} fill={fill} />);
+      }
+      c = end;
+    }
+  });
+  return <g shapeRendering="crispEdges">{rects}</g>;
+}
+
+const SUDOKU_ROWS = ["53..7....", "6..195...", ".98....6.", "8...6...3", "4..8.3..1", "7...2...6"];
+const SUDOKU_PEN: Record<string, string> = { "0,2": "4", "1,1": "7", "1,2": "2", "2,0": "1" };
 
 const ART: Record<GameId, ReactNode> = {
   blocks: (
@@ -213,6 +238,153 @@ const ART: Record<GameId, ReactNode> = {
         </g>
         <path d="M96 30 232 170" stroke="#27324a" strokeWidth="3" opacity="0.55" />
       </g>
+    </>
+  ),
+  pacman: (
+    <>
+      <rect width="320" height="200" fill="#000000" />
+      <g fill="none" stroke="#2121ff" strokeWidth="2.500" strokeLinejoin="round">
+        <rect x="8" y="8" width="304" height="184" rx="10" />
+        <rect x="14" y="14" width="292" height="172" rx="6" />
+        <rect x="46" y="46" width="70" height="26" rx="5" />
+        <rect x="204" y="46" width="70" height="26" rx="5" />
+        <rect x="46" y="128" width="228" height="26" rx="5" />
+        <path d="M150 46h20v50h-20z" />
+      </g>
+      {Array.from({ length: 24 }, (_, i) => (
+        <rect key={`d${i}`} x={32 + i * 11} y="98" width="3.500" height="3.500" fill="#ffb8ae" />
+      ))}
+      {Array.from({ length: 6 }, (_, i) => (
+        <rect key={`v${i}`} x="30" y={36 + i * 11} width="3.500" height="3.500" fill="#ffb8ae" />
+      ))}
+      <circle cx="31" cy="170" r="6" fill="#ffb8ae" />
+      <circle cx="289" cy="30" r="6" fill="#ffb8ae" />
+      <SpriteArt sprite={HERO_FRAMES[2]} palette={HERO_PALETTE} x={82} y={82} scale={2.600} />
+      <rect x={82 + 3 * 2.600} y={82 + 4 * 2.600} width="5" height="5" fill="#1c2166" />
+      <rect x={82 + 9 * 2.600} y={82 + 4 * 2.600} width="5" height="5" fill="#1c2166" />
+      <SpriteArt sprite={BEETLE_FRAMES[0]} palette={FRIGHTENED_PALETTE} x={150} y={82} scale={2.600} />
+      <SpriteArt sprite={FRIGHTENED_FACE} palette={{ F: "#ffd0b8" }} x={150} y={82} scale={2.600} />
+      <SpriteArt sprite={BEETLE_FRAMES[1]} palette={beetlePalette(0)} x={206} y={82} scale={2.600} />
+      <rect x={206 + 2 * 2.600} y={82 + 5 * 2.600} width="5" height="5" fill="#1c2166" />
+      <rect x={206 + 8 * 2.600} y={82 + 5 * 2.600} width="5" height="5" fill="#1c2166" />
+      <SpriteArt sprite={FRUITS[0].sprite} palette={FRUITS[0].palette} x={262} y={86} scale={2.400} />
+    </>
+  ),
+
+  dino: (
+    <>
+      <rect width="320" height="200" fill="#ffffff" />
+      <SpriteArt sprite={CLOUD} palette={{ C: "#d4d4d4" }} x={150} y={34} scale={2.500} />
+      <SpriteArt sprite={CLOUD} palette={{ C: "#d4d4d4" }} x={40} y={60} scale={2} />
+      <rect x="0" y="152" width="320" height="2" fill="#535353" />
+      {[14, 62, 103, 150, 211, 260, 300].map((x, i) => (
+        <rect key={x} x={x} y={i % 2 ? 160 : 164} width={i % 3 ? 4 : 7} height="2" fill="#535353" />
+      ))}
+      <SpriteArt sprite={DINO_RUN[0]} palette={{ G: "#535353", W: "#ffffff" }} x={28} y={106} scale={3} />
+      <SpriteArt sprite={CACTUS_SMALL} palette={{ G: "#535353" }} x={170} y={103} scale={3} />
+      <SpriteArt sprite={CACTUS_LARGE} palette={{ G: "#535353" }} x={240} y={82} scale={3} />
+      <SpriteArt sprite={BIRD[0]} palette={{ G: "#535353" }} x={250} y={22} scale={2.500} />
+      <text x="300" y="22" textAnchor="end" fontFamily="ui-monospace, Menlo, monospace" fontSize="14" fontWeight="700" fill="#535353">
+        HI 00420 00137
+      </text>
+    </>
+  ),
+
+  sudoku: (
+    <>
+      <rect width="320" height="200" fill="#f3efe4" />
+      <g transform="translate(52 -26)">
+        {SUDOKU_ROWS.map((row, r) =>
+          [...row].map((ch, c) => {
+            const pen = SUDOKU_PEN[`${r},${c}`];
+            const text = ch !== "." ? ch : pen;
+            return text ? (
+              <text
+                key={`${r}-${c}`}
+                x={c * 24 + 12}
+                y={r * 24 + 50}
+                textAnchor="middle"
+                fontFamily={pen ? "'Bradley Hand', 'Comic Sans MS', cursive" : "Georgia, serif"}
+                fontWeight={pen ? "400" : "700"}
+                fontSize="17"
+                fill={pen ? "#1d3f9e" : "#111111"}
+              >
+                {text}
+              </text>
+            ) : null;
+          }),
+        )}
+        <rect x="24" y="56" width="24" height="24" fill="#2850a0" opacity="0.2" />
+        {Array.from({ length: 10 }, (_, i) => (
+          <g key={i} stroke="#111111" strokeWidth={i % 3 ? 0.8 : 2.500} opacity={i % 3 ? 0.5 : 1}>
+            <line x1={i * 24} y1="32" x2={i * 24} y2="248" />
+            <line x1="0" y1={32 + i * 24} x2="216" y2={32 + i * 24} />
+          </g>
+        ))}
+      </g>
+    </>
+  ),
+
+  dots: (
+    <>
+      <rect width="320" height="200" fill="#f6f1e4" />
+      <defs>
+        <pattern id="art-dots-grid" width="12" height="12" patternUnits="userSpaceOnUse">
+          <path d="M12 0H0V12" fill="none" stroke="#7aa7d6" strokeWidth="0.8" opacity="0.45" />
+        </pattern>
+      </defs>
+      <rect width="320" height="200" fill="url(#art-dots-grid)" />
+      <g strokeLinecap="round" strokeWidth="4" fill="none">
+        <path d="M70 40H126M70 40V96M70 96H126M126 40V96" stroke="#2f6fd0" />
+        <path d="M126 40H182M182 40V96M126 96H182" stroke="#d6453d" />
+        <path d="M182 96H238M238 96V152M70 152H126" stroke="#2f6fd0" />
+        <path d="M182 40H238M126 96V152" stroke="#d6453d" />
+      </g>
+      <text x="98" y="78" textAnchor="middle" fontFamily="'Bradley Hand', 'Comic Sans MS', cursive" fontWeight="700" fontSize="30" fill="#2f6fd0">N</text>
+      <text x="154" y="78" textAnchor="middle" fontFamily="'Bradley Hand', 'Comic Sans MS', cursive" fontWeight="700" fontSize="30" fill="#d6453d">C</text>
+      {Array.from({ length: 20 }, (_, i) => (
+        <circle key={i} cx={70 + (i % 5) * 56} cy={40 + Math.floor(i / 5) * 56} r="4.500" fill="#27324a" />
+      ))}
+    </>
+  ),
+
+  blackjack: (
+    <>
+      <defs>
+        <radialGradient id="art-bj-felt" cx="0.5" cy="0.2" r="0.9">
+          <stop offset="0" stopColor="#23934f" />
+          <stop offset="1" stopColor="#0c4f26" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#art-bj-felt)" />
+      <path id="art-bj-arc" d="M40 120 A 140 90 0 0 0 280 120" fill="none" />
+      <text fontFamily="Georgia, serif" fontWeight="700" fontSize="13" fill="#f3e7b2" letterSpacing="1.500">
+        <textPath href="#art-bj-arc" startOffset="50%" textAnchor="middle">
+          BLACKJACK PAYS 3 TO 2
+        </textPath>
+      </text>
+      <g transform="translate(112 22) rotate(-8)">
+        <rect width="62" height="86" rx="6" fill="#ffffff" stroke="#00000022" />
+        <text x="9" y="20" fontFamily="Georgia, serif" fontWeight="700" fontSize="17" fill="#111111">A</text>
+        <text x="31" y="56" textAnchor="middle" fontSize="34" fill="#111111">♠</text>
+      </g>
+      <g transform="translate(150 20) rotate(7)">
+        <rect width="62" height="86" rx="6" fill="#ffffff" stroke="#00000022" />
+        <text x="9" y="20" fontFamily="Georgia, serif" fontWeight="700" fontSize="17" fill="#c8102e">K</text>
+        <rect x="14" y="22" width="34" height="46" rx="3" fill="#fff8e6" stroke="#c8102e" strokeWidth="1.500" />
+        <text x="31" y="52" textAnchor="middle" fontFamily="Georgia, serif" fontWeight="700" fontSize="22" fill="#c8102e">K</text>
+      </g>
+      {[
+        ["#d6322b", 118],
+        ["#2e9a4a", 160],
+        ["#1b1b1b", 202],
+      ].map(([color, x]) => (
+        <g key={x} transform={`translate(${x} 166)`}>
+          <circle r="17" fill={color as string} />
+          <circle r="17" fill="none" stroke="#f4f1ea" strokeWidth="5" strokeDasharray="6 5" />
+          <circle r="9" fill="none" stroke="#ffffffaa" strokeWidth="1.200" />
+        </g>
+      ))}
     </>
   ),
 };

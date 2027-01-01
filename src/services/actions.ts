@@ -85,3 +85,14 @@ export function myBest(game: GameId, boardKey: string): number | undefined {
   const current = getAppData();
   return data.gameStats(current, current.currentProfileId, game).best[boardKey];
 }
+
+export function saveGameValue(game: GameId, key: string, value: number): void {
+  const id = currentId();
+  if (id) mutate((current) => data.saveGameValue(current, id, game, key, value));
+}
+
+/** A number the current player's game kept between sessions, or undefined. */
+export function myGameValue(game: GameId, key: string): number | undefined {
+  const current = getAppData();
+  return data.gameStats(current, current.currentProfileId, game).saved?.[key];
+}

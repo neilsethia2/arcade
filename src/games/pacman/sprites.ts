@@ -1,4 +1,4 @@
-import { sprite, type Palette } from "../pixel/sprite";
+import { sprite, type Palette, type Sprite } from "../pixel/sprite";
 
 /**
  * Original characters for Pac-Man, drawn at the size and in the pixel style
@@ -189,7 +189,14 @@ export const PUPIL_COLOR = "#1c2166";
 
 // ---------- Bonus fruit ----------
 
-export const FRUITS = [
+export interface Fruit {
+  name: string;
+  points: number;
+  palette: Palette;
+  sprite: Sprite;
+}
+
+export const FRUITS: Fruit[] = [
   {
     name: "Watermelon",
     points: 100,

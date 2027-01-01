@@ -95,7 +95,8 @@ export function useAnimationLoop(frame: (elapsedMs: number) => void): void {
     let handle = 0;
     let last = performance.now();
     const step = (now: number) => {
-      const elapsed = Math.min(now - last, 100);
+      // The first frame's time can be a touch earlier than the start time, so never go below zero.
+      const elapsed = Math.max(0, Math.min(now - last, 100));
       last = now;
       callback.current(elapsed);
       handle = requestAnimationFrame(step);

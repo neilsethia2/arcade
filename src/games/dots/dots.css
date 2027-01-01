@@ -1,0 +1,229 @@
+/*
+ * Dots and Boxes' own look: squared paper from the back of an exercise
+ * book, in red and blue pen. "Whiteboard" moves it onto a classroom board
+ * in marker.
+ */
+
+.game-screen--dots {
+  --g-font: "Bradley Hand", "Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive;
+}
+
+.game-screen--dots[data-skin="graph"] {
+  --g-bg: linear-gradient(180deg, #d9cfbd 0%, #c7bba6 100%);
+  --g-fg: #27324a;
+  --g-muted: rgba(39, 50, 74, 0.62);
+  --g-panel: rgba(39, 50, 74, 0.07);
+  --g-panel-border: rgba(39, 50, 74, 0.2);
+  --g-accent: #27324a;
+  --g-on-accent: #f6f1e4;
+  --dots-sheet:
+    linear-gradient(rgba(122, 167, 214, 0.32) 1px, transparent 1px) 0 0 / 15px 15px,
+    linear-gradient(90deg, rgba(122, 167, 214, 0.32) 1px, transparent 1px) 0 0 / 15px 15px,
+    #f6f1e4;
+  --dots-shadow: 0 1px 0 #ffffff inset, 0 18px 40px rgba(60, 45, 20, 0.28);
+  --dots-ink: #27324a;
+  --dots-1: #2f6fd0;
+  --dots-2: #d6453d;
+  --dots-stroke: 4.2;
+}
+
+.game-screen--dots[data-skin="whiteboard"] {
+  --g-font: "Marker Felt", "Chalkboard SE", "Bradley Hand", "Comic Sans MS", cursive;
+  --g-bg: linear-gradient(180deg, #b9c2cc 0%, #9ea8b3 100%);
+  --g-fg: #1d2530;
+  --g-muted: rgba(29, 37, 48, 0.62);
+  --g-panel: rgba(255, 255, 255, 0.35);
+  --g-panel-border: rgba(29, 37, 48, 0.18);
+  --g-accent: #1d2530;
+  --g-on-accent: #ffffff;
+  --dots-sheet:
+    radial-gradient(500px 240px at 25% 15%, rgba(255, 255, 255, 0.9), transparent 70%),
+    radial-gradient(400px 200px at 85% 85%, rgba(210, 218, 226, 0.5), transparent 70%),
+    #fbfcfd;
+  --dots-shadow: 0 0 0 8px #d9dde2, 0 0 0 10px #a9b0b8, 0 22px 44px rgba(20, 30, 40, 0.35);
+  --dots-ink: #1d2530;
+  --dots-1: #1f4fd6;
+  --dots-2: #d2261f;
+  --dots-stroke: 5.5;
+}
+
+.dots {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dots__options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  font-family: var(--font-ui);
+}
+
+.dots__sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 16px 28px 20px;
+  border-radius: 6px;
+  background: var(--dots-sheet);
+  box-shadow: var(--dots-shadow);
+}
+
+.game-screen--dots[data-skin="whiteboard"] .dots__sheet {
+  margin: 10px;
+}
+
+.dots__header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 36px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.dots__player {
+  opacity: 0.6;
+  white-space: nowrap;
+  transition: opacity 0.2s ease;
+}
+
+.dots__player--1 {
+  color: var(--dots-1);
+}
+
+.dots__player--2 {
+  justify-self: end;
+  color: var(--dots-2);
+}
+
+.dots__player--turn {
+  opacity: 1;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+.dots__player b {
+  font-size: 26px;
+}
+
+.dots__status {
+  font-size: 22px;
+  text-align: center;
+}
+
+.dots__status--done {
+  animation: dots-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+.dots__board {
+  display: block;
+  /* Sized from the window so the whole sheet fits without scrolling. */
+  height: min(520px, calc(100vh - 300px));
+  max-width: calc(100vw - 160px);
+  min-height: 200px;
+  overflow: visible;
+}
+
+.dots__dot {
+  fill: var(--dots-ink);
+}
+
+.dots__line {
+  fill: none;
+  stroke-width: var(--dots-stroke);
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: dots-draw 0.22s ease-out forwards;
+}
+
+.dots__line--1 {
+  stroke: var(--dots-1);
+}
+
+.dots__line--2 {
+  stroke: var(--dots-2);
+}
+
+.dots__line--last {
+  stroke-width: calc(var(--dots-stroke) + 1.6);
+}
+
+.dots__line--preview {
+  opacity: 0.3;
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+  animation: none;
+}
+
+.dots__box rect {
+  opacity: 0.12;
+  animation: dots-fade 0.3s ease-out;
+}
+
+.dots__box--1 rect {
+  fill: var(--dots-1);
+}
+
+.dots__box--2 rect {
+  fill: var(--dots-2);
+}
+
+.dots__box text {
+  font-family: var(--g-font);
+  font-size: 32px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  animation: dots-fade 0.3s ease-out;
+}
+
+.dots__box--1 text {
+  fill: var(--dots-1);
+}
+
+.dots__box--2 text {
+  fill: var(--dots-2);
+}
+
+.dots__hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.dots__again,
+.dots__record {
+  font-family: var(--font-ui);
+}
+
+.dots__record {
+  color: var(--g-muted);
+  font-size: 13px;
+}
+
+@keyframes dots-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes dots-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dots-pop {
+  from {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+}

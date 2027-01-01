@@ -66,6 +66,8 @@ export interface GameStats {
   lastPlayed: number | null;
   /** Best result on each score table, by table key. */
   best: Record<string, number>;
+  /** Numbers a game keeps between sessions, such as a Blackjack chip balance. */
+  saved?: Record<string, number>;
 }
 
 export interface ProfileData {
@@ -309,6 +311,12 @@ export function addToTally(
   }));
 }
 
+/** Keeps a number for a game between sessions (for example the chips on the Blackjack table). */
+export function saveGameValue(data: AppData, profileId: string, game: GameId, key: string, value: number): AppData {
+  if (!Number.isFinite(value) || gameStats(data, profileId, game).saved?.[key] === value) return data;
+  return withStats(data, profileId, game, (stats) => ({ ...stats, saved: { ...stats.saved, [key]: value } }));
+}
+
 /** Clears one player's scores but keeps their settings and favourites. */
 export function resetScores(data: AppData, profileId: string): AppData {
   return withProfileData(data, profileId, (current) => ({ ...current, stats: {} }));
@@ -391,6 +399,13 @@ function sanitizeProfileData(raw: unknown): ProfileData {
           const value = stored.best[board.key];
           if (typeof value === "number" && Number.isFinite(value)) stats.best[board.key] = value;
         }
+      }
+      if (isRecord(stored.saved)) {
+        const saved: Record<string, number> = {};
+        for (const [key, value] of Object.entries(stored.saved).slice(0, 20)) {
+          if (typeof value === "number" && Number.isFinite(value)) saved[key] = value;
+        }
+        if (Object.keys(saved).length > 0) stats.saved = saved;
       }
       result.stats[game] = stats;
     }

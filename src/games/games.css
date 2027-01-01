@@ -315,3 +315,19 @@ kbd {
   padding: 0 5px;
   border-bottom-width: 1px;
 }
+
+/* ---------- Pixel screens (Dino, Pac-Man) ---------- */
+
+.pixel-screen {
+  position: relative;
+  flex: none;
+}
+
+.pixel-screen__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Blow the small picture up with hard edges, like a real low-resolution screen. */
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}

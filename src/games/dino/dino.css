@@ -1,0 +1,54 @@
+/*
+ * The Dino game's own look: the plain page of the offline browser game,
+ * one grey on white, with a pixel font. "Desert Dusk" warms it up.
+ */
+
+.game-screen--dino {
+  --g-font: var(--font-ui);
+}
+
+.game-screen--dino[data-skin="classic"] {
+  --g-bg: #ffffff;
+  --g-fg: #535353;
+  --g-muted: rgba(83, 83, 83, 0.65);
+  --g-panel: rgba(83, 83, 83, 0.06);
+  --g-panel-border: rgba(83, 83, 83, 0.16);
+  --g-accent: #535353;
+  --g-on-accent: #ffffff;
+}
+
+.game-screen--dino[data-skin="dusk"] {
+  --g-bg: #f8d9a8;
+  --g-fg: #7a3b1c;
+  --g-muted: rgba(122, 59, 28, 0.7);
+  --g-panel: rgba(122, 59, 28, 0.08);
+  --g-panel-border: rgba(122, 59, 28, 0.2);
+  --g-accent: #7a3b1c;
+  --g-on-accent: #f8d9a8;
+}
+
+.dino {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.dino__tap {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.dino__tap:focus-visible {
+  outline: 2px solid var(--g-muted);
+  outline-offset: 4px;
+}
+
+.dino__hint {
+  min-height: 20px;
+  color: var(--g-muted);
+  font-size: 13px;
+}

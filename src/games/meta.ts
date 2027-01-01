@@ -6,7 +6,17 @@
  * src/games/index.tsx and a picture in src/components/GameArt.tsx.
  */
 
-export const GAME_IDS = ["blocks", "snake", "minesweeper", "tictactoe"] as const;
+export const GAME_IDS = [
+  "blocks",
+  "snake",
+  "pacman",
+  "dino",
+  "minesweeper",
+  "sudoku",
+  "tictactoe",
+  "dots",
+  "blackjack",
+] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
 /** One score table. A game can have several, for example one per difficulty. */
@@ -28,10 +38,20 @@ export interface ControlDef {
   action: string;
 }
 
+/** Which shelf a game sits on, on the home screen. */
+export type Shelf = "arcade" | "puzzles" | "tables";
+
+export const SHELVES: Array<{ id: Shelf; title: string }> = [
+  { id: "arcade", title: "Arcade classics" },
+  { id: "puzzles", title: "Puzzles" },
+  { id: "tables", title: "Board and card games" },
+];
+
 export interface GameMeta {
   id: GameId;
   name: string;
   tagline: string;
+  shelf: Shelf;
   boards: BoardDef[];
   /** The looks a player can choose between. The first one is the default. */
   skins: SkinDef[];
@@ -43,6 +63,7 @@ export const GAMES: Record<GameId, GameMeta> = {
     id: "blocks",
     name: "Tetris",
     tagline: "Stack, clear, speed up.",
+    shelf: "arcade",
     boards: [
       { key: "score", label: "High score", order: "high", unit: "points" },
       { key: "lines", label: "Most lines", order: "high", unit: "points" },
@@ -66,6 +87,7 @@ export const GAMES: Record<GameId, GameMeta> = {
     id: "snake",
     name: "Snake",
     tagline: "Eat, grow, don't bite yourself.",
+    shelf: "arcade",
     boards: [
       { key: "classic", label: "Classic", order: "high", unit: "points" },
       { key: "fast", label: "Fast", order: "high", unit: "points" },
@@ -85,6 +107,7 @@ export const GAMES: Record<GameId, GameMeta> = {
     id: "minesweeper",
     name: "Minesweeper",
     tagline: "Clear the field without a bang.",
+    shelf: "puzzles",
     boards: [
       { key: "beginner", label: "Beginner", order: "low", unit: "seconds" },
       { key: "intermediate", label: "Intermediate", order: "low", unit: "seconds" },
@@ -105,6 +128,7 @@ export const GAMES: Record<GameId, GameMeta> = {
     id: "tictactoe",
     name: "Tic Tac Toe",
     tagline: "Three in a row. Simple until it isn't.",
+    shelf: "tables",
     boards: [
       { key: "easy", label: "Wins vs Easy", order: "high", unit: "wins" },
       { key: "medium", label: "Wins vs Medium", order: "high", unit: "wins" },
@@ -120,8 +144,105 @@ export const GAMES: Record<GameId, GameMeta> = {
       { keys: ["R"], action: "Rematch" },
     ],
   },
+  pacman: {
+    id: "pacman",
+    name: "Pac-Man",
+    tagline: "Clear the maze. Mind the beetles.",
+    shelf: "arcade",
+    boards: [{ key: "score", label: "High score", order: "high", unit: "points" }],
+    skins: [
+      { id: "arcade", label: "Arcade" },
+      { id: "neon", label: "Neon Night" },
+    ],
+    controls: [
+      { keys: ["←", "↑", "↓", "→"], action: "Steer" },
+      { keys: ["W", "A", "S", "D"], action: "Steer" },
+      { keys: ["P"], action: "Pause" },
+      { keys: ["R"], action: "New game" },
+    ],
+  },
+  dino: {
+    id: "dino",
+    name: "Chrome Dino",
+    tagline: "Run, jump, don't look back.",
+    shelf: "arcade",
+    boards: [{ key: "score", label: "High score", order: "high", unit: "points" }],
+    skins: [
+      { id: "classic", label: "Classic" },
+      { id: "dusk", label: "Desert Dusk" },
+    ],
+    controls: [
+      { keys: ["Space", "↑"], action: "Jump (hold for higher)" },
+      { keys: ["↓"], action: "Duck, or drop faster" },
+      { keys: ["P"], action: "Pause" },
+    ],
+  },
+  sudoku: {
+    id: "sudoku",
+    name: "Sudoku",
+    tagline: "Nine rows, nine columns, nine boxes.",
+    shelf: "puzzles",
+    boards: [
+      { key: "easy", label: "Easy", order: "low", unit: "seconds" },
+      { key: "medium", label: "Medium", order: "low", unit: "seconds" },
+      { key: "hard", label: "Hard", order: "low", unit: "seconds" },
+      { key: "expert", label: "Expert", order: "low", unit: "seconds" },
+    ],
+    skins: [
+      { id: "newspaper", label: "Newspaper" },
+      { id: "modern", label: "Modern" },
+    ],
+    controls: [
+      { keys: ["Click", "←", "↑", "↓", "→"], action: "Choose a square" },
+      { keys: ["1", "–", "9"], action: "Write a number" },
+      { keys: ["N"], action: "Pencil notes on or off" },
+      { keys: ["⌫"], action: "Rub out" },
+      { keys: ["U"], action: "Undo" },
+      { keys: ["H"], action: "Hint" },
+    ],
+  },
+  dots: {
+    id: "dots",
+    name: "Dots and Boxes",
+    tagline: "Close a box, go again.",
+    shelf: "tables",
+    boards: [
+      { key: "easy", label: "Wins vs Easy", order: "high", unit: "wins" },
+      { key: "medium", label: "Wins vs Medium", order: "high", unit: "wins" },
+      { key: "hard", label: "Wins vs Hard", order: "high", unit: "wins" },
+    ],
+    skins: [
+      { id: "graph", label: "Graph Paper" },
+      { id: "whiteboard", label: "Whiteboard" },
+    ],
+    controls: [
+      { keys: ["Click"], action: "Draw a line between two dots" },
+      { keys: ["R"], action: "New game" },
+    ],
+  },
+  blackjack: {
+    id: "blackjack",
+    name: "Blackjack",
+    tagline: "Get closer to 21 than the dealer.",
+    shelf: "tables",
+    boards: [
+      { key: "chips", label: "Most chips", order: "high", unit: "points" },
+      { key: "bigwin", label: "Biggest win", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "vegas", label: "Vegas Green" },
+      { id: "montecarlo", label: "Monte Carlo" },
+    ],
+    controls: [
+      { keys: ["Click a chip"], action: "Add to your bet" },
+      { keys: ["Space"], action: "Deal" },
+      { keys: ["H"], action: "Hit" },
+      { keys: ["S"], action: "Stand" },
+      { keys: ["D"], action: "Double" },
+      { keys: ["P"], action: "Split" },
+    ],
+  },
 };
-
 export function isGameId(value: string): value is GameId {
   return (GAME_IDS as readonly string[]).includes(value);
 }

@@ -1,7 +1,7 @@
 import { hrefFor } from "../app/router";
 import { GameArt } from "../components/GameArt";
 import { Icon } from "../components/Icon";
-import { GAME_IDS, GAMES, formatScore, type GameId } from "../games/meta";
+import { GAME_IDS, GAMES, SHELVES, formatScore, type GameId } from "../games/meta";
 import { toggleFavourite } from "../services/actions";
 import { gameStats, recentGames, type ProfileData } from "../services/appData";
 import { useAppData, useCurrentProfile, useCurrentProfileData } from "../services/appStore";
@@ -90,16 +90,18 @@ export function Home() {
         </section>
       )}
 
-      <section className="shelf" aria-labelledby="shelf-all">
-        <h2 className="shelf__title" id="shelf-all">
-          All games
-        </h2>
-        <div className="card-grid">
-          {GAME_IDS.map((game) => (
-            <GameCard key={game} game={game} profile={mine} />
-          ))}
-        </div>
-      </section>
+      {SHELVES.map((shelf) => (
+        <section key={shelf.id} className="shelf" aria-labelledby={`shelf-${shelf.id}`}>
+          <h2 className="shelf__title" id={`shelf-${shelf.id}`}>
+            {shelf.title}
+          </h2>
+          <div className="card-grid">
+            {GAME_IDS.filter((game) => GAMES[game].shelf === shelf.id).map((game) => (
+              <GameCard key={game} game={game} profile={mine} />
+            ))}
+          </div>
+        </section>
+      ))}
 
       {recent.length > 0 && (
         <section className="shelf" aria-labelledby="shelf-recent">

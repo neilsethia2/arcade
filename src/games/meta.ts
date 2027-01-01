@@ -28,6 +28,8 @@ export const GAME_IDS = [
   "bricks",
   "poker",
   "fruit",
+  "hopper",
+  "golf",
 ] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -482,6 +484,40 @@ export const GAMES: Record<GameId, GameMeta> = {
     controls: [
       { keys: ["Mouse"], action: "Move fast across the fruit to slice it" },
       { keys: ["Space"], action: "Start, pause" },
+    ],
+  },
+  hopper: {
+    id: "hopper",
+    name: "Road Hopper",
+    tagline: "Hop across endless roads, rivers and railway lines.",
+    shelf: "arcade",
+    boards: [{ key: "score", label: "Furthest hop", order: "high", unit: "points" }],
+    skins: [
+      { id: "day", label: "Day" },
+      { id: "night", label: "Night" },
+    ],
+    controls: [
+      { keys: ["↑", "W", "Space"], action: "Hop forward" },
+      { keys: ["←", "→", "↓"], action: "Hop sideways or back" },
+      { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  golf: {
+    id: "golf",
+    name: "Mini Golf",
+    tagline: "Nine holes: slopes, sand, water, bumpers and a windmill.",
+    shelf: "arcade",
+    boards: [{ key: "round", label: "Best round (strokes)", order: "low", unit: "points" }],
+    skins: [
+      { id: "summer", label: "Summer" },
+      { id: "night", label: "Floodlit" },
+    ],
+    controls: [
+      { keys: ["Drag"], action: "Pull back from the ball and let go to putt" },
+      { keys: ["←", "→"], action: "Aim" },
+      { keys: ["↑", "↓"], action: "Strength" },
+      { keys: ["Space"], action: "Putt, next hole" },
+      { keys: ["C"], action: "Scorecard" },
     ],
   },
 };

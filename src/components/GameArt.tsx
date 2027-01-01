@@ -711,4 +711,44 @@ const ART: Record<GameId, ReactNode> = {
       ))}
     </>
   ),
+  hopper: (
+    <>
+      <rect width="320" height="200" fill="#8fd3ff" />
+      <path d="M0 120 L320 60 L320 90 L0 150 Z" fill="#84d461" />
+      <path d="M0 150 L320 90 L320 130 L0 190 Z" fill="#4a4f5c" />
+      <path d="M0 190 L320 130 L320 160 L0 220 Z" fill="#3aa8ff" />
+      <path d="M0 90 L320 30 L320 60 L0 120 Z" fill="#8fe06a" />
+      <g transform="translate(70 152) skewY(-10)">
+        <rect width="40" height="16" fill="#ff5a4e" />
+        <rect x="8" y="-10" width="22" height="12" fill="#ffffff" />
+      </g>
+      <g transform="translate(200 158) skewY(-10)">
+        <rect width="70" height="12" fill="#8a5a32" />
+      </g>
+      <g transform="translate(150 100)">
+        <rect x="-12" y="-14" width="24" height="20" fill="#e8b070" />
+        <rect x="-8" y="-6" width="16" height="10" fill="#fff3e0" />
+        <rect x="-10" y="-20" width="6" height="6" fill="#e8b070" />
+        <rect x="4" y="-20" width="6" height="6" fill="#e8b070" />
+        <rect x="-6" y="-10" width="3" height="4" fill="#111" />
+        <rect x="3" y="-10" width="3" height="4" fill="#111" />
+      </g>
+      <g transform="translate(250 66)">
+        <rect x="-3" y="0" width="6" height="10" fill="#7a4a28" />
+        <rect x="-12" y="-22" width="24" height="24" fill="#3fae4a" />
+      </g>
+    </>
+  ),
+  golf: (
+    <>
+      <rect width="320" height="200" fill="#5fae4a" />
+      <path d="M40 60 L280 60 L280 150 L40 150 Z" fill="#2fbf5a" stroke="#a8703e" strokeWidth="10" />
+      <circle cx="240" cy="105" r="9" fill="#050505" />
+      <rect x="238" y="45" width="3" height="60" fill="#f4f4f4" />
+      <path d="M241 45 L270 53 L241 61 Z" fill="#ff3048" />
+      <circle cx="90" cy="110" r="7" fill="#fff" />
+      <path d="M97 110 L200 106" stroke="#fff" strokeWidth="3" strokeDasharray="6 5" />
+      <rect x="150" y="60" width="16" height="30" fill="#c9b89a" />
+    </>
+  ),
 };

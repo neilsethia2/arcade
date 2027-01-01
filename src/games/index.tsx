@@ -42,6 +42,8 @@ const SCREENS: Record<GameId, ComponentType> = {
   survival: lazy(() => import("./survival/SurvivalGame").then((module) => ({ default: module.SurvivalGame }))),
   bricks: BricksGame,
   poker: PokerGame,
+  hopper: lazy(() => import("./hopper/HopperGame").then((module) => ({ default: module.HopperGame }))),
+  golf: lazy(() => import("./golf/GolfGame").then((module) => ({ default: module.GolfGame }))),
   fruit: FruitGame,
   stack: lazy(() => import("./stack/StackGame").then((module) => ({ default: module.StackGame }))),
   pinball: lazy(() => import("./pinball/PinballGame").then((module) => ({ default: module.PinballGame }))),

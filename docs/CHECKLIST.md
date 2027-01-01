@@ -121,6 +121,7 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
 - [ ] 0.8.0 Monster Catch and Shark Bay tables played on Neil's Mac (ramp strength, shark hits, catch orb), and Survival Race's new dust and tile grain
 - [ ] 0.9.0 Stack Tower and Brick Breaker played on Neil's Mac
 - [ ] 0.10.0 Texas Hold'em and Fruit Slicer played on Neil's Mac
+- [ ] 0.11.0 Road Hopper and Mini Golf played on Neil's Mac
 - 0.9.0 also sat in GitHub's queue for 35 minutes with no Mac free; the workflow now builds on macos-15.
 - 0.8.0 never built: GitHub had no Mac runner free ("not acquired by Runner ... capacity constraints"), so its changes shipped in 0.9.0.
 - Neil asked for copies of a Pokémon and a Jaws pinball machine. The two new tables are original designs in that style (own names, creatures, shark, art); the real characters and logos belong to their owners. (check ball speed, flipper strength, and how often balls drain down the outlanes)

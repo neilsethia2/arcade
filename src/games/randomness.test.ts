@@ -20,6 +20,8 @@ import { newWorld, randomRivals } from "./survival/engine";
 import { newGame as makePinball, step as newPinballStep } from "./pinball/engine";
 import { TABLES } from "./pinball/tables";
 import { newGame as newStack } from "./stack/engine";
+import { newGame as newHopper } from "./hopper/engine";
+import { newRound as newGolf } from "./golf/engine";
 import { newPoker, startHand } from "./poker/engine";
 import { newGame as newFruit, throwWave } from "./fruit/engine";
 import { newGame as newBricks, serve as serveBricks } from "./bricks/engine";
@@ -289,5 +291,17 @@ describe("the new games start differently every time", () => {
       return state.flying.map((fruit) => `${fruit.kind}${fruit.x.toFixed(1)}`).join(",");
     });
     expect(distinct(waves)).toBe(20);
+  });
+
+  it("Road Hopper lays out a different road, river and railway strip each game", () => {
+    const strips = Array.from({ length: 20 }, () => {
+      const state = newHopper();
+      return [...state.rows.values()].map((row) => row.kind[0] + row.trees.join("") + row.movers.map((m) => m.x.toFixed(1)).join("")).join("|");
+    });
+    expect(distinct(strips)).toBe(20);
+  });
+
+  it("Mini Golf starts the windmill and sliding bars at a different point each round", () => {
+    expect(distinct(Array.from({ length: 20 }, () => newGolf().time.toFixed(4)))).toBe(20);
   });
 });

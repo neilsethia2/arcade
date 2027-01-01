@@ -1,0 +1,312 @@
+/*
+ * The frame every game shares: top bar, stage, pause and game-over panel.
+ *
+ * A game sets the --g-* variables on its .game-screen (see its own
+ * stylesheet) and the frame takes on that game's colours and typeface.
+ */
+
+.game-screen {
+  /* Defaults, overridden by each game. */
+  --g-bg: #101014;
+  --g-fg: #f5f5f7;
+  --g-muted: rgba(245, 245, 247, 0.6);
+  --g-panel: rgba(255, 255, 255, 0.06);
+  --g-panel-border: rgba(255, 255, 255, 0.1);
+  --g-accent: #ffffff;
+  --g-on-accent: #000000;
+  --g-font: var(--font-display);
+  --g-overlay-scrim: rgba(0, 0, 0, 0.55);
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--g-bg);
+  color: var(--g-fg);
+  font-family: var(--g-font);
+  animation: fade-in 0.25s ease-out;
+}
+
+/* ---------- Top bar ---------- */
+
+.game-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-4);
+  flex: none;
+  height: 52px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--g-panel-border);
+  font-family: var(--font-ui);
+}
+
+.game-bar__back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px 6px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--g-muted);
+  font-weight: 500;
+}
+
+.game-bar__back:hover {
+  background: var(--g-panel);
+  color: var(--g-fg);
+}
+
+.game-bar__title {
+  font-family: var(--g-font);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.game-bar__tools {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.game-bar__button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--g-muted);
+}
+
+.game-bar__button:hover,
+.game-bar__button[aria-expanded="true"] {
+  background: var(--g-panel);
+  color: var(--g-fg);
+}
+
+/* Pickers inside a game, recoloured to sit on the game's own background. */
+.game-screen .segmented {
+  background: var(--g-panel);
+}
+
+.game-screen .segmented__option {
+  color: var(--g-muted);
+}
+
+.game-screen .segmented__option:hover {
+  color: var(--g-fg);
+}
+
+.game-screen .segmented__option--on,
+.game-screen .segmented__option--on:hover {
+  background: var(--g-accent);
+  color: var(--g-on-accent);
+  box-shadow: none;
+}
+
+.game-screen :focus-visible {
+  outline-color: var(--g-accent);
+}
+
+.controls-card {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: var(--space-4);
+  z-index: 30;
+  width: 300px;
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in 0.14s ease-out;
+}
+
+.controls-card__title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+.controls-card__list {
+  margin: 0;
+}
+
+.controls-card__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 5px 0;
+}
+
+.controls-card__row dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.controls-card__row dd {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: right;
+}
+
+.controls-card__dash {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---------- Stage ---------- */
+
+.game-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+/* ---------- Pause and game-over panel ---------- */
+
+.game-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: var(--g-overlay-scrim);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: fade-in 0.18s ease-out;
+}
+
+.game-overlay__panel {
+  min-width: 250px;
+  max-width: 340px;
+  padding: var(--space-5);
+  border: 1px solid var(--g-panel-border);
+  border-radius: var(--radius-l);
+  background: var(--g-overlay-panel, var(--g-bg));
+  color: var(--g-fg);
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  animation: pop-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.game-overlay__title {
+  font-family: var(--g-font);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.game-overlay__note {
+  margin-top: 6px;
+  color: var(--g-muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+.game-overlay__stats {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-5);
+  margin: var(--space-4) 0 0;
+}
+
+.game-overlay__stat dt {
+  color: var(--g-muted);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.game-overlay__stat dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-overlay__stat--best dd {
+  color: var(--g-accent);
+}
+
+.game-overlay__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+/* Buttons inside a game, coloured by the game. */
+.gbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 10px;
+  background: var(--g-panel);
+  color: var(--g-fg);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gbtn:hover {
+  filter: brightness(1.15);
+}
+
+.gbtn:active {
+  transform: scale(0.98);
+}
+
+.gbtn--primary {
+  border-color: transparent;
+  background: var(--g-accent);
+  color: var(--g-on-accent);
+}
+
+.gbtn kbd {
+  border-color: currentColor;
+  background: none;
+  color: inherit;
+  opacity: 0.6;
+  font-size: 11px;
+  min-width: 0;
+  padding: 0 5px;
+  border-bottom-width: 1px;
+}

@@ -1,0 +1,181 @@
+/*
+ * Blockfall's own look: a tall glowing well at night, with the numbers set
+ * in a monospaced face like an old arcade readout. "Daylight" is the same
+ * layout on paper white.
+ */
+
+.game-screen--blocks {
+  --g-font: var(--font-mono);
+}
+
+.game-screen--blocks[data-skin="night"] {
+  --g-bg: radial-gradient(900px 600px at 50% 20%, #1a2152 0%, #0a0d24 60%, #06081a 100%);
+  --g-fg: #eef1ff;
+  --g-muted: rgba(220, 226, 255, 0.58);
+  --g-panel: rgba(255, 255, 255, 0.06);
+  --g-panel-border: rgba(160, 176, 255, 0.18);
+  --g-accent: #ffb547;
+  --g-on-accent: #1a1204;
+  --g-overlay-scrim: rgba(6, 8, 26, 0.72);
+  --g-overlay-panel: #121738;
+  --blocks-glow: 0 0 0 1px rgba(160, 176, 255, 0.25), 0 0 60px rgba(76, 110, 255, 0.28);
+}
+
+.game-screen--blocks[data-skin="daylight"] {
+  --g-bg: linear-gradient(180deg, #f3f5fb 0%, #e4e8f3 100%);
+  --g-fg: #1b2444;
+  --g-muted: rgba(27, 36, 68, 0.58);
+  --g-panel: rgba(27, 36, 68, 0.055);
+  --g-panel-border: rgba(27, 36, 68, 0.14);
+  --g-accent: #4863e6;
+  --g-on-accent: #ffffff;
+  --g-overlay-scrim: rgba(228, 232, 243, 0.78);
+  --g-overlay-panel: #ffffff;
+  --blocks-glow: 0 0 0 1px rgba(27, 36, 68, 0.14), 0 18px 40px rgba(27, 36, 68, 0.16);
+}
+
+.blocks {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-5);
+  height: 100%;
+  max-height: 760px;
+}
+
+.blocks__well {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 1 / 2;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--blocks-glow);
+}
+
+.blocks__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.blocks__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 124px;
+  padding-top: 2px;
+}
+
+.blocks__box,
+.blocks__stats {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 14px;
+  background: var(--g-panel);
+}
+
+.blocks__label,
+.blocks__stats dt {
+  color: var(--g-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.blocks__label {
+  margin-bottom: 8px;
+}
+
+.blocks__stats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.blocks__stats dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.blocks__slot {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  transition: opacity 0.15s ease;
+}
+
+.blocks__slot--used {
+  opacity: 0.35;
+}
+
+.blocks__queue {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.blocks__slot--queue {
+  height: 50px;
+}
+
+/* The piece that comes next is shown a little larger than the ones after it. */
+.blocks__slot--queue:not(:first-child) .blocks__mini {
+  width: 62%;
+  opacity: 0.8;
+}
+
+.blocks__mini {
+  width: 80%;
+  height: auto;
+}
+
+.blocks__toast {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  animation: blocks-toast 1.4s ease-out forwards;
+}
+
+.game-screen--blocks[data-skin="daylight"] .blocks__toast {
+  color: #1b2444;
+  text-shadow: 0 1px 0 #ffffff, 0 0 12px #ffffff;
+}
+
+.blocks__toast span:last-child {
+  color: var(--g-accent);
+}
+
+@keyframes blocks-toast {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}

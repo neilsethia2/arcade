@@ -1,0 +1,151 @@
+/*
+ * Snake's own look: a pocket game with a grey-green liquid-crystal screen
+ * and chunky dark squares. "Neon" swaps the screen for a dark tube with a
+ * glowing snake.
+ */
+
+.game-screen--snake {
+  --g-font: var(--font-mono);
+}
+
+.game-screen--snake[data-skin="lcd"] {
+  --g-bg: linear-gradient(180deg, #d9d6cb 0%, #c4c0b2 100%);
+  --g-fg: #23281f;
+  --g-muted: rgba(35, 40, 31, 0.6);
+  --g-panel: rgba(35, 40, 31, 0.08);
+  --g-panel-border: rgba(35, 40, 31, 0.18);
+  --g-accent: #1f2a1c;
+  --g-on-accent: #c9d6b8;
+  --g-overlay-scrim: rgba(169, 184, 154, 0.82);
+  --g-overlay-panel: #b9c7aa;
+  --snake-body: #2b2f2a;
+  --snake-bezel: #1c1f1b;
+  --snake-readout: #a9b89a;
+  --snake-readout-fg: #1f2a1c;
+  --snake-screen-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.game-screen--snake[data-skin="neon"] {
+  --g-bg: radial-gradient(900px 600px at 50% 30%, #0e1a16 0%, #050807 70%);
+  --g-fg: #d8ffe8;
+  --g-muted: rgba(216, 255, 232, 0.55);
+  --g-panel: rgba(57, 255, 136, 0.08);
+  --g-panel-border: rgba(57, 255, 136, 0.25);
+  --g-accent: #39ff88;
+  --g-on-accent: #02130a;
+  --g-overlay-scrim: rgba(3, 8, 6, 0.78);
+  --g-overlay-panel: #08130e;
+  --snake-body: #0b1210;
+  --snake-bezel: #000000;
+  --snake-readout: #05090b;
+  --snake-readout-fg: #39ff88;
+  --snake-screen-shadow: inset 0 0 0 1px rgba(57, 255, 136, 0.3), 0 0 40px rgba(57, 255, 136, 0.18);
+}
+
+.snake {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* The body of the little device the screen sits in. */
+.snake__device {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: min(100%, 700px);
+  max-width: 100%;
+  aspect-ratio: 4 / 3.380;
+  padding: 16px;
+  border-radius: 26px;
+  background: var(--snake-body);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 24px 50px rgba(0, 0, 0, 0.35);
+}
+
+.snake__readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--snake-readout);
+  color: var(--snake-readout-fg);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--snake-screen-shadow);
+}
+
+.snake__readout small {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.game-screen--snake .snake__readout .segmented {
+  background: color-mix(in srgb, var(--snake-readout-fg) 14%, transparent);
+}
+
+.game-screen--snake .snake__readout .segmented__option {
+  color: var(--snake-readout-fg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.game-screen--snake .snake__readout .segmented__option--on {
+  background: var(--snake-readout-fg);
+  color: var(--snake-readout);
+  opacity: 1;
+}
+
+.snake__screen {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: 6px solid var(--snake-bezel);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--snake-screen-shadow);
+}
+
+.snake__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* On the LCD the panels are flat and square-cornered, like the screen itself. */
+.game-screen--snake[data-skin="lcd"] .game-overlay {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.game-screen--snake[data-skin="lcd"] .game-overlay__panel {
+  border: 3px solid #1f2a1c;
+  border-radius: 6px;
+  box-shadow: 6px 6px 0 rgba(31, 42, 28, 0.35);
+}
+
+.game-screen--snake .game-overlay__title {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.game-screen--snake .game-overlay__note,
+.game-screen--snake .gbtn {
+  font-family: var(--font-mono);
+}
+
+.game-screen--snake[data-skin="neon"] .game-overlay__title {
+  color: #39ff88;
+  text-shadow: 0 0 18px rgba(57, 255, 136, 0.6);
+}

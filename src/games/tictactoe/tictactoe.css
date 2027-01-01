@@ -1,0 +1,287 @@
+/*
+ * Tic Tac Toe's own look: a page torn from a school notebook, with the
+ * grid and marks drawn in pen as you play. "Chalkboard" moves the same
+ * game onto a classroom board.
+ */
+
+.game-screen--tictactoe {
+  --g-font: "Bradley Hand", "Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive;
+}
+
+.game-screen--tictactoe[data-skin="notebook"] {
+  --g-bg: linear-gradient(180deg, #d9cfbd 0%, #c7bba6 100%);
+  --g-fg: #27324a;
+  --g-muted: rgba(39, 50, 74, 0.62);
+  --g-panel: rgba(39, 50, 74, 0.07);
+  --g-panel-border: rgba(39, 50, 74, 0.2);
+  --g-accent: #27324a;
+  --g-on-accent: #f6f1e4;
+  --ttt-sheet:
+    linear-gradient(90deg, transparent 43px, rgba(214, 69, 61, 0.4) 43px, rgba(214, 69, 61, 0.4) 44px, transparent 44px),
+    repeating-linear-gradient(180deg, transparent 0 27px, rgba(122, 167, 214, 0.42) 27px 28px),
+    #f6f1e4;
+  --ttt-sheet-shadow: 0 1px 0 #ffffff inset, 0 18px 40px rgba(60, 45, 20, 0.28);
+  --ttt-sheet-radius: 6px;
+  --ttt-grid: #27324a;
+  --ttt-x: #d6453d;
+  --ttt-o: #2f6fd0;
+  --ttt-win: #27324a;
+  --ttt-stroke: 7;
+}
+
+.game-screen--tictactoe[data-skin="chalkboard"] {
+  --g-font: "Chalkboard SE", "Marker Felt", "Bradley Hand", "Comic Sans MS", cursive;
+  --g-bg: linear-gradient(180deg, #5a4630 0%, #46351f 100%);
+  --g-fg: #f3f1e8;
+  --g-muted: rgba(243, 241, 232, 0.65);
+  --g-panel: rgba(255, 255, 255, 0.08);
+  --g-panel-border: rgba(255, 255, 255, 0.2);
+  --g-accent: #f3f1e8;
+  --g-on-accent: #24392f;
+  --ttt-sheet:
+    radial-gradient(600px 300px at 30% 20%, rgba(255, 255, 255, 0.07), transparent 70%),
+    radial-gradient(500px 300px at 80% 90%, rgba(255, 255, 255, 0.05), transparent 70%),
+    #25392f;
+  --ttt-sheet-shadow: 0 0 0 10px #7a5a36, 0 0 0 12px #5d4426, 0 24px 50px rgba(0, 0, 0, 0.45);
+  --ttt-sheet-radius: 4px;
+  --ttt-grid: rgba(243, 241, 232, 0.88);
+  --ttt-x: #ffd28a;
+  --ttt-o: #9fdcff;
+  --ttt-win: #ffffff;
+  --ttt-stroke: 8;
+}
+
+.ttt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ttt__options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  font-family: var(--font-ui);
+}
+
+.ttt__sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 20px 34px 22px 58px;
+  border-radius: var(--ttt-sheet-radius);
+  background: var(--ttt-sheet);
+  box-shadow: var(--ttt-sheet-shadow);
+}
+
+.game-screen--tictactoe[data-skin="chalkboard"] .ttt__sheet {
+  margin: 12px;
+  padding: 20px 40px 22px;
+}
+
+.ttt__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ttt__status--done {
+  animation: ttt-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+.ttt__turn--X {
+  color: var(--ttt-x);
+}
+
+.ttt__turn--O {
+  color: var(--ttt-o);
+}
+
+.ttt__board {
+  position: relative;
+  width: min(360px, calc(100vh - 380px), calc(100vw - 160px));
+  min-width: 200px;
+  aspect-ratio: 1;
+}
+
+.ttt__drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ttt__drawing path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* Each line is drawn on: it starts fully hidden and the dash slides in. */
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ttt-draw 0.28s ease-out forwards;
+}
+
+.ttt__grid path {
+  stroke: var(--ttt-grid);
+  stroke-width: 5;
+  animation-duration: 0.4s;
+}
+
+.ttt__grid path:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.ttt__grid path:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.ttt__grid path:nth-child(4) {
+  animation-delay: 0.24s;
+}
+
+.ttt__mark path {
+  stroke-width: var(--ttt-stroke);
+}
+
+.ttt__mark--X path {
+  stroke: var(--ttt-x);
+  animation-duration: 0.16s;
+}
+
+.ttt__mark--X path:nth-child(2) {
+  animation-delay: 0.14s;
+}
+
+.ttt__mark--O path {
+  stroke: var(--ttt-o);
+  animation-duration: 0.32s;
+}
+
+.ttt__win {
+  stroke: var(--ttt-win);
+  stroke-width: 6;
+  opacity: 0.85;
+  animation-duration: 0.35s !important;
+  animation-delay: 0.3s !important;
+}
+
+.ttt__squares {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+}
+
+.ttt__square {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font-family: var(--g-font);
+}
+
+.ttt__square:focus-visible {
+  outline-offset: -8px;
+}
+
+/* A faint preview of the mark appears under the pointer on an empty square. */
+.ttt__hint {
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.ttt__hint--X {
+  color: var(--ttt-x);
+}
+
+.ttt__hint--O {
+  color: var(--ttt-o);
+}
+
+.ttt__square:hover .ttt__hint {
+  opacity: 0.22;
+}
+
+.ttt__again {
+  font-family: var(--font-ui);
+}
+
+.ttt__score {
+  display: flex;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-ui);
+}
+
+.ttt__score-item {
+  min-width: 108px;
+  padding: 8px 14px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 12px;
+  background: var(--g-panel);
+  text-align: center;
+}
+
+.ttt__score-item dt {
+  color: var(--g-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 130px;
+}
+
+.ttt__score-item dt b {
+  font-family: var(--g-font);
+  font-size: 15px;
+}
+
+.ttt__score-item--X dt b {
+  color: var(--ttt-x);
+}
+
+.ttt__score-item--O dt b {
+  color: var(--ttt-o);
+}
+
+.ttt__score-item dd {
+  margin: 0;
+  font-family: var(--g-font);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.ttt__record {
+  color: var(--g-muted);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+@keyframes ttt-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ttt-pop {
+  from {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+}

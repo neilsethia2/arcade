@@ -1,0 +1,258 @@
+/*
+ * Minesweeper's own look: flat, soft-cornered tiles on a calm surface, with
+ * rounded numerals. "Slate" is cool and light, "Midnight" is deep blue.
+ */
+
+.game-screen--minesweeper {
+  --g-font: var(--font-display);
+}
+
+.game-screen--minesweeper[data-skin="slate"] {
+  --g-bg: linear-gradient(180deg, #e9edf2 0%, #d5dbe4 100%);
+  --g-fg: #1d2530;
+  --g-muted: rgba(29, 37, 48, 0.6);
+  --g-panel: rgba(29, 37, 48, 0.06);
+  --g-panel-border: rgba(29, 37, 48, 0.14);
+  --g-accent: #1d2530;
+  --g-on-accent: #ffffff;
+  --ms-surface: #f7f9fb;
+  --ms-surface-shadow: 0 1px 0 #ffffff inset, 0 18px 40px rgba(29, 37, 48, 0.16);
+  --ms-covered: #8e9aab;
+  --ms-covered-hover: #9ba7b7;
+  --ms-covered-edge: rgba(255, 255, 255, 0.35);
+  --ms-open: #e7ebf0;
+  --ms-flag: #e5484d;
+  --ms-mine: #1d2530;
+  --ms-exploded: #e5484d;
+  --ms-1: #2f6fd0;
+  --ms-2: #23924f;
+  --ms-3: #d6453d;
+  --ms-4: #27408b;
+  --ms-5: #a3542a;
+  --ms-6: #17919b;
+  --ms-7: #3a3f4a;
+  --ms-8: #7a808c;
+}
+
+.game-screen--minesweeper[data-skin="midnight"] {
+  --g-bg: radial-gradient(900px 600px at 50% 10%, #16233a 0%, #0b1220 70%);
+  --g-fg: #e6edf7;
+  --g-muted: rgba(230, 237, 247, 0.58);
+  --g-panel: rgba(255, 255, 255, 0.06);
+  --g-panel-border: rgba(255, 255, 255, 0.12);
+  --g-accent: #5fd4c4;
+  --g-on-accent: #06201c;
+  --ms-surface: #121c2e;
+  --ms-surface-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 40px rgba(0, 0, 0, 0.4);
+  --ms-covered: #33486a;
+  --ms-covered-hover: #3d5580;
+  --ms-covered-edge: rgba(255, 255, 255, 0.12);
+  --ms-open: #0d1524;
+  --ms-flag: #ff6b6b;
+  --ms-mine: #e6edf7;
+  --ms-exploded: #c93a3a;
+  --ms-1: #6fb1ff;
+  --ms-2: #5fd48a;
+  --ms-3: #ff7b72;
+  --ms-4: #9db4ff;
+  --ms-5: #ffb86b;
+  --ms-6: #5fd4c4;
+  --ms-7: #d7dde8;
+  --ms-8: #8d99ad;
+}
+
+.mines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 100%;
+}
+
+.mines__top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-family: var(--font-ui);
+}
+
+.mines__best {
+  color: var(--g-muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mines__panel {
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--ms-surface);
+  box-shadow: var(--ms-surface-shadow);
+}
+
+.mines__hud {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.mines__counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mines__counter svg {
+  color: var(--ms-flag);
+}
+
+.mines__counter--time {
+  justify-self: end;
+}
+
+.mines__counter--time svg {
+  color: var(--g-muted);
+}
+
+.mines__new {
+  padding: 7px 16px;
+}
+
+.mines__board {
+  /* Squares are as big as the difficulty allows, but shrink to fit the window. */
+  --ms-cell: min(
+    var(--ms-max-cell),
+    calc((100vw - 76px) / var(--ms-cols)),
+    calc((100vh - 270px) / var(--ms-rows))
+  );
+  display: grid;
+  grid-template-columns: repeat(var(--ms-cols), var(--ms-cell));
+  grid-auto-rows: var(--ms-cell);
+  gap: 2px;
+}
+
+.mines__cell {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--ms-cell) * 0.2);
+  background: var(--ms-covered);
+  box-shadow: inset 0 1px 0 var(--ms-covered-edge);
+  color: var(--g-fg);
+  font-family: var(--font-display);
+  font-size: calc(var(--ms-cell) * 0.56);
+  font-weight: 700;
+  line-height: 1;
+  transition: background 0.08s ease;
+}
+
+.mines--ready .mines__cell:not(.mines__cell--open):hover,
+.mines--playing .mines__cell:not(.mines__cell--open):hover {
+  background: var(--ms-covered-hover);
+}
+
+.mines--ready .mines__cell:not(.mines__cell--open):active,
+.mines--playing .mines__cell:not(.mines__cell--open):active {
+  transform: scale(0.94);
+}
+
+.mines__cell--open {
+  background: var(--ms-open);
+  box-shadow: none;
+  animation: mines-open 0.14s ease-out;
+}
+
+.mines__cell[data-n="1"] { color: var(--ms-1); }
+.mines__cell[data-n="2"] { color: var(--ms-2); }
+.mines__cell[data-n="3"] { color: var(--ms-3); }
+.mines__cell[data-n="4"] { color: var(--ms-4); }
+.mines__cell[data-n="5"] { color: var(--ms-5); }
+.mines__cell[data-n="6"] { color: var(--ms-6); }
+.mines__cell[data-n="7"] { color: var(--ms-7); }
+.mines__cell[data-n="8"] { color: var(--ms-8); }
+
+.mines__icon {
+  width: 68%;
+  height: 68%;
+}
+
+.mines__cell--flagged {
+  color: #ffffff;
+}
+
+.mines__flag {
+  fill: var(--ms-flag);
+}
+
+.mines__cell--flagged .mines__icon {
+  animation: mines-flag 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+.mines__cell--open .mines__icon {
+  color: var(--ms-mine);
+}
+
+.mines__cell--exploded {
+  background: var(--ms-exploded);
+  animation: mines-boom 0.35s ease-out;
+}
+
+.mines__cell--exploded .mines__icon {
+  color: #ffffff;
+}
+
+.mines__cell--wrong {
+  opacity: 0.6;
+}
+
+.mines--won .mines__cell--flagged {
+  background: var(--ms-2);
+}
+
+.mines--won .mines__flag {
+  fill: #ffffff;
+}
+
+.mines__message {
+  min-height: 22px;
+  color: var(--g-muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  text-align: center;
+}
+
+.mines--won .mines__message,
+.mines--lost .mines__message {
+  color: var(--g-fg);
+  font-weight: 600;
+}
+
+@keyframes mines-open {
+  from {
+    transform: scale(0.82);
+    opacity: 0.4;
+  }
+}
+
+@keyframes mines-flag {
+  from {
+    transform: scale(0.4) translateY(-30%);
+    opacity: 0;
+  }
+}
+
+@keyframes mines-boom {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

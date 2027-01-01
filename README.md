@@ -10,15 +10,15 @@ The project is built in milestones. See [docs/CHECKLIST.md](docs/CHECKLIST.md) f
 
 | Game | What it is | Looks |
 | --- | --- | --- |
-| Tetris | Seven pieces, hold, next five, ghost piece, wall kicks, T-spins, combos, back-to-back bonuses and levels | Classic (8-bit, colours change each level), Night, Daylight |
+| Tetris | Seven pieces, hold, next five, ghost piece, wall kicks, and the modern official scoring: T-spins and mini T-spins, combos, back-to-back bonuses, perfect clears, a level every 10 lines. Leave mid-game and it carries on where you left off | Classic (8-bit, colours change each level), Night, Daylight |
 | Snake | Eat apples, grow, avoid the walls and yourself. Classic and Fast speeds | Pocket LCD, Neon |
-| Pac-Man | An original maze built to the arcade rules, dots, power pellets, four chasers with the classic personalities, scatter and chase, fruit, extra life at 10,000 | Arcade, Neon Night |
+| Pac-Man | An original maze built to the arcade rules, dots, power pellets, four chasers with the classic personalities, scatter and chase, cornering, fruit, extra life at 10,000, and levels that keep getting faster | Arcade, Neon Night |
 | Chrome Dino | Jump cacti and duck birds as the run speeds up; the score flashes every hundred and the screen turns to night at 700 | Classic, Desert Dusk |
 | Minesweeper | Beginner, Intermediate and Expert boards, safe first click, flags, clicking numbers to clear around them, best times | Classic (grey squares, red counters, face button), Slate, Midnight |
 | Sudoku | New puzzles every time with exactly one answer, graded Easy to Expert by the techniques they need; pencil notes, undo, hints that explain the step, best times | Newspaper, Modern |
 | Tic Tac Toe | Against the computer (Easy, Medium, or Hard, which never loses) or two players on one Mac | Notebook, Chalkboard |
 | Dots and Boxes | 3x3, 5x5 or 7x7 boxes, against the computer (Hard counts chains and gives boxes away on purpose to keep control) or two players | Graph Paper, Whiteboard |
-| Blackjack | Six-deck shoe, blackjack pays 3 to 2, dealer stands on 17, insurance, doubling, splitting up to four hands. Play chips, kept for each player | Vegas Green, Monte Carlo |
+| Blackjack | Six-deck shoe, blackjack pays 3 to 2, dealer stands on 17, insurance, doubling, splitting up to four hands, bets up to all in, and a How to play panel. Play chips, kept for each player | Vegas Green, Monte Carlo |
 
 The characters in Pac-Man and the Dino game are original designs drawn in the arcade style (a green muncher chased by four beetles; a baby triceratops), as are the maze layout, the playing cards' picture cards and every sound. Nothing is copied from the original games.
 

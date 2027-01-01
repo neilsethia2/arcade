@@ -425,8 +425,32 @@ function moveHero(state: PacState, input: PacInput): Hero {
   }
   if (!hero.moving) return hero;
 
+  // Cornering, as in the arcade: a turn asked for up to 4 pixels before the
+  // middle of a junction (or 3 after it) is taken straight away, and the
+  // hero cuts the corner diagonally. That is why the hero gains on the
+  // chasers round bends.
+  if (hero.wanted && hero.wanted !== hero.dir && hero.wanted !== OPPOSITE[hero.dir]) {
+    const tx = tileOf(hero.x);
+    const ty = tileOf(hero.y);
+    const [dx, dy] = VECTORS[hero.dir];
+    const ahead = dx !== 0 ? (centre(tx) - hero.x) * dx : (centre(ty) - hero.y) * dy;
+    const [nx, ny] = neighbour(tx, ty, hero.wanted);
+    if (ahead <= 4 && ahead >= -3 && heroCanEnter(nx, ny)) hero.dir = hero.wanted;
+  }
+
   const speeds = speedsFor(state.level);
   const speed = (state.frightSteps > 0 ? speeds.heroFright : speeds.hero) * FULL_SPEED;
+
+  // While cutting a corner, slide back onto the middle of the corridor as well as moving on.
+  const [ax, ay] = VECTORS[hero.dir];
+  if (ax !== 0) {
+    const off = centre(tileOf(hero.y)) - hero.y;
+    if (off !== 0) hero.y += Math.sign(off) * Math.min(Math.abs(off), speed);
+  } else if (ay !== 0) {
+    const off = centre(tileOf(hero.x)) - hero.x;
+    if (off !== 0) hero.x = wrapX(hero.x + Math.sign(off) * Math.min(Math.abs(off), speed));
+  }
+
   const moved = travel(hero, speed, (tx, ty, current) => {
     if (hero.wanted) {
       const [wx, wy] = neighbour(tx, ty, hero.wanted);

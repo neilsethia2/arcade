@@ -80,6 +80,12 @@ describe("a round", () => {
     expect(table.phase).toBe("playing");
   });
 
+  it("lets you bet everything you have", () => {
+    const table = deal(rigged(["10", "9", "7", "8"], 2000), 2000);
+    expect(table.phase).toBe("playing");
+    expect(table.bankroll).toBe(0);
+  });
+
   it("refuses bets that are too small, too big or more than you have", () => {
     const table = rigged(["10", "9", "7", "8"], 50);
     expect(deal(table, 2)).toBe(table);

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Dialog } from "../../components/Dialog";
 import { countPlay, myGameValue, saveGameValue, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { useKeys } from "../shared";
 import {
   CHIP_VALUES,
-  MAX_BET,
   MIN_BET,
   STARTING_CHIPS,
   answerInsurance,
@@ -57,6 +57,7 @@ export function BlackjackGame() {
   /** Changes every round, so the cards animate in afresh. */
   const [round, setRound] = useState(0);
   const settledRound = useRef(-1);
+  const [showRules, setShowRules] = useState(false);
 
   const betting = table.phase === "betting" || table.phase === "settled";
 
@@ -89,7 +90,7 @@ export function BlackjackGame() {
   const addChip = (value: number) => {
     if (!betting) return;
     setBet((current) => {
-      const next = Math.min(MAX_BET, current + value, table.bankroll);
+      const next = Math.min(current + value, table.bankroll);
       if (next !== current) playSound("chip");
       return next;
     });
@@ -121,7 +122,7 @@ export function BlackjackGame() {
   };
 
   useKeys((event) => {
-    if (event.repeat) return;
+    if (event.repeat || showRules) return;
     const key = event.key.toLowerCase();
     if (table.phase === "insurance") {
       if (key === "y") setTable((current) => answerInsurance(current, true));
@@ -246,6 +247,9 @@ export function BlackjackGame() {
       </div>
 
       <div className="bj__controls">
+        <button type="button" className="gbtn bj__rules-button" onClick={() => setShowRules(true)}>
+          How to play
+        </button>
         <div className="bj__bankroll">
           <span className="bj__bankroll-label">Chips</span>
           <span className="bj__bankroll-value">{table.bankroll.toLocaleString("en-US")}</span>
@@ -259,7 +263,7 @@ export function BlackjackGame() {
                   key={value}
                   type="button"
                   className="bj__rack-chip"
-                  disabled={bet >= Math.min(MAX_BET, table.bankroll)}
+                  disabled={bet >= table.bankroll}
                   onClick={() => addChip(value)}
                   aria-label={`Add ${value}`}
                 >
@@ -270,6 +274,17 @@ export function BlackjackGame() {
             <div className="bj__buttons">
               <button type="button" className="gbtn" disabled={bet === 0} onClick={() => setBet(0)}>
                 Clear
+              </button>
+              <button
+                type="button"
+                className="gbtn"
+                disabled={bet === table.bankroll || table.bankroll < MIN_BET}
+                onClick={() => {
+                  setBet(table.bankroll);
+                  playSound("chip");
+                }}
+              >
+                All in
               </button>
               {bet === 0 ? (
                 <button type="button" className="gbtn gbtn--primary" disabled={rebet < MIN_BET} onClick={() => startRound(rebet)}>
@@ -338,6 +353,89 @@ export function BlackjackGame() {
 
         {table.phase === "dealer" && <p className="bj__question">Dealer plays… {handTotal(table.dealer).total}</p>}
       </div>
+
+      {showRules && (
+        <Dialog title="How to play Blackjack" onClose={() => setShowRules(false)}>
+          <BlackjackRules />
+          <div className="dialog__actions">
+            <button type="button" className="button button--primary" onClick={() => setShowRules(false)}>
+              Got it
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+/** The rules, in plain words, for the How to play panel. */
+function BlackjackRules() {
+  return (
+    <div className="bj-rules">
+      <section>
+        <h3>The aim</h3>
+        <p>Get closer to 21 than the dealer without going over. You only play against the dealer.</p>
+      </section>
+      <section>
+        <h3>What the cards are worth</h3>
+        <p>
+          Number cards count their number. Jacks, queens and kings count 10. An ace counts 11, or 1 if 11 would take you
+          over 21. A hand with an ace still counted as 11 is called soft and is shown as two totals, like 7/17.
+        </p>
+      </section>
+      <section>
+        <h3>A round</h3>
+        <p>
+          Click chips to make your bet (from 5 up to everything you have, with All in), then Deal. You get two cards face
+          up. The dealer gets one face up and one face down.
+        </p>
+      </section>
+      <section>
+        <h3>Your choices</h3>
+        <dl>
+          <dt>Hit <kbd>H</kbd></dt>
+          <dd>Take another card. You can keep hitting.</dd>
+          <dt>Stand <kbd>S</kbd></dt>
+          <dd>Keep what you have. The dealer plays next.</dd>
+          <dt>Double <kbd>D</kbd></dt>
+          <dd>Double your bet on your first two cards and take exactly one more card.</dd>
+          <dt>Split <kbd>P</kbd></dt>
+          <dd>
+            When your first two cards are worth the same, split them into two hands with a second bet, and play each.
+            Split aces get one card each.
+          </dd>
+        </dl>
+      </section>
+      <section>
+        <h3>The dealer</h3>
+        <p>
+          The dealer has no choices: they turn over the hidden card and must take cards until they reach 17 or more, then
+          stop.
+        </p>
+      </section>
+      <section>
+        <h3>Who wins</h3>
+        <p>
+          Go over 21 and you are bust: you lose straight away. Otherwise, beat the dealer's total (or let the dealer go
+          bust) and you win the same again as your bet. The same total is a push: you get your bet back. A blackjack, an
+          ace and a 10-value card as your first two cards, pays 3 to 2: bet 10, win 15.
+        </p>
+      </section>
+      <section>
+        <h3>Insurance</h3>
+        <p>
+          When the dealer shows an ace you are offered insurance: half your bet that the dealer has blackjack. It pays 2
+          to 1, but over time it loses more than it wins.
+        </p>
+      </section>
+      <section>
+        <h3>A few tips</h3>
+        <p>
+          Always split aces and eights. Never split tens or fives. Double on 11. Stand on 17 or more. With 12 to 16, hit
+          if the dealer shows 7 or higher, and stand if the dealer shows 2 to 6.
+        </p>
+      </section>
+      <p className="bj-rules__note">The chips are play money, kept for each player. Run out and the house tops you up with 1,000.</p>
     </div>
   );
 }

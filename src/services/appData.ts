@@ -74,6 +74,8 @@ export interface ProfileData {
   settings: Settings;
   favourites: GameId[];
   stats: Partial<Record<GameId, GameStats>>;
+  /** Games left part-way through, to carry on next time (each game decides what it saves). */
+  suspended?: Partial<Record<GameId, unknown>>;
 }
 
 export interface AppData {
@@ -317,6 +319,20 @@ export function saveGameValue(data: AppData, profileId: string, game: GameId, ke
   return withStats(data, profileId, game, (stats) => ({ ...stats, saved: { ...stats.saved, [key]: value } }));
 }
 
+/** Keeps a game that was left part-way through, or forgets it when `snapshot` is null. */
+export function suspendGame(data: AppData, profileId: string, game: GameId, snapshot: unknown): AppData {
+  return withProfileData(data, profileId, (current) => {
+    const suspended = { ...current.suspended };
+    if (snapshot === null || snapshot === undefined) {
+      if (!(game in suspended)) return current;
+      delete suspended[game];
+    } else {
+      suspended[game] = snapshot;
+    }
+    return { ...current, suspended };
+  });
+}
+
 /** Clears one player's scores but keeps their settings and favourites. */
 export function resetScores(data: AppData, profileId: string): AppData {
   return withProfileData(data, profileId, (current) => ({ ...current, stats: {} }));
@@ -385,6 +401,16 @@ function sanitizeProfileData(raw: unknown): ProfileData {
 
   if (Array.isArray(raw.favourites)) {
     result.favourites = GAME_IDS.filter((game) => (raw.favourites as unknown[]).includes(game));
+  }
+
+  if (isRecord(raw.suspended)) {
+    const suspended: Partial<Record<GameId, unknown>> = {};
+    for (const game of GAME_IDS) {
+      const saved = raw.suspended[game];
+      // The game itself checks a saved game closely when it loads one; here, just keep it sensible in size.
+      if (isRecord(saved) && JSON.stringify(saved).length < 50_000) suspended[game] = saved;
+    }
+    if (Object.keys(suspended).length > 0) result.suspended = suspended;
   }
 
   if (isRecord(raw.stats)) {

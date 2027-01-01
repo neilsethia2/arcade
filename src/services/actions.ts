@@ -96,3 +96,15 @@ export function myGameValue(game: GameId, key: string): number | undefined {
   const current = getAppData();
   return data.gameStats(current, current.currentProfileId, game).saved?.[key];
 }
+
+/** Saves a game left part-way through for the current player, or forgets it when given null. */
+export function suspendGame(game: GameId, snapshot: unknown): void {
+  const id = currentId();
+  if (id) mutate((current) => data.suspendGame(current, id, game, snapshot));
+}
+
+/** The current player's game left part-way through, if there is one. */
+export function mySuspendedGame(game: GameId): unknown {
+  const current = getAppData();
+  return data.profileData(current, current.currentProfileId).suspended?.[game];
+}

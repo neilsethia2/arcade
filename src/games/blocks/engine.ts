@@ -38,6 +38,10 @@ export interface ActivePiece {
 export interface ClearInfo {
   lines: number;
   tSpin: boolean;
+  /** A "mini" T-spin: the T turned in, but its pointed side is not boxed in. Worth less. */
+  mini: boolean;
+  /** The clear left the whole field empty. */
+  perfectClear: boolean;
   backToBack: boolean;
   /** 0 for a first clear, 1 for the second in a row, and so on. */
   combo: number;
@@ -47,6 +51,21 @@ export interface ClearInfo {
 }
 
 export type Status = "playing" | "over";
+
+/** A game saved part-way through. */
+export interface BlocksSnapshot {
+  board: Cell[][];
+  active: ActivePiece | null;
+  held: PieceType | null;
+  canHold: boolean;
+  queue: PieceType[];
+  score: number;
+  lines: number;
+  level: number;
+  combo: number;
+  backToBack: boolean;
+  lockCount: number;
+}
 
 const LOCK_DELAY_MS = 500;
 const MAX_LOCK_RESETS = 15;
@@ -154,6 +173,12 @@ const KICKS_I: KickTable = {
 const LINE_POINTS = [0, 100, 300, 500, 800];
 /** The same when the clear was made by spinning a T piece into a tight slot. */
 const T_SPIN_POINTS = [400, 800, 1200, 1600];
+/** A mini T-spin (the T's pointed side is open): nothing, single, double. */
+const MINI_T_SPIN_POINTS = [100, 200, 400];
+/** Bonus for emptying the whole field with a single, double, triple or Tetris. */
+const PERFECT_CLEAR_POINTS = [0, 800, 1200, 1800, 2000];
+/** Bonus for a perfect clear made with a back-to-back Tetris. */
+const PERFECT_CLEAR_B2B_TETRIS = 3200;
 
 /** Milliseconds a piece takes to fall one row at a given level. */
 export function fallInterval(level: number): number {
@@ -187,6 +212,8 @@ export class BlocksEngine {
   private lockResets = 0;
   private lowestRow = 0;
   private lastMoveWasRotation = false;
+  /** Which wall-kick test the last rotation used (0 is a plain turn). The fifth one always counts as a full T-spin. */
+  private lastKick = 0;
 
   constructor(random: () => number = Math.random, startLevel = 1) {
     this.random = random;
@@ -330,7 +357,7 @@ export class BlocksEngine {
     const to = ((from + direction + 4) % 4) as Rotation;
     const table = this.active.type === "I" ? KICKS_I : KICKS;
 
-    for (const [right, up] of table[`${from}>${to}`]) {
+    for (const [kick, [right, up]] of table[`${from}>${to}`].entries()) {
       // Rows count downward here, so "up" is subtracted.
       const turned: ActivePiece = {
         ...this.active,
@@ -341,6 +368,7 @@ export class BlocksEngine {
       if (this.fits(turned)) {
         this.active = turned;
         this.lastMoveWasRotation = true;
+        this.lastKick = kick;
         this.afterShift();
         return true;
       }
@@ -413,29 +441,41 @@ export class BlocksEngine {
   // ---------- Locking and scoring ----------
 
   /**
-   * A T-spin: the T piece was rotated into a slot so tight that at least
-   * three of the four corners around its centre are blocked.
+   * T-spins, scored the way modern Tetris does. The T must have turned as
+   * its last move, and at least three of the four squares diagonal to its
+   * centre must be blocked (by blocks, walls or the floor). If both squares
+   * on its pointed side are blocked it is a full T-spin; otherwise it is a
+   * "mini", unless the turn needed the last, biggest wall kick.
    */
-  private isTSpin(): boolean {
+  private tSpinKind(): "full" | "mini" | null {
     const piece = this.active;
-    if (!piece || piece.type !== "T" || !this.lastMoveWasRotation) return false;
-    const corners: Array<[number, number]> = [
-      [piece.x, piece.y],
-      [piece.x + 2, piece.y],
-      [piece.x, piece.y + 2],
-      [piece.x + 2, piece.y + 2],
+    if (!piece || piece.type !== "T" || !this.lastMoveWasRotation) return null;
+    const blockedAt = ([x, y]: [number, number]) => x < 0 || x >= COLS || y >= ROWS || y < 0 || this.board[y][x] !== null;
+    const topLeft: [number, number] = [piece.x, piece.y];
+    const topRight: [number, number] = [piece.x + 2, piece.y];
+    const bottomLeft: [number, number] = [piece.x, piece.y + 2];
+    const bottomRight: [number, number] = [piece.x + 2, piece.y + 2];
+    const corners = [topLeft, topRight, bottomLeft, bottomRight];
+    if (corners.filter(blockedAt).length < 3) return null;
+    // The two corners on the side the T points to, for each rotation: up, right, down, left.
+    const front: Array<[[number, number], [number, number]]> = [
+      [topLeft, topRight],
+      [topRight, bottomRight],
+      [bottomLeft, bottomRight],
+      [topLeft, bottomLeft],
     ];
-    const blocked = corners.filter(
-      ([x, y]) => x < 0 || x >= COLS || y >= ROWS || y < 0 || this.board[y][x] !== null,
-    ).length;
-    return blocked >= 3;
+    const [a, b] = front[piece.rotation];
+    if ((blockedAt(a) && blockedAt(b)) || this.lastKick === 4) return "full";
+    return "mini";
   }
 
   private lock(): void {
     const piece = this.active;
     if (!piece) return;
 
-    const tSpin = this.isTSpin();
+    const spin = this.tSpinKind();
+    const tSpin = spin !== null;
+    const mini = spin === "mini";
     const cells = this.cellsFor(piece);
     for (const [x, y] of cells) this.board[y][x] = piece.type;
     this.lockCount++;
@@ -457,22 +497,30 @@ export class BlocksEngine {
     let points = 0;
     let backToBackBonus = false;
 
+    const perfectClear = cleared > 0 && this.board.every((line) => line.every((cell) => cell === null));
+
     if (cleared > 0) {
       this.combo++;
+      // Tetrises and T-spin clears (minis too) are "difficult": two in a row earn half as much again.
       const difficult = cleared === 4 || tSpin;
-      points = (tSpin ? T_SPIN_POINTS[cleared] : LINE_POINTS[cleared]) * levelBefore;
+      const base = mini ? MINI_T_SPIN_POINTS[Math.min(cleared, 2)] : tSpin ? T_SPIN_POINTS[cleared] : LINE_POINTS[cleared];
+      points = base * levelBefore;
       if (difficult && this.backToBack) {
         points = Math.floor(points * 1.5);
         backToBackBonus = true;
       }
       this.backToBack = difficult;
       if (this.combo > 0) points += 50 * this.combo * levelBefore;
+      if (perfectClear) {
+        const bonus = cleared === 4 && backToBackBonus ? PERFECT_CLEAR_B2B_TETRIS : PERFECT_CLEAR_POINTS[cleared];
+        points += bonus * levelBefore;
+      }
 
       this.lines += cleared;
       this.level = Math.max(this.startLevel, Math.floor(this.lines / LINES_PER_LEVEL) + 1);
     } else {
       this.combo = -1;
-      if (tSpin) points = T_SPIN_POINTS[0] * levelBefore;
+      if (tSpin) points = (mini ? MINI_T_SPIN_POINTS[0] : T_SPIN_POINTS[0]) * levelBefore;
     }
 
     this.score += points;
@@ -481,6 +529,8 @@ export class BlocksEngine {
         ? {
             lines: cleared,
             tSpin,
+            mini,
+            perfectClear,
             backToBack: backToBackBonus,
             combo: Math.max(this.combo, 0),
             points,
@@ -496,6 +546,73 @@ export class BlocksEngine {
       return;
     }
     this.spawn(this.takeNext());
+  }
+
+  // ---------- Saving and resuming ----------
+
+  /** Everything needed to carry on this game later, as plain data that can be saved to disk. */
+  snapshot(): BlocksSnapshot {
+    return {
+      board: this.board.map((row) => row.slice()),
+      active: this.active ? { ...this.active } : null,
+      held: this.held,
+      canHold: this.canHold,
+      queue: this.queue.slice(),
+      score: this.score,
+      lines: this.lines,
+      level: this.level,
+      combo: this.combo,
+      backToBack: this.backToBack,
+      lockCount: this.lockCount,
+    };
+  }
+
+  /**
+   * Puts a saved game back. Saved data can be old or damaged, so every part
+   * is checked first; if anything is wrong nothing changes and this
+   * returns false.
+   */
+  restore(saved: unknown): boolean {
+    if (typeof saved !== "object" || saved === null) return false;
+    const data = saved as Partial<BlocksSnapshot>;
+    const isPiece = (value: unknown): value is PieceType => PIECE_TYPES.includes(value as PieceType);
+    const isCount = (value: unknown, min = 0) => typeof value === "number" && Number.isInteger(value) && value >= min;
+    if (!Array.isArray(data.board) || data.board.length !== ROWS) return false;
+    if (!data.board.every((row) => Array.isArray(row) && row.length === COLS && row.every((cell) => cell === null || isPiece(cell)))) return false;
+    if (!Array.isArray(data.queue) || data.queue.length < QUEUE_LENGTH || !data.queue.every(isPiece)) return false;
+    if (!(data.held === null || isPiece(data.held)) || typeof data.canHold !== "boolean") return false;
+    if (!isCount(data.score) || !isCount(data.lines) || !isCount(data.level, 1) || !isCount(data.combo, -1)) return false;
+    if (typeof data.backToBack !== "boolean" || !isCount(data.lockCount)) return false;
+    const active = data.active;
+    if (active !== null) {
+      if (typeof active !== "object" || !isPiece(active.type) || ![0, 1, 2, 3].includes(active.rotation)) return false;
+      if (!Number.isInteger(active.x) || !Number.isInteger(active.y)) return false;
+    }
+
+    this.board = data.board.map((row) => row.slice());
+    this.queue = data.queue.slice();
+    this.held = data.held;
+    this.canHold = data.canHold;
+    this.score = data.score as number;
+    this.lines = data.lines as number;
+    this.level = data.level as number;
+    this.combo = data.combo as number;
+    this.backToBack = data.backToBack;
+    this.lockCount = data.lockCount as number;
+    this.status = "playing";
+    this.lastClear = null;
+    this.fallTimer = 0;
+    this.lockTimer = 0;
+    this.lockResets = 0;
+    this.lastMoveWasRotation = false;
+    this.lastKick = 0;
+    if (active && this.fits(active)) {
+      this.active = { ...active };
+      this.lowestRow = active.y;
+    } else {
+      this.spawn(active ? active.type : this.takeNext());
+    }
+    return this.status === "playing";
   }
 
   /** The 20 visible rows, top first. */

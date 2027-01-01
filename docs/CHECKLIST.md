@@ -66,7 +66,12 @@ Neil's plan of 1 Jan 2027: the easiest four new games plus Pac-Man, and the firs
 - [x] Randomness tests for all five new games. All nine games fit without scrolling at seven window sizes from 940x640 to 1728x1080.
 - [x] A test checks the Mac launch tour covers exactly the games in the app.
 - [x] Pictures from the 0.5.0 Mac launch test checked by eye: all nine games open and draw in the real app. On a small window Pac-Man was drawn at only 1x, so 0.5.1 lets the pixel screens grow in half steps below 3x.
-- [ ] 0.5.1 played on Neil's Mac
+- [x] 0.5.1 played on Neil's Mac, 1 Jan 2027: Snake perfect, the rest good. His changes for 0.5.2, all done:
+  - Tetris scoring checked against the modern official rules. Added mini T-spins (100, 200, 400) and perfect-clear bonuses (800 to 3,200 x level); a four-line clear is now called a Tetris. New tests for both.
+  - Tetris carries on where it was left: saved after every piece, on pause, and when leaving the screen; reopening shows "Welcome back" with Carry on or New game. Tests for saving and for refusing damaged saves; play-through leaves mid-game and comes back to the same score.
+  - Pac-Man: arcade cornering (a turn asked for up to 4 pixels early is taken at once and cuts the corner). Levels after the first were already there: speeds rise, fright shortens and stops at level 19, the fruit changes.
+  - Blackjack: no 500 limit, bets go up to everything you have, an All in button, and a How to play panel with the rules and a few tips.
+- [ ] 0.5.2 played on Neil's Mac
 
 Next, as agreed: a Windows version of the app and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows), then Space Invaders, Galaga, slither.io and Street Fighter II, then Crazy Taxi with the other 3D games.
 

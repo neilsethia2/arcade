@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { countPlay, myBest, submitScore } from "../../services/actions";
+import { countPlay, myBest, submitScore, mySuspendedGame, suspendGame } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { Overlay, useAnimationLoop, useEscape, useKeys, useLookAway, useSharpCanvas, useSkin } from "../shared";
 import { BlocksEngine, COLS, HIDDEN_ROWS, SHAPES, VISIBLE_ROWS, type ClearInfo, type PieceType } from "./engine";
@@ -84,11 +84,13 @@ function sameHud(a: Hud, b: Hud): boolean {
 
 /** The words shown for a moment after a good clear. */
 function describeClear(clear: ClearInfo): string[] {
-  const names = ["", "Single", "Double", "Triple", "Quad"];
+  const names = ["", "Single", "Double", "Triple", "Tetris"];
   const lines: string[] = [];
-  let main = clear.tSpin ? `T-spin ${clear.lines > 0 ? names[clear.lines].toLowerCase() : ""}`.trim() : names[clear.lines];
-  if (clear.backToBack) main = `Back-to-back ${main.toLowerCase()}`;
+  const spin = clear.mini ? "Mini T-spin" : "T-spin";
+  let main = clear.tSpin ? `${spin} ${clear.lines > 0 ? names[clear.lines].toLowerCase() : ""}`.trim() : names[clear.lines];
+  if (clear.backToBack) main = `Back-to-back ${clear.lines === 4 && !clear.tSpin ? "Tetris" : main.charAt(0).toLowerCase() + main.slice(1)}`;
   if (clear.lines >= 2 || clear.tSpin) lines.push(main);
+  if (clear.perfectClear) lines.push("Perfect clear!");
   if (clear.combo >= 1) lines.push(`${clear.combo + 1} in a row`);
   if (lines.length > 0) lines.push(`+${clear.points.toLocaleString("en-US")}`);
   return lines;
@@ -99,12 +101,19 @@ export function BlocksGame() {
   const palette = PALETTES[skin] ?? PALETTES.night;
   const classic = skin === "classic";
 
+  // A game left part-way through comes back exactly as it was, waiting on the pause screen.
+  const resumedRef = useRef<boolean | null>(null);
   const engineRef = useRef<BlocksEngine | null>(null);
-  if (engineRef.current === null) engineRef.current = new BlocksEngine();
+  if (engineRef.current === null) {
+    engineRef.current = new BlocksEngine();
+    const saved = mySuspendedGame("blocks");
+    resumedRef.current = saved !== undefined && engineRef.current.restore(saved);
+  }
   const engine = engineRef.current;
 
-  const [phase, setPhase] = useState<Phase>("ready");
-  const phaseRef = useRef<Phase>("ready");
+  const [phase, setPhase] = useState<Phase>(() => (resumedRef.current ? "paused" : "ready"));
+  const phaseRef = useRef<Phase>(resumedRef.current ? "paused" : "ready");
+  const [resumed, setResumed] = useState(() => resumedRef.current === true);
   const [hud, setHud] = useState<Hud>(() => readHud(engine));
   const [toast, setToast] = useState<{ id: number; lines: string[] } | null>(null);
   const [result, setResult] = useState<{ newBest: boolean } | null>(null);
@@ -193,7 +202,18 @@ export function BlocksGame() {
 
   const canvasRef = useSharpCanvas(draw);
 
+  /** Keeps the game in progress, so leaving the screen or quitting does not lose it. */
+  const keepForLater = useCallback(() => {
+    if ((phaseRef.current === "playing" || phaseRef.current === "paused") && engine.status === "playing") {
+      suspendGame("blocks", engine.snapshot());
+    }
+  }, [engine]);
+
+  // Leaving the screen mid-game saves it.
+  useEffect(() => () => keepForLater(), [keepForLater]);
+
   const finish = useCallback(() => {
+    suspendGame("blocks", null);
     const newBest = engine.score > 0 && submitScore("blocks", "score", engine.score);
     if (engine.lines > 0) submitScore("blocks", "lines", engine.lines);
     setBest(myBest("blocks", "score") ?? 0);
@@ -204,6 +224,8 @@ export function BlocksGame() {
 
   const start = useCallback(() => {
     if (phaseRef.current === "over" || phaseRef.current === "paused") engine.reset();
+    suspendGame("blocks", null);
+    setResumed(false);
     input.current = { left: false, right: false, down: false, direction: 0, repeatIn: 0, softIn: 0 };
     seen.current = { lockCount: engine.lockCount, level: engine.level };
     flash.current = null;
@@ -226,10 +248,18 @@ export function BlocksGame() {
       input.current.left = input.current.right = input.current.down = false;
       input.current.direction = 0;
       changePhase("paused");
+      keepForLater();
     } else if (phaseRef.current === "paused") {
+      if (resumed) {
+        // Carrying on a saved game: start the clock without resetting anything.
+        input.current = { left: false, right: false, down: false, direction: 0, repeatIn: 0, softIn: 0 };
+        seen.current = { lockCount: engine.lockCount, level: engine.level };
+        setHud(readHud(engine));
+        setResumed(false);
+      }
       changePhase("playing");
     }
-  }, [changePhase]);
+  }, [changePhase, engine, keepForLater, resumed]);
 
   // After every piece: sounds, the flash and the pop-up words.
   const afterLock = useCallback(() => {
@@ -248,6 +278,8 @@ export function BlocksGame() {
     }
     if (engine.level > seen.current.level) playSound("levelUp");
     seen.current = { lockCount: engine.lockCount, level: engine.level };
+    // Save after every piece, so even quitting the app mid-game keeps it.
+    if (engine.status === "playing") suspendGame("blocks", engine.snapshot());
   }, [engine]);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
@@ -427,12 +459,16 @@ export function BlocksGame() {
           </Overlay>
         )}
         {phase === "paused" && (
-          <Overlay title="Paused">
+          <Overlay
+            title={resumed ? "Welcome back" : "Paused"}
+            note={resumed ? "Your game is just as you left it." : "Your game is saved if you leave."}
+            stats={resumed ? [{ label: "Score", value: hud.score.toLocaleString("en-US") }, { label: "Level", value: hud.level }] : undefined}
+          >
             <button type="button" className="gbtn gbtn--primary" onClick={togglePause}>
-              Resume <kbd>P</kbd>
+              {resumed ? "Carry on" : "Resume"} <kbd>P</kbd>
             </button>
             <button type="button" className="gbtn" onClick={restart}>
-              Restart <kbd>R</kbd>
+              {resumed ? "New game" : "Restart"} <kbd>R</kbd>
             </button>
           </Overlay>
         )}

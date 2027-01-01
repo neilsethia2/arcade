@@ -286,6 +286,8 @@ describe("clearing lines and scoring", () => {
     ] as const) {
       const game = newGame();
       for (let i = 0; i < rows; i++) fillRowFromFloor(game, i, [0]);
+      // A spare block above, so the field is not left empty (that would be a perfect clear).
+      game.board[ROWS - 1 - rows][9] = "Z";
       place(game, verticalBar(0));
       const dropRows = (game.ghost as ActivePiece).y - HIDDEN_ROWS;
       game.hardDrop();
@@ -296,6 +298,7 @@ describe("clearing lines and scoring", () => {
 
   it("pays half as much again for back-to-back four-row clears", () => {
     const game = newGame();
+    game.board[ROWS - 9][9] = "Z";
     for (let i = 0; i < 4; i++) fillRowFromFloor(game, i, [0]);
     place(game, verticalBar(0));
     game.hardDrop();
@@ -324,6 +327,7 @@ describe("clearing lines and scoring", () => {
 
   it("adds a growing bonus for clears on consecutive pieces (combo)", () => {
     const game = newGame();
+    game.board[ROWS - 5][9] = "Z";
     const points: number[] = [];
     for (let i = 0; i < 3; i++) {
       fillRowFromFloor(game, 0, [0, 1, 2, 3]);
@@ -367,14 +371,39 @@ describe("clearing lines and scoring", () => {
     const game = newGame();
     fillRowFromFloor(game, 0, [4]);
     fillRowFromFloor(game, 1, [3, 4, 5]);
+    game.board[ROWS - 3][9] = "Z";
     place(game, { type: "T", rotation: 2, x: 3, y: HIDDEN_ROWS });
     game.hardDrop();
     expect(game.lastClear).toMatchObject({ lines: 2, tSpin: false, points: 300 });
   });
 
+  it("scores a mini T-spin single at 200 when the T's pointed side is open", () => {
+    const game = newGame();
+    const floor = ROWS - 1;
+    fillRowFromFloor(game, 0, [4, 5]);
+    fillRowFromFloor(game, 1, [3, 4, 5]);
+    game.board[floor - 2][3] = "J";
+    game.board[floor - 2][5] = "J";
+    place(game, { type: "T", rotation: 1, x: 3, y: floor - 2 });
+    expect(game.rotate(1)).toBe(true);
+    game.hardDrop();
+    expect(game.lastClear).toMatchObject({ lines: 1, tSpin: true, mini: true, points: 200 });
+    expect(game.backToBack).toBe(true);
+  });
+
+  it("adds a perfect-clear bonus when a Tetris empties the field", () => {
+    const game = newGame();
+    for (let i = 0; i < 4; i++) fillRowFromFloor(game, i, [0]);
+    place(game, verticalBar(0));
+    game.hardDrop();
+    // 800 for the Tetris plus 2000 for leaving nothing behind.
+    expect(game.lastClear).toMatchObject({ lines: 4, perfectClear: true, points: 2800 });
+  });
+
   it("multiplies line points by the level", () => {
     const game = new BlocksEngine(seeded(), 5);
     expect(game.level).toBe(5);
+    game.board[ROWS - 2][9] = "Z";
     fillRowFromFloor(game, 0, [0, 1, 2, 3]);
     place(game, { type: "I", rotation: 0, x: 0, y: HIDDEN_ROWS });
     game.hardDrop();
@@ -475,5 +504,36 @@ describe("game over and restart", () => {
     const game = newGame();
     expect(game.visibleBoard).toHaveLength(20);
     expect(game.visibleBoard.every((row) => row.length === 10)).toBe(true);
+  });
+});
+
+describe("saving and carrying on", () => {
+  it("carries on exactly where it was left", () => {
+    const game = newGame(3);
+    fillRowFromFloor(game, 0, [0, 1]);
+    game.move(1);
+    game.hold();
+    game.hardDrop();
+    const saved = JSON.parse(JSON.stringify(game.snapshot()));
+
+    const later = newGame(99);
+    expect(later.restore(saved)).toBe(true);
+    expect(later.board).toEqual(game.board);
+    expect(later.active).toEqual(game.active);
+    expect(later.held).toBe(game.held);
+    expect(later.preview).toEqual(game.preview);
+    expect(later.score).toBe(game.score);
+    expect(later.level).toBe(game.level);
+    expect(later.lines).toBe(game.lines);
+  });
+
+  it("refuses damaged saved games and leaves the game as it was", () => {
+    const game = newGame(4);
+    const before = game.snapshot();
+    expect(game.restore(null)).toBe(false);
+    expect(game.restore({ ...before, board: [[1, 2, 3]] })).toBe(false);
+    expect(game.restore({ ...before, queue: ["Q"] })).toBe(false);
+    expect(game.restore({ ...before, score: -5 })).toBe(false);
+    expect(game.snapshot()).toEqual(before);
   });
 });

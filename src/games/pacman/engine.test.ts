@@ -91,6 +91,20 @@ describe("the hero", () => {
     expect(heroCanEnter(tileOf(game.hero.x), tileOf(game.hero.y))).toBe(true);
   });
 
+  it("cuts corners: a turn asked for just before a junction is taken at once", () => {
+    const base = playing();
+    // Moving left along row 22, three pixels short of the middle of column 12, where the way up is open.
+    let game: PacState = { ...base, hero: { ...base.hero, x: px(12) + 3, y: px(22), dir: "left", wanted: null, moving: true } };
+    expect(heroCanEnter(12, 21)).toBe(true);
+    game = step(game, { dir: "up" });
+    expect(game.hero.dir).toBe("up");
+    expect(game.hero.y).toBeLessThan(px(22));
+    // A few steps later it is back in the middle of the corridor going up.
+    game = run(game, 6, "up");
+    expect(game.hero.x).toBe(px(12));
+    expect(tileOf(game.hero.y)).toBeLessThanOrEqual(22);
+  });
+
   it("can turn round at any moment", () => {
     let game = run(playing(), 10, "left");
     const x = game.hero.x;

@@ -60,7 +60,6 @@ export interface BlackjackState {
 export const DECKS = 6;
 export const STARTING_CHIPS = 1000;
 export const MIN_BET = 5;
-export const MAX_BET = 500;
 export const MAX_HANDS = 4;
 export const CHIP_VALUES = [1, 5, 25, 100, 500] as const;
 /** Reshuffle when fewer than this share of the shoe is left. */
@@ -149,7 +148,8 @@ function draw(state: BlackjackState, random: () => number): { card: Card; shoe: 
 /** Puts a bet down and deals two cards each. Returns the same state if the bet is not allowed. */
 export function deal(state: BlackjackState, bet: number, random: () => number = Math.random): BlackjackState {
   if (state.phase !== "betting" && state.phase !== "settled") return state;
-  if (!Number.isInteger(bet) || bet < MIN_BET || bet > MAX_BET || bet > state.bankroll) return state;
+  // Any amount from the table minimum up to everything you have (all in).
+  if (!Number.isInteger(bet) || bet < MIN_BET || bet > state.bankroll) return state;
 
   let shoe = state.shoe;
   let reshuffled = false;

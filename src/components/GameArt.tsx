@@ -13,11 +13,17 @@ import type { GameId } from "../games/meta";
 interface GameArtProps {
   game: GameId;
   className?: string;
+  /** For wide banners: keep the bottom of the picture in view rather than the middle. */
+  anchorBottom?: boolean;
 }
 
-export function GameArt({ game, className }: GameArtProps) {
+/** Pictures whose important part is along the bottom edge. */
+const BOTTOM_HEAVY: ReadonlySet<GameId> = new Set(["blocks"]);
+
+export function GameArt({ game, className, anchorBottom = false }: GameArtProps) {
+  const align = anchorBottom && BOTTOM_HEAVY.has(game) ? "xMidYMax" : "xMidYMid";
   return (
-    <svg className={className} viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" role="img" aria-hidden="true">
+    <svg className={className} viewBox="0 0 320 200" preserveAspectRatio={`${align} slice`} role="img" aria-hidden="true">
       {ART[game]}
     </svg>
   );

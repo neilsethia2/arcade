@@ -10,8 +10,12 @@ import WebKit
 /// this twice and checks that the saved launch counter went from 1 to 2,
 /// which proves that data survives quitting the app.
 ///
-/// When the variable is not set, which is always the case in normal use,
-/// none of this runs.
+/// If ARCADE_SELF_TEST_TOUR is also set to a folder, the app then opens
+/// every game in turn, checks each one appears without errors, and saves a
+/// picture of each into that folder.
+///
+/// When ARCADE_SELF_TEST_OUTPUT is not set, which is always the case in
+/// normal use, none of this runs.
 @MainActor
 final class SelfTest {
     private static let environment = ProcessInfo.processInfo.environment
@@ -19,6 +23,9 @@ final class SelfTest {
     static var isRequested: Bool {
         !(environment["ARCADE_SELF_TEST_OUTPUT"] ?? "").isEmpty
     }
+
+    /// The games to open during the tour. Must match GAME_IDS in src/games/meta.ts.
+    private static let games = ["blocks", "snake", "minesweeper", "tictactoe"]
 
     /// Runs before the page's own scripts and records anything that goes
     /// wrong: script errors, files that fail to load, rejected promises.
@@ -69,12 +76,15 @@ final class SelfTest {
         var ok: Bool
         var failure: String?
         var probe: Probe?
+        /// Games that opened and drew during the tour, if a tour was run.
+        var toured: [String]
     }
 
-    private static let timeout: TimeInterval = 30
+    private static let timeout: TimeInterval = 60
 
     private let started = Date()
     private var lastProbe: Probe?
+    private var toured: [String] = []
     private var finished = false
     private var running = false
 
@@ -83,7 +93,7 @@ final class SelfTest {
     func startWatchdog() {
         Task {
             try? await Task.sleep(nanoseconds: UInt64(Self.timeout * 1_000_000_000))
-            fail("Timed out after \(Int(Self.timeout)) seconds waiting for the page to report.")
+            fail("Timed out after \(Int(Self.timeout)) seconds.")
         }
     }
 
@@ -108,13 +118,17 @@ final class SelfTest {
         }
     }
 
-    private func probe(_ webView: WKWebView) async -> Probe? {
-        let text: String? = await withCheckedContinuation { continuation in
-            webView.evaluateJavaScript(Self.probeScript) { value, _ in
-                continuation.resume(returning: value as? String)
+    private func evaluate(_ script: String, in webView: WKWebView) async -> Any? {
+        await withCheckedContinuation { continuation in
+            webView.evaluateJavaScript(script) { value, _ in
+                continuation.resume(returning: value)
             }
         }
-        guard let data = text?.data(using: .utf8) else { return nil }
+    }
+
+    private func probe(_ webView: WKWebView) async -> Probe? {
+        guard let text = await evaluate(Self.probeScript, in: webView) as? String,
+              let data = text.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(Probe.self, from: data)
     }
 
@@ -131,16 +145,59 @@ final class SelfTest {
         }
 
         // Leave a moment for the page to finish drawing before the picture.
-        try? await Task.sleep(nanoseconds: 600_000_000)
-        await saveSnapshot(of: webView)
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        await saveSnapshot(of: webView, to: Self.environment["ARCADE_SELF_TEST_SNAPSHOT"])
+
+        if problems.isEmpty, let folder = Self.environment["ARCADE_SELF_TEST_TOUR"], !folder.isEmpty {
+            if let problem = await tour(webView, folder: folder) {
+                problems.append(problem)
+            }
+        }
 
         finish(ok: problems.isEmpty, failure: problems.isEmpty ? nil : problems.joined(separator: " "))
     }
 
+    /// Opens each game in turn and checks that its screen appears. Returns
+    /// a description of the first problem, or nil if every game opened.
+    private func tour(_ webView: WKWebView, folder: String) async -> String? {
+        for game in Self.games {
+            _ = await evaluate("location.hash = '#/play/\(game)'; true", in: webView)
+
+            var appeared = false
+            for _ in 0..<40 {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                let found = await evaluate(
+                    "!!document.querySelector('[data-game-ready=\"\(game)\"]')",
+                    in: webView
+                ) as? Bool
+                if found == true {
+                    appeared = true
+                    break
+                }
+            }
+            if !appeared {
+                return "The \(game) game did not appear within 6 seconds."
+            }
+
+            // Let the game's opening animation settle, then photograph it.
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            let folderURL = URL(fileURLWithPath: folder, isDirectory: true)
+            await saveSnapshot(of: webView, to: folderURL.appendingPathComponent("\(game).png").path)
+
+            if let errors = await evaluate("JSON.stringify(window.__arcadeErrors || [])", in: webView) as? String,
+               errors != "[]" {
+                return "Errors while opening \(game): \(errors)"
+            }
+            toured.append(game)
+        }
+        _ = await evaluate("location.hash = '#/'; true", in: webView)
+        return nil
+    }
+
     /// Saves a picture of the window's contents, so a person can look at
     /// what the app actually drew on the build machine.
-    private func saveSnapshot(of webView: WKWebView) async {
-        guard let path = Self.environment["ARCADE_SELF_TEST_SNAPSHOT"], !path.isEmpty else { return }
+    private func saveSnapshot(of webView: WKWebView, to path: String?) async {
+        guard let path, !path.isEmpty else { return }
 
         let png: Data? = await withCheckedContinuation { continuation in
             webView.takeSnapshot(with: nil) { image, _ in
@@ -157,7 +214,7 @@ final class SelfTest {
         }
 
         guard let png else {
-            NSLog("Safari Arcade self-test: no snapshot was produced.")
+            NSLog("Safari Arcade self-test: no snapshot was produced for %@.", path)
             return
         }
         do {
@@ -175,7 +232,7 @@ final class SelfTest {
         guard !finished else { return }
         finished = true
 
-        let report = Report(ok: ok, failure: failure, probe: lastProbe)
+        let report = Report(ok: ok, failure: failure, probe: lastProbe, toured: toured)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 

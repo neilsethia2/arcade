@@ -55,6 +55,10 @@ function isTyping(target: EventTarget | null): boolean {
  * Listens for key presses anywhere in the window while a game is open.
  * Presses made while typing in a text box, or together with Command,
  * Control or Option, are left alone so system shortcuts keep working.
+ *
+ * Every other key is claimed by the game. Without that, a button that was
+ * just clicked (such as "Fast" in Snake) keeps keyboard focus, and
+ * pressing Space to start the game would press that button again.
  */
 export function useKeys(onDown: (event: KeyboardEvent) => void, onUp?: (event: KeyboardEvent) => void): void {
   const down = useRef(onDown);
@@ -65,6 +69,7 @@ export function useKeys(onDown: (event: KeyboardEvent) => void, onUp?: (event: K
   useEffect(() => {
     const handleDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+      if (event.key !== "Tab" && event.key !== "Escape") event.preventDefault();
       down.current(event);
     };
     const handleUp = (event: KeyboardEvent) => up.current?.(event);

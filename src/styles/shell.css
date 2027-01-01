@@ -706,7 +706,8 @@ code {
   box-shadow: 0 0 0 1px var(--border), 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
-:root[data-theme="dark"] .segmented__option--on {
+/* Only on the arcade's own screens: inside a game the game picks the colour. */
+:root[data-theme="dark"] .app .segmented__option--on {
   background: #48484d;
 }
 

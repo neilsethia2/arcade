@@ -61,7 +61,7 @@ export function Home() {
       </header>
 
       <a className="hero" href={hrefFor({ page: "play", game: featured })} onClick={() => playSound("tap")}>
-        <GameArt game={featured} className="hero__art" />
+        <GameArt game={featured} className="hero__art" anchorBottom />
         <div className="hero__shade" />
         <div className="hero__content">
           <p className="hero__eyebrow">{recent.length > 0 ? "Jump back in" : "Start here"}</p>

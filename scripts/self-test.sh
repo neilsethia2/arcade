@@ -11,6 +11,8 @@
 #   - it is saving through the app, to a file
 #   - the saved launch counter was 1 on the first run and 2 on the second,
 #     which proves saved data survives quitting the app
+#   - on the second run, every game opens without errors, with a picture
+#     of each saved in the output folder
 #
 # A temporary folder is used for saved data, so real scores are never touched.
 #
@@ -41,8 +43,17 @@ field() {
   plutil -extract "$2" raw -o - "$1" 2>/dev/null || echo "(missing)"
 }
 
+# Saved data for one test player, so the games open instead of the
+# welcome screen. It has the same shape as the file the app writes.
+cat > "${STORAGE}/storage.json" <<'JSON'
+{
+  "arcade:data" : "{\"version\":1,\"profiles\":[{\"id\":\"self-test\",\"name\":\"Tester\",\"color\":\"#0a84ff\",\"createdAt\":0}],\"currentProfileId\":\"self-test\",\"byProfile\":{}}"
+}
+JSON
+
 run_once() {
   local number="$1"
+  local tour="${2:-}"
   local result="${OUT}/run-${number}.json"
   local log="${OUT}/run-${number}.log"
   rm -f "${result}" "${OUT}/run-${number}.png"
@@ -51,6 +62,7 @@ run_once() {
   ARCADE_STORAGE_DIR="${STORAGE}" \
     ARCADE_SELF_TEST_OUTPUT="${result}" \
     ARCADE_SELF_TEST_SNAPSHOT="${OUT}/run-${number}.png" \
+    ARCADE_SELF_TEST_TOUR="${tour}" \
     "${EXECUTABLE}" >"${log}" 2>&1 &
   local pid=$!
 
@@ -87,14 +99,28 @@ run_once() {
   [ "${storage}" = "native" ] || fail "launch ${number}: the page is saving to '${storage}', expected 'native'"
   [ "${count}" = "${number}" ] || fail "launch ${number}: the saved launch count is ${count}, expected ${number}"
   echo "ok: launch ${number} loaded with no errors, saving through the app, launch count ${count}"
+
+  if [ -n "${tour}" ]; then
+    local games
+    games="$(plutil -extract toured json -o - "${result}" 2>/dev/null || echo "[]")"
+    for game in blocks snake minesweeper tictactoe; do
+      case "${games}" in
+        *"\"${game}\""*) ;;
+        *) fail "launch ${number}: the ${game} game was not opened during the tour (toured: ${games})" ;;
+      esac
+      [ -s "${tour}/${game}.png" ] || fail "launch ${number}: no picture was saved of the ${game} game"
+    done
+    echo "ok: all four games opened in the app without errors"
+  fi
 }
 
 run_once 1
-run_once 2
+mkdir -p "${OUT}/games"
+run_once 2 "${OUT}/games"
 
 echo
 echo "Saved data file after both launches:"
 cat "${STORAGE}/storage.json"
 echo
 echo
-echo "Self-test passed: the app loads the arcade and saved data survives quitting."
+echo "Self-test passed: the app loads the arcade, saved data survives quitting, and every game opens."

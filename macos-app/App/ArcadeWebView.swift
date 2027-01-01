@@ -7,11 +7,43 @@ struct ArcadeWebView: NSViewRepresentable {
         ArcadeController()
     }
 
-    func makeNSView(context: Context) -> WKWebView {
-        context.coordinator.makeWebView()
+    func makeNSView(context: Context) -> KeySinkView {
+        KeySinkView(webView: context.coordinator.makeWebView())
     }
 
-    func updateNSView(_ webView: WKWebView, context: Context) {}
+    func updateNSView(_ view: KeySinkView, context: Context) {}
+}
+
+/// Holds the web view and quietly absorbs key presses the page did not use.
+///
+/// When a web page ignores a key, WebKit passes the press on to the view
+/// that contains it. If nothing along the way handles it, macOS plays its
+/// error sound. In a game that would mean a beep on nearly every key, so
+/// this container takes those presses and does nothing with them. Menu
+/// shortcuts such as Command-Q are handled before this and are unaffected.
+final class KeySinkView: NSView {
+    let webView: WKWebView
+
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init(frame: .zero)
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            webView.topAnchor.constraint(equalTo: topAnchor),
+            webView.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("KeySinkView is only created in code.")
+    }
+
+    override func keyDown(with event: NSEvent) {}
+    override func keyUp(with event: NSEvent) {}
 }
 
 /// Creates the web view, connects it to the packaged web files and to
@@ -22,9 +54,9 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
     /// app. BundleSchemeHandler answers it with files from the app bundle.
     static let startURL = URL(string: "\(BundleSchemeHandler.scheme)://app/index.html")!
 
-    /// Matches --color-bg in src/styles/tokens.css, so the window does not
+    /// Matches --bg in src/styles/tokens.css (dark), so the window does not
     /// flash white before the page appears.
-    private static let backgroundColor = NSColor(srgbRed: 0.071, green: 0.075, blue: 0.090, alpha: 1)
+    private static let backgroundColor = NSColor(srgbRed: 0.051, green: 0.051, blue: 0.059, alpha: 1)
 
     private var selfTest: SelfTest?
     private var reloadsAfterCrash = 0
@@ -45,6 +77,7 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
             contentWorld: .page,
             name: StorageBridge.name
         )
+        configuration.userContentController.add(WindowBridge(), name: WindowBridge.name)
 
         // Games play sound effects without waiting for a click first.
         configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -62,6 +95,8 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.underPageBackgroundColor = Self.backgroundColor
+        // Two-finger swipes would otherwise go "back" out of a game.
+        webView.allowsBackForwardNavigationGestures = false
         if #available(macOS 13.3, *) {
             // Lets Safari's Develop menu attach its Web Inspector to this
             // window, which is the way to debug a game on a real Mac.
@@ -90,7 +125,7 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
             return .cancel
         }
         switch scheme {
-        case BundleSchemeHandler.scheme, "about":
+        case BundleSchemeHandler.scheme, "about", "data":
             return .allow
         case "http", "https", "mailto":
             NSWorkspace.shared.open(url)
@@ -153,10 +188,32 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
         let html = """
         <!doctype html><html><head><meta charset="utf-8"><style>
         body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
-               background: #121317; color: #f5f6f8; font: 15px -apple-system, sans-serif; }
-        p { max-width: 420px; text-align: center; line-height: 1.5; color: #9aa0ad; }
+               background: #0d0d0f; color: #f5f5f7; font: 15px -apple-system, sans-serif; }
+        p { max-width: 420px; text-align: center; line-height: 1.5; color: #a1a1a6; }
         </style></head><body><p>\(escaped)</p></body></html>
         """
         webView.loadHTMLString(html, baseURL: nil)
+    }
+}
+
+/// Lets the page choose a light or dark title bar for the window, so it
+/// matches the theme picked in the arcade's Settings.
+///
+/// The page sends `{ appearance: "auto" | "light" | "dark" }` (see
+/// src/services/native.ts). "auto" hands the choice back to the Mac.
+@MainActor
+final class WindowBridge: NSObject, WKScriptMessageHandler {
+    static let name = "arcadeWindow"
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let appearance = body["appearance"] as? String else { return }
+        switch appearance {
+        case "light":
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark":
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        default:
+            NSApp.appearance = nil
+        }
     }
 }

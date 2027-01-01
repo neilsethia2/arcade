@@ -23,7 +23,7 @@ settings:
     SWIFT_VERSION: "5.0"
     # Both numbers are overridden by the GitHub Actions build, which takes the
     # version from package.json and the build number from the run number.
-    MARKETING_VERSION: "0.2.0"
+    MARKETING_VERSION: "0.3.0"
     CURRENT_PROJECT_VERSION: "1"
     # "-" means ad-hoc signing ("Sign to Run Locally"). No Apple Developer
     # account or certificate is needed. See docs/SIGNING.md for what that
@@ -32,15 +32,13 @@ settings:
     CODE_SIGN_IDENTITY: "-"
     DEVELOPMENT_TEAM: ""
     ENABLE_HARDENED_RUNTIME: YES
-    # The two "Copy web ... files" scripts read ../dist, which lies outside
-    # the files Xcode knows about, so script sandboxing has to be off.
+    # The "Copy web app files" script reads ../dist, which lies outside the
+    # files Xcode knows about, so script sandboxing has to be off.
     ENABLE_USER_SCRIPT_SANDBOXING: NO
 
 targets:
   # The Mac app. It shows the arcade in its own window, using the web files
-  # copied into Contents/Resources/web by the script below. It also carries
-  # the optional Safari extension, because Safari extensions on macOS must
-  # live inside an app.
+  # copied into Contents/Resources/web by the script below.
   Safari Arcade:
     type: application
     platform: macOS
@@ -52,8 +50,6 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    dependencies:
-      - target: Safari Arcade Extension
     postBuildScripts:
       - name: Copy web app files
         basedOnDependencyAnalysis: false
@@ -72,40 +68,6 @@ targets:
           mkdir -p "${DEST}"
           rsync -a --exclude ".DS_Store" "${WEB_DIST}/" "${DEST}/"
           echo "Copied web app files into ${DEST}"
-
-  # The Safari Web Extension. Its bundle identifier must start with the
-  # container app's identifier.
-  Safari Arcade Extension:
-    type: app-extension
-    platform: macOS
-    sources:
-      - path: Extension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.neilsethia2.SafariArcade.Extension
-        INFOPLIST_FILE: Extension/Info.plist
-        GENERATE_INFOPLIST_FILE: NO
-        CODE_SIGN_ENTITLEMENTS: Extension/SafariArcadeExtension.entitlements
-    postBuildScripts:
-      - name: Copy web extension files
-        basedOnDependencyAnalysis: false
-        script: |
-          set -eu
-          WEB_DIST="${SRCROOT}/../dist"
-          DEST="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
-
-          for required in manifest.json index.html background.js; do
-            if [ ! -f "${WEB_DIST}/${required}" ]; then
-              echo "error: ${required} is missing from ${WEB_DIST}. Run 'npm ci && npm run build' in the repository root before building in Xcode." >&2
-              exit 1
-            fi
-          done
-
-          mkdir -p "${DEST}"
-          # Remove the previous build's hashed files so stale copies never ship.
-          rm -rf "${DEST}/assets"
-          rsync -a --exclude ".DS_Store" "${WEB_DIST}/" "${DEST}/"
-          echo "Copied web extension files into ${DEST}"
 
 schemes:
   Safari Arcade:

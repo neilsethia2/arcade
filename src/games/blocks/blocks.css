@@ -39,13 +39,17 @@
   align-items: flex-start;
   justify-content: center;
   gap: var(--space-5);
-  height: 100%;
-  max-height: 760px;
 }
 
+/*
+ * The well is sized from the window's height: the window, minus the
+ * 52-pixel top bar and the stage's padding, up to a comfortable maximum.
+ * Working it out from the window directly gives the same size in the Mac
+ * app (WebKit) and in other browsers, which disagreed about percentages.
+ */
 .blocks__well {
   position: relative;
-  height: 100%;
+  height: min(728px, calc(100vh - 52px - 2 * var(--space-4)));
   aspect-ratio: 1 / 2;
   border-radius: 14px;
   overflow: hidden;

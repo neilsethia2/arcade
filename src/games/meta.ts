@@ -24,6 +24,8 @@ export const GAME_IDS = [
   "pong",
   "survival",
   "pinball",
+  "stack",
+  "bricks",
 ] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -408,6 +410,37 @@ export const GAMES: Record<GameId, GameMeta> = {
       { keys: ["←", "→"], action: "Pick a table on the start screen" },
       { keys: ["Space"], action: "Hold to pull the plunger, let go to launch" },
       { keys: ["↑"], action: "Bump the table (too much tilts it)" },
+      { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  stack: {
+    id: "stack",
+    name: "Stack Tower",
+    tagline: "Drop each block right on top. Overhangs get sliced off.",
+    shelf: "arcade",
+    boards: [{ key: "height", label: "Highest tower", order: "high", unit: "points" }],
+    skins: [
+      { id: "pastel", label: "Pastel" },
+      { id: "night", label: "Night" },
+    ],
+    controls: [
+      { keys: ["Space", "Click"], action: "Drop the block" },
+      { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  bricks: {
+    id: "bricks",
+    name: "Brick Breaker",
+    tagline: "Eight rows of bricks, one paddle, three balls.",
+    shelf: "arcade",
+    boards: [{ key: "score", label: "High score", order: "high", unit: "points" }],
+    skins: [
+      { id: "arcade", label: "Arcade" },
+      { id: "neon", label: "Neon" },
+    ],
+    controls: [
+      { keys: ["Mouse", "←", "→"], action: "Move the paddle" },
+      { keys: ["Space"], action: "Start, pause" },
       { keys: ["Esc", "P"], action: "Pause" },
     ],
   },

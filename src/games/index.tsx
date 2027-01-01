@@ -3,6 +3,7 @@ import { BattleshipGame } from "./battleship/BattleshipGame";
 import { BlackjackGame } from "./blackjack/BlackjackGame";
 import { BlockBlastGame } from "./blockblast/BlockBlastGame";
 import { BlocksGame } from "./blocks/BlocksGame";
+import { BricksGame } from "./bricks/BricksGame";
 import { Connect4Game } from "./connect4/Connect4Game";
 import { DinoGame } from "./dino/DinoGame";
 import { DotsGame } from "./dots/DotsGame";
@@ -37,6 +38,8 @@ const SCREENS: Record<GameId, ComponentType> = {
   pong: PongGame,
   // The 3D games bring in three.js, so it is only loaded when opened.
   survival: lazy(() => import("./survival/SurvivalGame").then((module) => ({ default: module.SurvivalGame }))),
+  bricks: BricksGame,
+  stack: lazy(() => import("./stack/StackGame").then((module) => ({ default: module.StackGame }))),
   pinball: lazy(() => import("./pinball/PinballGame").then((module) => ({ default: module.PinballGame }))),
 };
 

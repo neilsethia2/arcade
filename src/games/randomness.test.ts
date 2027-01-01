@@ -19,6 +19,8 @@ import { CARS } from "./survival/cars";
 import { newWorld, randomRivals } from "./survival/engine";
 import { newGame as makePinball, step as newPinballStep } from "./pinball/engine";
 import { TABLES } from "./pinball/tables";
+import { newGame as newStack } from "./stack/engine";
+import { newGame as newBricks, serve as serveBricks } from "./bricks/engine";
 
 /**
  * Every game must come out differently each time it is played. These
@@ -250,5 +252,22 @@ describe("the new games start differently every time", () => {
     }
     expect(distinct(starts)).toBeGreaterThanOrEqual(6);
     expect(distinct(paths)).toBeGreaterThanOrEqual(18);
+  });
+
+  it("Stack Tower starts in a different colour and slide direction each game", () => {
+    const starts = Array.from({ length: 20 }, () => {
+      const state = newStack();
+      return `${state.hue}${state.moving!.axis}${state.moving!.direction}`;
+    });
+    expect(distinct(starts)).toBeGreaterThanOrEqual(15);
+  });
+
+  it("Brick Breaker serves from a different spot and angle each time", () => {
+    const serves = Array.from({ length: 20 }, () => {
+      const state = newBricks();
+      serveBricks(state);
+      return `${state.ball!.x.toFixed(3)}${state.ball!.vx.toFixed(3)}`;
+    });
+    expect(distinct(serves)).toBe(20);
   });
 });

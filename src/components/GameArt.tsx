@@ -632,4 +632,48 @@ const ART: Record<GameId, ReactNode> = {
       <circle cx="160" cy="150" r="4" fill="#ff3048" />
     </>
   ),
+  stack: (
+    <>
+      <defs>
+        <linearGradient id="art-st-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffb8c6" />
+          <stop offset="1" stopColor="#8fb6ff" />
+        </linearGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#art-st-sky)" />
+      {Array.from({ length: 7 }, (_, i) => {
+        const y = 170 - i * 18;
+        const hue = 330 + i * 8;
+        const w = i === 6 ? 46 : 60 - i * 1.5;
+        const x = 160 + (i % 2 ? 4 : -3);
+        return (
+          <g key={i}>
+            <path d={`M${x - w} ${y}L${x} ${y + 18}L${x} ${y + 30}L${x - w} ${y + 12}Z`} fill={`hsl(${hue % 360} 55% 52%)`} />
+            <path d={`M${x} ${y + 18}L${x + w} ${y}L${x + w} ${y + 12}L${x} ${y + 30}Z`} fill={`hsl(${hue % 360} 55% 44%)`} />
+            <path d={`M${x - w} ${y}L${x} ${y - 18}L${x + w} ${y}L${x} ${y + 18}Z`} fill={`hsl(${hue % 360} 60% 66%)`} />
+          </g>
+        );
+      })}
+      <g transform="translate(206 38)">
+        <path d="M-40 0L0 -20L40 0L0 20Z" fill="hsl(30 65% 70%)" />
+        <path d="M-40 0L0 20L0 32L-40 12Z" fill="hsl(30 55% 55%)" />
+        <path d="M0 20L40 0L40 12L0 32Z" fill="hsl(30 55% 48%)" />
+      </g>
+    </>
+  ),
+  bricks: (
+    <>
+      <rect width="320" height="200" fill="#000" />
+      {["#d8262e", "#d8262e", "#e88a1c", "#e88a1c", "#20a84a", "#20a84a", "#e8d52a", "#e8d52a"].map((colour, row) =>
+        Array.from({ length: 14 }, (_, col) =>
+          (row === 6 && col > 4 && col < 8) || (row === 7 && col > 3 && col < 9) ? null : (
+            <rect key={`${row}-${col}`} x={6 + col * 22} y={30 + row * 9} width="20" height="7" fill={colour} />
+          ),
+        ),
+      )}
+      <rect x="150" y="128" width="7" height="7" fill="#fff" />
+      <rect x="120" y="176" width="64" height="8" rx="2" fill="#2f8fff" />
+      <text x="20" y="20" fill="#d9d9d9" fontFamily="monospace" fontSize="14" fontWeight="bold">124</text>
+    </>
+  ),
 };

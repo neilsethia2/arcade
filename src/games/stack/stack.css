@@ -1,0 +1,131 @@
+/* Stack Tower: a tall frame with the tower in the middle and the score above it. */
+
+.game-screen--stack {
+  --g-font: var(--font-display);
+  --g-bg: linear-gradient(180deg, #e9ecf5, #cfd5e6);
+  --g-fg: #1d2233;
+  --g-muted: rgba(29, 34, 51, 0.65);
+  --g-panel: rgba(255, 255, 255, 0.85);
+  --g-panel-border: rgba(255, 255, 255, 0.9);
+  --g-accent: #ff7a59;
+  --g-on-accent: #ffffff;
+}
+
+.game-screen--stack[data-skin="night"] {
+  --g-bg: linear-gradient(180deg, #171a33, #07080f);
+  --g-fg: #eef0ff;
+  --g-muted: rgba(238, 240, 255, 0.65);
+  --g-panel: rgba(20, 22, 50, 0.85);
+  --g-panel-border: rgba(140, 160, 255, 0.25);
+}
+
+.stack {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.stack__frame {
+  position: relative;
+  height: min(calc(100vh - 170px), 820px);
+  aspect-ratio: 3 / 4;
+  max-width: 100%;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  user-select: none;
+  font-family: "Fredoka", var(--font-display), system-ui, sans-serif;
+  color: #ffffff;
+}
+
+.stack__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stack__score {
+  position: absolute;
+  top: 6%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(48px, 9vh, 90px);
+  font-weight: 700;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.stack__praise {
+  position: absolute;
+  top: 19%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 700;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  animation: stack-praise 0.9s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes stack-praise {
+  from {
+    opacity: 1;
+    transform: translateY(8px) scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-20px) scale(1.1);
+  }
+}
+
+.stack__card {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  width: min(80%, 320px);
+  padding: 18px 20px;
+  border-radius: 18px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+}
+
+.stack__title {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.stack__big {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 700;
+}
+
+.stack__note {
+  margin: 4px 0;
+  font-size: 14px;
+  opacity: 0.92;
+}
+
+.stack__go {
+  margin: 12px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  animation: stack-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes stack-blink {
+  50% {
+    opacity: 0.45;
+  }
+}

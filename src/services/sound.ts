@@ -62,7 +62,12 @@ export type SoundName =
   | "pbDrain"
   | "pbMission"
   | "pbSkill"
-  | "pbOrbit";
+  | "pbOrbit"
+  | "bkBrick"
+  | "stPlace"
+  | "stPerfect"
+  | "stSlice"
+  | "stFall";
 
 interface Note {
   /** Pitch in hertz. */
@@ -169,6 +174,12 @@ const EFFECTS: Record<SoundName, Note[]> = {
   pbMission: [n(523, 0, 0.09, 0.08, "triangle"), n(784, 0.09, 0.09, 0.08, "triangle"), n(1047, 0.18, 0.09, 0.08, "triangle"), n(1568, 0.27, 0.25, 0.08, "triangle")],
   pbSkill: [n(2093, 0, 0.06, 0.06, "sine"), n(2637, 0.06, 0.06, 0.06, "sine"), n(3136, 0.12, 0.2, 0.06, "sine")],
   pbOrbit: [n(300, 0, 0.35, 0.07, "sine", 1200)],
+  bkBrick: [n(620, 0, 0.04, 0.09, "square"), n(930, 0.03, 0.04, 0.05, "square")],
+  // Stack Tower: a soft wooden knock, a bright chime for a perfect drop, a slice and a falling whoosh.
+  stPlace: [n(330, 0, 0.08, 0.12, "sine", 250), n(660, 0, 0.04, 0.04, "triangle")],
+  stPerfect: [n(784, 0, 0.12, 0.09, "sine"), n(1175, 0.06, 0.18, 0.08, "sine"), n(1568, 0.12, 0.24, 0.06, "sine")],
+  stSlice: [n(900, 0, 0.06, 0.06, "sawtooth", 300)],
+  stFall: [n(400, 0, 0.5, 0.08, "triangle", 90)],
 };
 
 let enabled = true;

@@ -181,6 +181,12 @@ final class SelfTest {
 
             // Let the game's opening animation settle, then photograph it.
             try? await Task.sleep(nanoseconds: 900_000_000)
+            // A 3D view marks itself data-drawn="no" until its first picture is on screen; give it time.
+            for _ in 0..<40 {
+                let waiting = await evaluate("!!document.querySelector('[data-drawn=\"no\"]')", in: webView) as? Bool
+                if waiting != true { break }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
             let folderURL = URL(fileURLWithPath: folder, isDirectory: true)
             await saveSnapshot(of: webView, to: folderURL.appendingPathComponent("\(game).png").path)
 

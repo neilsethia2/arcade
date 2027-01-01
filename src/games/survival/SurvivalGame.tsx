@@ -174,7 +174,11 @@ export function SurvivalGame() {
 
   useAnimationLoop((elapsed) => {
     if (phase === "garage") {
-      garage.current?.render(elapsed / 1000);
+      if (garage.current) {
+        garage.current.render(elapsed / 1000);
+        // Tell the Mac launch test the 3D preview has drawn.
+        if (garageCanvas.current && garageCanvas.current.dataset.drawn !== "yes") garageCanvas.current.dataset.drawn = "yes";
+      }
       return;
     }
     const current = world.current;
@@ -407,7 +411,7 @@ export function SurvivalGame() {
       <div className="sr sr--garage">
         <div className="sr-garage">
           <div className="sr-garage__stage">
-            <canvas ref={garageCanvas} className="sr-garage__canvas" />
+            <canvas ref={garageCanvas} className="sr-garage__canvas" data-drawn="no" />
             <button type="button" className="sr-garage__arrow sr-garage__arrow--left" aria-label="Previous car" onClick={() => setBrowsing((browsing + CARS.length - 1) % CARS.length)}>
               ‹
             </button>

@@ -36,13 +36,17 @@ Updated after every milestone. Three marks are used:
 
 Each game has its own look with a second look to choose, and keeps its rules separate from its screen so the rules are tested on their own.
 
-- [x] **Blockfall** (falling blocks). 39 rule tests: seven pieces, four rotations each, seven-bag dealing (each piece exactly 10 times in 70), next five, ghost, soft and hard drop scoring, wall kicks and refused rotations, half-second lock delay with a 15-move limit, line clears (100/300/500/800 x level), T-spin detection, back-to-back bonus, combos, a level every 10 lines, hold once per piece, game over, restart. Play-through: starts, moves, rotates, holds, pauses, plays to game over and saves a new best.
+- [x] **Tetris** (called Blockfall until 0.4.0). 39 rule tests: seven pieces, four rotations each, seven-bag dealing (each piece exactly 10 times in 70), next five, ghost, soft and hard drop scoring, wall kicks and refused rotations, half-second lock delay with a 15-move limit, line clears (100/300/500/800 x level), T-spin detection, back-to-back bonus, combos, a level every 10 lines, hold once per piece, game over, restart. Play-through: starts, moves, rotates, holds, pauses, plays to game over and saves a new best.
 - [x] **Snake**. 16 rule tests: movement, queued turns, no reversing (including two quick taps), growth, food never on the snake, speed-up with a floor, wall and self collisions, moving into the square the tail is leaving, classic and fast modes. Play-through: starts on an arrow key, dies on the wall with the right message, switches mode and look.
 - [x] **Minesweeper**. 19 rule tests: standard board sizes and mine counts, first click safe in 300 random games and opens an area, flood fill (including a 200x200 board), flags and counter, clicking a number to clear around it (and setting off a mine when a flag is wrong), win auto-flags, loss shows all mines and wrong flags. Play-through: beginner and expert boards, first click, flag, counter, plays to the end.
 - [x] **Tic Tac Toe**. 16 rule tests: every winning line, draws, easy plays anywhere, medium wins and blocks but can be beaten with a fork, hard checked against every possible game (going first and second) and never loses. Play-through: computer replies, two-player win, score board, six random games against Hard without a loss.
 - [x] All four open inside the real Mac app without errors (Mac launch test, every build since run 8)
 - [x] Pictures from the Mac launch test checked by eye. 0.3.0 showed two problems the Chrome tests could not: the page slid under the title bar, and each game's own typeface was overridden. Fixed in 0.3.1. 0.3.1 showed the Blockfall well running past the bottom of the window in WebKit. Fixed in 0.3.2 and checked at five window sizes from 940x640 to 1920x1200. In 0.3.2 all four games fit the window, use their own typefaces (Tic Tac Toe in real handwriting) and their own button colours.
-- [ ] Played on Neil's Mac: keyboard feel, sound, speed, the look of each game
+- [x] 0.3.2 played on Neil's Mac, 1 Jan 2027: Tetris, Minesweeper and Tic Tac Toe fine, design approved. Snake did not fit the window and needed scrolling.
+- [x] Neil's changes for 0.4.0: rename Blockfall to Tetris, replace the "tacky" rounded blocks with classic bevelled blocks in the standard colours, make the Snake food an apple, make sure every game comes out differently each time, make Snake fit. All done:
+  - Snake, Tic Tac Toe and Tetris are sized from the window, and all four games were checked to fit without scrolling at seven window sizes from 940x640 to 1728x1080
+  - 7 new randomness tests with real random numbers: 30 Tetris games all deal differently (also after restart), 20 Minesweeper boards per level all differ with the same first click, 20 Snake games put apples in different places, and the Tic Tac Toe computer varies its openings and replies on every level. The play-through also restarts Tetris and Minesweeper in the app and checks each game comes out different.
+- [ ] 0.4.0 played on Neil's Mac
 
 Completion requirement: all four games fully playable, not just visually complete. Met apart from the last item, which needs Neil's Mac.
 
@@ -66,6 +70,6 @@ Completion requirement: all four games fully playable, not just visually complet
 
 - The build is not signed with an Apple Developer ID, so macOS asks for **Open Anyway** once per downloaded copy. See [SIGNING.md](SIGNING.md).
 - The app is still called Safari Arcade even though Safari is no longer involved. The sidebar says "Arcade". Renaming the app itself is a small change if wanted.
-- The falling-blocks game is called Blockfall because the best-known name for it is a trademark.
+- "Tetris" is a trademark of The Tetris Company. Neil chose the name (1 Jan 2027) for this personal, private project. It would need changing before the app was ever shared publicly.
 - The handwriting fonts for Tic Tac Toe (Bradley Hand, Chalkboard SE, Marker Felt) come with macOS. Other systems fall back to a plain font, which only matters for the browser preview.
 - Players are not protected by passwords. Anyone at the Mac can switch to any player, which suits a family computer.

@@ -3,11 +3,13 @@ import { countPlay, myBest, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { Overlay, useAnimationLoop, useEscape, useKeys, useLookAway, useSharpCanvas, useSkin } from "../shared";
 import { BlocksEngine, COLS, HIDDEN_ROWS, SHAPES, VISIBLE_ROWS, type ClearInfo, type PieceType } from "./engine";
+import { PIECE_COLORS, bevelPolygons, bevelShades, drawBlock, svgPoints } from "./look";
 import "./blocks.css";
 
 /**
- * The Blockfall screen: draws the field, reads the keyboard and keeps
- * score on screen. All the rules live in engine.ts.
+ * The Tetris screen: draws the field, reads the keyboard and keeps score
+ * on screen. All the rules live in engine.ts, and the look of a block in
+ * look.ts.
  */
 
 type Phase = "ready" | "playing" | "paused" | "over";
@@ -15,29 +17,24 @@ type Phase = "ready" | "playing" | "paused" | "over";
 interface Palette {
   well: string;
   grid: string;
-  pieces: Record<PieceType, string>;
-  shine: number;
   ghost: number;
   flash: string;
 }
 
-// The colours are this game's own. Each look has one set.
+// The field behind the blocks for each look. The blocks themselves always
+// use the standard piece colours from look.ts.
 const PALETTES: Record<string, Palette> = {
   night: {
-    well: "#0c1130",
-    grid: "rgba(255, 255, 255, 0.05)",
-    pieces: { I: "#ff6b5e", O: "#3dd6a3", T: "#ffb547", S: "#4cb8ff", Z: "#ff7ab8", J: "#b6e04c", L: "#5b7cff" },
-    shine: 0.3,
-    ghost: 0.5,
+    well: "#0b0d16",
+    grid: "rgba(255, 255, 255, 0.055)",
+    ghost: 0.3,
     flash: "#ffffff",
   },
   daylight: {
-    well: "#ffffff",
-    grid: "rgba(25, 35, 70, 0.07)",
-    pieces: { I: "#f0563f", O: "#1fb287", T: "#f09a2a", S: "#2b93e0", Z: "#ec5796", J: "#86b62a", L: "#4863e6" },
-    shine: 0.34,
-    ghost: 0.6,
-    flash: "#1b2444",
+    well: "#eef0f4",
+    grid: "rgba(25, 35, 70, 0.08)",
+    ghost: 0.35,
+    flash: "#ffffff",
   },
 };
 
@@ -142,43 +139,36 @@ export function BlocksGame() {
 
     const block = (col: number, row: number, color: string) => {
       if (row < 0) return;
-      const inset = cell * 0.045;
-      const x = col * cell + inset;
-      const y = row * cell + inset;
-      const size = cell - inset * 2;
-      context.fillStyle = color;
-      context.beginPath();
-      context.roundRect(x, y, size, size, cell * 0.2);
-      context.fill();
-      // A soft highlight across the top gives each block a little depth.
-      context.fillStyle = `rgba(255, 255, 255, ${palette.shine})`;
-      context.beginPath();
-      context.roundRect(x + size * 0.14, y + size * 0.1, size * 0.72, size * 0.22, size * 0.11);
-      context.fill();
+      // A one-pixel gap between blocks keeps each one distinct.
+      const gap = Math.max(1, Math.round(cell * 0.03));
+      drawBlock(context, col * cell + gap, row * cell + gap, cell - gap * 2, color);
     };
 
     engine.visibleBoard.forEach((line, row) =>
       line.forEach((type, col) => {
-        if (type) block(col, row, palette.pieces[type]);
+        if (type) block(col, row, PIECE_COLORS[type]);
       }),
     );
 
     const active = engine.active;
     const ghost = engine.ghost;
     if (active && ghost && phaseRef.current !== "ready") {
-      context.strokeStyle = palette.pieces[active.type];
-      context.globalAlpha = palette.ghost;
-      context.lineWidth = Math.max(1.5, cell * 0.07);
+      // The ghost: a faint square where the piece will land.
+      const color = PIECE_COLORS[active.type];
+      const inset = cell * 0.06;
       for (const [x, y] of engine.cellsFor(ghost)) {
         const row = y - HIDDEN_ROWS;
         if (row < 0) continue;
-        const inset = cell * 0.12;
-        context.beginPath();
-        context.roundRect(x * cell + inset, row * cell + inset, cell - inset * 2, cell - inset * 2, cell * 0.16);
-        context.stroke();
+        context.globalAlpha = palette.ghost * 0.55;
+        context.fillStyle = color;
+        context.fillRect(x * cell + inset, row * cell + inset, cell - inset * 2, cell - inset * 2);
+        context.globalAlpha = palette.ghost * 2;
+        context.strokeStyle = color;
+        context.lineWidth = Math.max(1, cell * 0.06);
+        context.strokeRect(x * cell + inset * 1.5, row * cell + inset * 1.5, cell - inset * 3, cell - inset * 3);
       }
       context.globalAlpha = 1;
-      for (const [x, y] of engine.cellsFor(active)) block(x, y - HIDDEN_ROWS, palette.pieces[active.type]);
+      for (const [x, y] of engine.cellsFor(active)) block(x, y - HIDDEN_ROWS, color);
     }
 
     // A quick flash where rows were just cleared.
@@ -386,7 +376,7 @@ export function BlocksGame() {
         <div className="blocks__box">
           <h2 className="blocks__label">Hold</h2>
           <div className={`blocks__slot${hud.canHold ? "" : " blocks__slot--used"}`}>
-            {hud.held && <MiniPiece type={hud.held} color={palette.pieces[hud.held]} />}
+            {hud.held && <MiniPiece type={hud.held} />}
           </div>
         </div>
         <dl className="blocks__stats">
@@ -419,7 +409,7 @@ export function BlocksGame() {
           </div>
         )}
         {phase === "ready" && (
-          <Overlay title="Blockfall" note="Fill rows to clear them. The stack must not reach the top.">
+          <Overlay title="Tetris" note="Fill rows to clear them. The stack must not reach the top.">
             <button type="button" className="gbtn gbtn--primary" onClick={start}>
               Start <kbd>Space</kbd>
             </button>
@@ -457,7 +447,7 @@ export function BlocksGame() {
           <div className="blocks__queue">
             {[...hud.preview].map((type, index) => (
               <div className="blocks__slot blocks__slot--queue" key={index}>
-                <MiniPiece type={type as PieceType} color={palette.pieces[type as PieceType]} />
+                <MiniPiece type={type as PieceType} />
               </div>
             ))}
           </div>
@@ -468,7 +458,7 @@ export function BlocksGame() {
 }
 
 /** A small picture of one piece, for the Hold and Next boxes. */
-function MiniPiece({ type, color }: { type: PieceType; color: string }) {
+function MiniPiece({ type }: { type: PieceType }) {
   const cells = SHAPES[type][0];
   const xs = cells.map(([x]) => x);
   const ys = cells.map(([, y]) => y);
@@ -477,6 +467,8 @@ function MiniPiece({ type, color }: { type: PieceType; color: string }) {
   const width = Math.max(...xs) - minX + 1;
   const height = Math.max(...ys) - minY + 1;
   const unit = 10;
+  const color = PIECE_COLORS[type];
+  const shades = bevelShades(color);
 
   return (
     <svg
@@ -485,20 +477,18 @@ function MiniPiece({ type, color }: { type: PieceType; color: string }) {
       aria-label={`${type} piece`}
       role="img"
     >
-      {cells.map(([x, y]) => (
-        <g key={`${x}-${y}`}>
-          <rect x={(x - minX) * unit + 0.5} y={(y - minY) * unit + 0.5} width={unit - 1} height={unit - 1} rx="2" fill={color} />
-          <rect
-            x={(x - minX) * unit + 1.800}
-            y={(y - minY) * unit + 1.400}
-            width={unit - 3.600}
-            height="2"
-            rx="1"
-            fill="#ffffff"
-            opacity="0.3"
-          />
-        </g>
-      ))}
+      {cells.map(([x, y]) => {
+        const shapes = bevelPolygons((x - minX) * unit + 0.3, (y - minY) * unit + 0.3, unit - 0.6, 1.4);
+        return (
+          <g key={`${x}-${y}`}>
+            <polygon points={svgPoints(shapes.top)} fill={shades.top} />
+            <polygon points={svgPoints(shapes.left)} fill={shades.left} />
+            <polygon points={svgPoints(shapes.right)} fill={shades.right} />
+            <polygon points={svgPoints(shapes.bottom)} fill={shades.bottom} />
+            <polygon points={svgPoints(shapes.face)} fill={color} />
+          </g>
+        );
+      })}
     </svg>
   );
 }

@@ -45,18 +45,22 @@
 .snake {
   display: grid;
   place-items: center;
-  width: 100%;
-  height: 100%;
 }
 
-/* The body of the little device the screen sits in. */
+/*
+ * The body of the little device the screen sits in. Its size is worked out
+ * from the window: as tall as the window allows (minus the 52-pixel top bar
+ * and the stage's padding), up to 700 pixels, and never wider than the
+ * window. Sizing it from the window directly gives the same result in the
+ * Mac app (WebKit) and in other browsers, which disagreed about percentages.
+ */
 .snake__device {
+  --snake-height: min(700px, calc(100vh - 52px - 2 * var(--space-4)), calc((100vw - 2 * var(--space-4)) * 3.380 / 4));
   display: flex;
   flex-direction: column;
   gap: 10px;
-  height: min(100%, 700px);
-  max-width: 100%;
-  aspect-ratio: 4 / 3.380;
+  height: var(--snake-height);
+  width: calc(var(--snake-height) * 4 / 3.380);
   padding: 16px;
   border-radius: 26px;
   background: var(--snake-body);

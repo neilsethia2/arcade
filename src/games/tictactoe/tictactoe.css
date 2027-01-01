@@ -106,8 +106,9 @@
 
 .ttt__board {
   position: relative;
-  width: min(360px, calc(100vh - 380px), calc(100vw - 160px));
-  min-width: 200px;
+  /* Sized from the window so the whole sheet and score fit without scrolling. */
+  width: min(360px, calc(100vh - 404px), calc(100vw - 160px));
+  min-width: 190px;
   aspect-ratio: 1;
 }
 

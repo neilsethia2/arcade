@@ -1,5 +1,5 @@
 /**
- * Blockfall rules. No drawing and no keyboard handling happens here: this
+ * Tetris rules. No drawing and no keyboard handling happens here: this
  * file only knows the playing field, the pieces and the score, which is
  * what makes it possible to test every rule automatically (engine.test.ts).
  *

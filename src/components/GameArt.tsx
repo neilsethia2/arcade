@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PIECE_COLORS, bevelPolygons, bevelShades, svgPoints } from "../games/blocks/look";
 import type { GameId } from "../games/meta";
 
 /**
@@ -29,26 +30,32 @@ export function GameArt({ game, className, anchorBottom = false }: GameArtProps)
   );
 }
 
-/** A rounded block for the Blockfall picture. */
+/** A classic bevelled block for the Tetris picture, matching the game. */
 function Block({ x, y, color }: { x: number; y: number; color: string }) {
+  const shapes = bevelPolygons(x + 0.5, y + 0.5, BLOCK - 1, 3.4);
+  const shades = bevelShades(color);
   return (
     <g>
-      <rect x={x + 1} y={y + 1} width="22" height="22" rx="5" fill={color} />
-      <rect x={x + 4} y={y + 3.500} width="16" height="5" rx="2.500" fill="#ffffff" opacity="0.28" />
+      <polygon points={svgPoints(shapes.top)} fill={shades.top} />
+      <polygon points={svgPoints(shapes.left)} fill={shades.left} />
+      <polygon points={svgPoints(shapes.right)} fill={shades.right} />
+      <polygon points={svgPoints(shapes.bottom)} fill={shades.bottom} />
+      <polygon points={svgPoints(shapes.face)} fill={color} />
     </g>
   );
 }
 
 const BLOCK = 24;
-/** [column, row from the floor, colour] for the stack in the Blockfall picture. */
+const { I, O, T, S, Z, J, L } = PIECE_COLORS;
+/** [column, row from the floor, colour] for the stack in the Tetris picture. */
 const STACK: Array<[number, number, string]> = [
-  [0, 0, "#5b7cff"], [1, 0, "#5b7cff"], [2, 0, "#3dd6a3"], [3, 0, "#3dd6a3"], [4, 0, "#ff7ab8"],
-  [5, 0, "#ffb547"], [6, 0, "#ffb547"], [7, 0, "#ffb547"], [9, 0, "#b6e04c"], [10, 0, "#b6e04c"],
-  [11, 0, "#ff6b5e"], [12, 0, "#4cb8ff"],
-  [0, 1, "#5b7cff"], [2, 1, "#3dd6a3"], [3, 1, "#3dd6a3"], [4, 1, "#ff7ab8"], [5, 1, "#ff7ab8"],
-  [6, 1, "#ffb547"], [9, 1, "#b6e04c"], [11, 1, "#ff6b5e"], [12, 1, "#4cb8ff"],
-  [0, 2, "#5b7cff"], [4, 2, "#ff7ab8"], [9, 2, "#b6e04c"], [11, 2, "#ff6b5e"], [12, 2, "#4cb8ff"],
-  [11, 3, "#ff6b5e"], [12, 3, "#4cb8ff"],
+  [0, 0, J], [1, 0, J], [2, 0, S], [3, 0, S], [4, 0, Z],
+  [5, 0, O], [6, 0, O], [7, 0, L], [9, 0, I], [10, 0, T],
+  [11, 0, T], [12, 0, T],
+  [0, 1, J], [2, 1, S], [3, 1, L], [4, 1, Z], [5, 1, Z],
+  [6, 1, O], [9, 1, I], [11, 1, T], [12, 1, L],
+  [0, 2, J], [4, 2, L], [9, 2, I], [11, 2, L], [12, 2, L],
+  [9, 3, I], [12, 3, L],
 ];
 
 /** Squares of the snake in the Snake picture, as [column, row] on a 16px grid. */
@@ -68,8 +75,8 @@ const ART: Record<GameId, ReactNode> = {
     <>
       <defs>
         <linearGradient id="art-blocks-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#141a3a" />
-          <stop offset="1" stopColor="#090c1c" />
+          <stop offset="0" stopColor="#151827" />
+          <stop offset="1" stopColor="#0b0d16" />
         </linearGradient>
       </defs>
       <rect width="320" height="200" fill="url(#art-blocks-bg)" />
@@ -79,22 +86,22 @@ const ART: Record<GameId, ReactNode> = {
       {Array.from({ length: 9 }, (_, i) => (
         <line key={`h${i}`} x1="0" y1={8 + i * BLOCK} x2="320" y2={8 + i * BLOCK} stroke="#ffffff" opacity="0.045" />
       ))}
-      {/* A piece on its way down, with a faint outline of where it will land. */}
-      {[[7, 5], [8, 5], [8, 4], [8, 3]].map(([c, r]) => (
-        <Block key={`f${c}-${r}`} x={4 + c * BLOCK} y={200 - 8 - (r + 3) * BLOCK} color="#ffb547" />
+      {/* A T piece on its way down, with a faint outline of where it will land. */}
+      {[[6, 5], [7, 5], [8, 5], [7, 6]].map(([c, r]) => (
+        <Block key={`f${c}-${r}`} x={4 + c * BLOCK} y={200 - 8 - (r + 1) * BLOCK} color={T} />
       ))}
-      {[[7, 2], [8, 2], [8, 1], [8, 0]].map(([c, r]) => (
+      {[[6, 2], [7, 2], [8, 2], [7, 3]].map(([c, r]) => (
         <rect
           key={`g${c}-${r}`}
-          x={4 + c * BLOCK + 2}
-          y={200 - 8 - (r + 1) * BLOCK + 2}
-          width="20"
-          height="20"
-          rx="4"
-          fill="none"
-          stroke="#ffb547"
+          x={4 + c * BLOCK + 2.500}
+          y={200 - 8 - (r + 1) * BLOCK + 2.500}
+          width={BLOCK - 5}
+          height={BLOCK - 5}
+          fill={T}
+          fillOpacity="0.16"
+          stroke={T}
           strokeWidth="1.500"
-          opacity="0.45"
+          strokeOpacity="0.55"
         />
       ))}
       {STACK.map(([c, r, color]) => (
@@ -125,10 +132,11 @@ const ART: Record<GameId, ReactNode> = {
           opacity={i === SNAKE_BODY.length - 1 ? 1 : 0.86}
         />
       ))}
-      {/* Food: a small plus shape. */}
-      <g fill="#1f2a1c">
-        <rect x={17 * 16 + 5.500} y={7 * 16 + 1.500} width="5" height="13" rx="1" />
-        <rect x={17 * 16 + 1.500} y={7 * 16 + 5.500} width="13" height="5" rx="1" />
+      {/* Food: a small apple. */}
+      <g transform={`translate(${17 * 16} ${7 * 16})`} fill="#1f2a1c">
+        <path d="M8 4.500c-1.400-1.200-5.500-1.300-5.900 3-.300 3.300 2 6.700 3.600 6.800 1 .100 1.500-.500 2.300-.500s1.300.600 2.300.500c1.600-.100 3.900-3.500 3.600-6.800-.400-4.300-4.500-4.200-5.900-3z" />
+        <path d="M7.600 4.300c.100-1.300.500-2.300 1.300-3" stroke="#1f2a1c" strokeWidth="1.200" strokeLinecap="round" fill="none" />
+        <path d="M9 2.300c1.300-1 2.800-1 3.600-.500-.700 1.100-2.200 1.500-3.600.500z" />
       </g>
       <rect x="10" y="10" width="300" height="180" rx="6" fill="none" stroke="#1f2a1c" strokeWidth="2" opacity="0.5" />
     </>

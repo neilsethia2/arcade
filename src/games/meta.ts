@@ -41,7 +41,7 @@ export interface GameMeta {
 export const GAMES: Record<GameId, GameMeta> = {
   blocks: {
     id: "blocks",
-    name: "Blockfall",
+    name: "Tetris",
     tagline: "Stack, clear, speed up.",
     boards: [
       { key: "score", label: "High score", order: "high", unit: "points" },

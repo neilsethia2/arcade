@@ -10,12 +10,14 @@ The project is built in milestones. See [docs/CHECKLIST.md](docs/CHECKLIST.md) f
 
 | Game | What it is | Looks |
 | --- | --- | --- |
-| Blockfall | The classic falling-blocks puzzle: seven pieces, hold, next five, ghost piece, wall kicks, T-spins, combos, back-to-back bonuses and levels | Night, Daylight |
-| Snake | Eat, grow, avoid the walls and yourself. Classic and Fast speeds | Pocket LCD, Neon |
+| Tetris | Seven pieces in classic bevelled blocks, hold, next five, ghost piece, wall kicks, T-spins, combos, back-to-back bonuses and levels | Night, Daylight |
+| Snake | Eat apples, grow, avoid the walls and yourself. Classic and Fast speeds | Pocket LCD, Neon |
 | Minesweeper | Beginner, Intermediate and Expert boards, safe first click, flags, clicking numbers to clear around them, best times | Slate, Midnight |
 | Tic Tac Toe | Against the computer (Easy, Medium, or Hard, which never loses) or two players on one Mac | Notebook, Chalkboard |
 
-Blockfall is the arcade's own version of the falling-blocks game. The best-known version's name is a trademark, so it is not used here.
+Every game comes out differently each time: Tetris shuffles its pieces, Minesweeper lays new mines, Snake puts each apple in a random spot, and the Tic Tac Toe computer varies its moves. Tests check this on every build.
+
+"Tetris" is a trademark of The Tetris Company. This is a personal project for private use and is not for distribution.
 
 **Players.** The first time the app opens it asks who is playing. Anyone can add themselves from the button at the bottom left, and switch to another player there. Each player has their own theme, sound setting, game looks, favourites and scores.
 
@@ -64,7 +66,8 @@ src/
   games/
     meta.ts          Names, score tables, looks and controls for every game
     shared.tsx       The frame around every game and its pause/game-over panel
-    blocks/          Blockfall: engine.ts (rules), BlocksGame.tsx (screen), blocks.css (look)
+    blocks/          Tetris: engine.ts (rules), look.ts (how a block is drawn), BlocksGame.tsx (screen), blocks.css
+    randomness.test.ts  Checks that every game comes out differently each time
     snake/           Same layout for each game
     minesweeper/
     tictactoe/
@@ -83,7 +86,7 @@ Each game keeps its rules (`engine.ts`) separate from its screen, so the rules c
 
 Every push to `main` is built on a Mac by GitHub Actions. The build:
 
-1. type-checks the code and runs the 135 automated tests of the game rules and player data
+1. type-checks the code and runs the 142 automated tests of the game rules, player data and randomness
 2. builds the web app and the Mac app (for both Apple silicon and Intel Macs)
 3. checks the finished app's contents
 4. launches the app twice with a test player. Both times the page must load without errors and save through the app, and the saved launch count must go from 1 to 2. On the second launch it opens each of the four games and saves a picture of each.

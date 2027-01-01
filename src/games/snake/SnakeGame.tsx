@@ -29,6 +29,13 @@ const KEY_DIRECTIONS: Record<string, Direction> = {
   d: "right",
 };
 
+/** The apple, drawn on a 16 by 16 grid and scaled to fit one square. */
+const APPLE_BODY = new Path2D(
+  "M8 4.500c-1.400-1.200-5.500-1.300-5.900 3-.300 3.300 2 6.700 3.600 6.800 1 .100 1.500-.500 2.300-.500s1.300.600 2.300.500c1.600-.100 3.900-3.500 3.600-6.800-.400-4.300-4.500-4.200-5.900-3z",
+);
+const APPLE_STEM = new Path2D("M7.600 4.300c.100-1.300.500-2.300 1.300-3");
+const APPLE_LEAF = new Path2D("M9 2.300c1.300-1 2.800-1 3.600-.500-.700 1.100-2.200 1.500-3.600.500z");
+
 /** Score as four digits with leading zeros, like a small LCD counter. */
 const digits = (value: number) => String(value).padStart(4, "0");
 
@@ -104,25 +111,28 @@ export function SnakeGame() {
       context.globalAlpha = 1;
     }
 
-    // Food. On the LCD it is a small plus; in neon it is a glowing dot that pulses.
+    // Food: an apple. Dark on the LCD; red with a green leaf, glowing and
+    // gently pulsing, in neon.
     const { x: foodX, y: foodY } = engine.food;
+    const pulse = neon ? 1 + Math.sin(clock.current / 180) * 0.06 : 1;
+    context.save();
+    context.translate(left + (foodX + 0.5) * cell, top + (foodY + 0.5) * cell);
+    context.scale((cell / 16) * pulse, (cell / 16) * pulse);
+    context.translate(-8, -8);
     if (neon) {
-      const pulse = 0.82 + Math.sin(clock.current / 180) * 0.12;
-      context.shadowColor = "#ff4f9a";
-      context.shadowBlur = cell * 0.9;
-      context.fillStyle = "#ff4f9a";
-      context.beginPath();
-      context.arc(left + (foodX + 0.5) * cell, top + (foodY + 0.5) * cell, cell * 0.3 * pulse, 0, Math.PI * 2);
-      context.fill();
-      context.shadowBlur = 0;
-    } else {
-      const third = cell / 3;
-      const originX = left + foodX * cell;
-      const originY = top + foodY * cell;
-      context.fillStyle = "#1f2a1c";
-      context.fillRect(originX + third, originY + gap, third, cell - gap * 2);
-      context.fillRect(originX + gap, originY + third, cell - gap * 2, third);
+      context.shadowColor = "#ff4d5e";
+      context.shadowBlur = cell * 0.8;
     }
+    context.fillStyle = neon ? "#ff4d5e" : "#1f2a1c";
+    context.fill(APPLE_BODY);
+    context.shadowBlur = 0;
+    context.strokeStyle = neon ? "#c9a27a" : "#1f2a1c";
+    context.lineWidth = 1.2;
+    context.lineCap = "round";
+    context.stroke(APPLE_STEM);
+    context.fillStyle = neon ? "#39ff88" : "#1f2a1c";
+    context.fill(APPLE_LEAF);
+    context.restore();
   }, [skin]);
 
   const canvasRef = useSharpCanvas(draw);
@@ -249,7 +259,7 @@ export function SnakeGame() {
         <div className="snake__screen">
           <canvas ref={canvasRef} className="snake__canvas" aria-label="Playing field" />
           {phase === "ready" && (
-            <Overlay title="Snake" note="Press an arrow key to set off.">
+            <Overlay title="Snake" note="Press an arrow key to set off. Eat the apples to grow.">
               <button
                 type="button"
                 className="gbtn gbtn--primary"

@@ -1,7 +1,7 @@
 /*
- * Blockfall's own look: a tall glowing well at night, with the numbers set
- * in a monospaced face like an old arcade readout. "Daylight" is the same
- * layout on paper white.
+ * Tetris's own look: classic bevelled blocks in a dark well, with the
+ * numbers set in a monospaced face like an old arcade readout. "Daylight"
+ * is the same layout on a light background.
  */
 
 .game-screen--blocks {
@@ -14,11 +14,11 @@
   --g-muted: rgba(220, 226, 255, 0.58);
   --g-panel: rgba(255, 255, 255, 0.06);
   --g-panel-border: rgba(160, 176, 255, 0.18);
-  --g-accent: #ffb547;
-  --g-on-accent: #1a1204;
+  --g-accent: #2fc6ee;
+  --g-on-accent: #041a21;
   --g-overlay-scrim: rgba(6, 8, 26, 0.72);
   --g-overlay-panel: #121738;
-  --blocks-glow: 0 0 0 1px rgba(160, 176, 255, 0.25), 0 0 60px rgba(76, 110, 255, 0.28);
+  --blocks-glow: 0 0 0 2px rgba(160, 176, 255, 0.28), 0 0 50px rgba(47, 198, 238, 0.16);
 }
 
 .game-screen--blocks[data-skin="daylight"] {
@@ -51,7 +51,7 @@
   position: relative;
   height: min(728px, calc(100vh - 52px - 2 * var(--space-4)));
   aspect-ratio: 1 / 2;
-  border-radius: 14px;
+  border-radius: 4px;
   overflow: hidden;
   box-shadow: var(--blocks-glow);
 }

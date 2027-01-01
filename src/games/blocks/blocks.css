@@ -34,6 +34,49 @@
   --blocks-glow: 0 0 0 1px rgba(27, 36, 68, 0.14), 0 18px 40px rgba(27, 36, 68, 0.16);
 }
 
+/*
+ * "Classic": the 8-bit home-console look. Black background, grey frames,
+ * chunky pixel blocks whose colours change with every level.
+ */
+.game-screen--blocks[data-skin="classic"] {
+  --g-bg: #000000;
+  --g-fg: #fcfcfc;
+  --g-muted: rgba(252, 252, 252, 0.62);
+  --g-panel: #000000;
+  --g-panel-border: #7c7c7c;
+  --g-accent: #fcfcfc;
+  --g-on-accent: #000000;
+  --g-overlay-scrim: rgba(0, 0, 0, 0.7);
+  --g-overlay-panel: #000000;
+  --blocks-glow: 0 0 0 4px #7c7c7c;
+}
+
+.game-screen--blocks[data-skin="classic"] .blocks__well {
+  border-radius: 0;
+}
+
+.game-screen--blocks[data-skin="classic"] .blocks__box,
+.game-screen--blocks[data-skin="classic"] .blocks__stats {
+  border: 4px solid #7c7c7c;
+  border-radius: 0;
+  background: #000000;
+}
+
+.game-screen--blocks[data-skin="classic"] .blocks__label,
+.game-screen--blocks[data-skin="classic"] .blocks__stats dt {
+  color: #fcfcfc;
+  letter-spacing: 0.14em;
+}
+
+.game-screen--blocks[data-skin="classic"] .blocks__mini {
+  image-rendering: pixelated;
+}
+
+.game-screen--blocks[data-skin="classic"] .game-overlay__panel {
+  border: 4px solid #7c7c7c;
+  border-radius: 0;
+}
+
 .blocks {
   display: flex;
   align-items: flex-start;

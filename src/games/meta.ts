@@ -69,6 +69,7 @@ export const GAMES: Record<GameId, GameMeta> = {
       { key: "lines", label: "Most lines", order: "high", unit: "points" },
     ],
     skins: [
+      { id: "classic", label: "Classic" },
       { id: "night", label: "Night" },
       { id: "daylight", label: "Daylight" },
     ],
@@ -114,6 +115,7 @@ export const GAMES: Record<GameId, GameMeta> = {
       { key: "expert", label: "Expert", order: "low", unit: "seconds" },
     ],
     skins: [
+      { id: "classic", label: "Classic" },
       { id: "slate", label: "Slate" },
       { id: "midnight", label: "Midnight" },
     ],

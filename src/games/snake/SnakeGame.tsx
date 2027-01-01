@@ -77,14 +77,21 @@ export function SnakeGame() {
     const square = (x: number, y: number, inset = gap) =>
       [left + x * cell + inset, top + y * cell + inset, cell - inset * 2, cell - inset * 2] as const;
 
-    // The resting dots of the screen: every square faintly visible.
-    context.fillStyle = neon ? "rgba(57, 255, 136, 0.045)" : "rgba(31, 42, 28, 0.06)";
-    for (let y = 0; y < ROWS; y++) {
-      for (let x = 0; x < COLS; x++) {
-        context.beginPath();
-        context.roundRect(...square(x, y), cell * 0.12);
-        context.fill();
+    if (neon) {
+      // The resting dots of the screen: every square faintly visible.
+      context.fillStyle = "rgba(57, 255, 136, 0.045)";
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          context.beginPath();
+          context.roundRect(...square(x, y), cell * 0.12);
+          context.fill();
+        }
       }
+    } else {
+      // A phone screen's fine lines, barely there.
+      context.fillStyle = "rgba(31, 42, 28, 0.035)";
+      const line = Math.max(1, Math.round(cell / 8));
+      for (let y = top; y < top + cell * ROWS; y += line * 2) context.fillRect(left, y, cell * COLS, line);
     }
 
     const dead = engine.status === "over";
@@ -93,27 +100,64 @@ export function SnakeGame() {
 
     if (!hidden) {
       const length = engine.snake.length;
-      engine.snake.forEach((part, index) => {
-        if (neon) {
+      if (!neon) {
+        // The phone look: square blocks joined into one body, each with two light pixels, and an eye on the head.
+        const unit = cell / 8;
+        const ink = "#1f2a1c";
+        engine.snake.forEach((part, index) => {
+          const x = left + part.x * cell;
+          const y = top + part.y * cell;
+          context.fillStyle = ink;
+          context.fillRect(x + unit, y + unit, cell - unit * 2, cell - unit * 2);
+          const next = engine.snake[index + 1];
+          if (next && Math.abs(next.x - part.x) + Math.abs(next.y - part.y) === 1) {
+            // Fill the gap towards the next block so the body reads as one line.
+            const bx = Math.min(part.x, next.x);
+            const by = Math.min(part.y, next.y);
+            if (next.x !== part.x) context.fillRect(left + bx * cell + cell - unit, y + unit * 2, unit * 2, cell - unit * 4);
+            else context.fillRect(x + unit * 2, top + by * cell + cell - unit, cell - unit * 4, unit * 2);
+          }
+          context.fillStyle = "#a9b89a";
+          if (index === 0) {
+            const dir = engine.direction;
+            const ex = dir === "left" ? 2 : dir === "right" ? 5 : 3;
+            const ey = dir === "up" ? 2 : dir === "down" ? 5 : 3;
+            context.fillRect(x + ex * unit, y + ey * unit, unit, unit);
+          } else {
+            context.fillRect(x + unit * 3, y + unit * 3, unit, unit);
+            context.fillRect(x + unit * 5, y + unit * 5, unit, unit);
+          }
+        });
+      }
+      if (neon) {
+        engine.snake.forEach((part, index) => {
           const fade = 1 - (index / length) * 0.55;
           context.shadowColor = "#39ff88";
           context.shadowBlur = index === 0 ? cell * 0.9 : cell * 0.45;
           context.fillStyle = `rgba(57, 255, 136, ${fade})`;
-        } else {
-          context.fillStyle = "#1f2a1c";
-          context.globalAlpha = index === 0 ? 1 : 0.88;
-        }
-        context.beginPath();
-        context.roundRect(...square(part.x, part.y, index === 0 ? Math.max(1, gap - 1) : gap), cell * (neon ? 0.3 : 0.14));
-        context.fill();
-      });
+          context.beginPath();
+          context.roundRect(...square(part.x, part.y, index === 0 ? Math.max(1, gap - 1) : gap), cell * 0.3);
+          context.fill();
+        });
+      }
       context.shadowBlur = 0;
       context.globalAlpha = 1;
     }
 
-    // Food: an apple. Dark on the LCD; red with a green leaf, glowing and
-    // gently pulsing, in neon.
+    // Food: an apple. On the phone screen it is a little pixel apple; in
+    // neon it is red with a green leaf, glowing and gently pulsing.
     const { x: foodX, y: foodY } = engine.food;
+    if (!neon) {
+      const unit = cell / 8;
+      const apple = ["....#...", "...#....", ".##.##..", "#######.", "#######.", "#######.", ".#####..", "..#.#..."];
+      context.fillStyle = "#1f2a1c";
+      apple.forEach((row, r) =>
+        [...row].forEach((pixel, c) => {
+          if (pixel === "#") context.fillRect(left + foodX * cell + (c + 0.5) * unit, top + foodY * cell + (r + 0.5) * unit, unit, unit);
+        }),
+      );
+      return;
+    }
     const pulse = neon ? 1 + Math.sin(clock.current / 180) * 0.06 : 1;
     context.save();
     context.translate(left + (foodX + 0.5) * cell, top + (foodY + 0.5) * cell);

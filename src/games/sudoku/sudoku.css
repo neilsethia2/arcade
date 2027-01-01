@@ -57,7 +57,7 @@
 }
 
 .sudoku {
-  --sdk-size: min(468px, calc(100vh - 260px), calc(100vw - 420px));
+  --sdk-size: min(468px, calc(100vh - 290px), calc(100vw - 420px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -279,7 +279,7 @@
 }
 
 .sudoku__message {
-  min-height: 84px;
+  min-height: 64px;
   color: var(--g-fg);
   font-family: var(--g-font);
   font-size: 14px;

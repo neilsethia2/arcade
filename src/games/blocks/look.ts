@@ -104,3 +104,77 @@ export function drawBlock(context: CanvasRenderingContext2D, x: number, y: numbe
 export function svgPoints(points: number[][]): string {
   return points.map(([px, py]) => `${px},${py}`).join(" ");
 }
+
+// ---------- The "Classic" 8-bit look ----------
+
+/**
+ * In the Classic look each level has its own pair of colours, and every
+ * piece is drawn in one of three block styles: outlined with a white
+ * centre, solid dark, or solid light. Each block is an 8 by 8 grid of
+ * chunky pixels with a small shine in the top corner.
+ */
+export const RETRO_LEVEL_COLORS: Array<[string, string]> = [
+  ["#1c5cf2", "#4cc4fc"],
+  ["#12a12a", "#a8ee2c"],
+  ["#c42fc0", "#f58af0"],
+  ["#1c5cf2", "#58d854"],
+  ["#d81f5a", "#5ef0a0"],
+  ["#2fb4a8", "#7a8cff"],
+  ["#e84018", "#8a8a8a"],
+  ["#7048f0", "#b0203a"],
+  ["#1c5cf2", "#e84018"],
+  ["#e84018", "#f4a848"],
+];
+
+const RETRO_STYLE: Record<PieceType, 0 | 1 | 2> = { I: 0, T: 0, O: 0, J: 1, S: 1, L: 2, Z: 2 };
+
+export function retroColors(level: number): [string, string] {
+  return RETRO_LEVEL_COLORS[(Math.max(1, level) - 1) % RETRO_LEVEL_COLORS.length];
+}
+
+/** Draws one Classic-look block: `size` is the full cell, including the one-pixel black gap. */
+export function drawRetroBlock(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  type: PieceType,
+  level: number,
+): void {
+  const [dark, light] = retroColors(level);
+  const px = size / 8;
+  const style = RETRO_STYLE[type];
+  const rect = (col: number, row: number, w: number, h: number, color: string) => {
+    context.fillStyle = color;
+    context.fillRect(Math.round(x + col * px), Math.round(y + row * px), Math.ceil(w * px), Math.ceil(h * px));
+  };
+  if (style === 0) {
+    rect(0, 0, 7, 7, dark);
+    rect(1, 1, 5, 5, "#fcfcfc");
+    rect(0, 0, 1, 1, "#fcfcfc");
+  } else {
+    rect(0, 0, 7, 7, style === 1 ? dark : light);
+    rect(0, 0, 1, 1, "#fcfcfc");
+    rect(1, 1, 2, 1, "#fcfcfc");
+    rect(1, 2, 1, 1, "#fcfcfc");
+  }
+}
+
+/** The same Classic block as SVG squares, for the Hold and Next boxes. */
+export function retroBlockRects(type: PieceType, level: number): Array<{ x: number; y: number; w: number; h: number; fill: string }> {
+  const [dark, light] = retroColors(level);
+  const style = RETRO_STYLE[type];
+  if (style === 0) {
+    return [
+      { x: 0, y: 0, w: 7, h: 7, fill: dark },
+      { x: 1, y: 1, w: 5, h: 5, fill: "#fcfcfc" },
+      { x: 0, y: 0, w: 1, h: 1, fill: "#fcfcfc" },
+    ];
+  }
+  return [
+    { x: 0, y: 0, w: 7, h: 7, fill: style === 1 ? dark : light },
+    { x: 0, y: 0, w: 1, h: 1, fill: "#fcfcfc" },
+    { x: 1, y: 1, w: 2, h: 1, fill: "#fcfcfc" },
+    { x: 1, y: 2, w: 1, h: 1, fill: "#fcfcfc" },
+  ];
+}

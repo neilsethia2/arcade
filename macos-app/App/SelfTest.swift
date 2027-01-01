@@ -25,7 +25,7 @@ final class SelfTest {
     }
 
     /// The games to open during the tour. Must match GAME_IDS in src/games/meta.ts.
-    private static let games = ["blocks", "snake", "minesweeper", "tictactoe"]
+    private static let games = ["blocks", "snake", "pacman", "dino", "minesweeper", "sudoku", "tictactoe", "dots", "blackjack"]
 
     /// Runs before the page's own scripts and records anything that goes
     /// wrong: script errors, files that fail to load, rejected promises.

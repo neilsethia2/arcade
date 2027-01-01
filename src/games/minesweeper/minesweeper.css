@@ -61,6 +61,160 @@
   --ms-8: #8d99ad;
 }
 
+/*
+ * "Classic": the grey, raised squares of the desktop game from the 1990s,
+ * with red number counters and a face for a new-game button.
+ */
+.game-screen--minesweeper[data-skin="classic"] {
+  --g-font: var(--font-ui);
+  --g-bg: #008080;
+  --g-fg: #000000;
+  --g-muted: rgba(255, 255, 255, 0.85);
+  --g-panel: rgba(255, 255, 255, 0.16);
+  --g-panel-border: rgba(255, 255, 255, 0.3);
+  --g-accent: #c0c0c0;
+  --g-on-accent: #000000;
+  --ms-surface: #c0c0c0;
+  --ms-covered: #c0c0c0;
+  --ms-covered-hover: #c0c0c0;
+  --ms-open: #c0c0c0;
+  --ms-flag: #ff0000;
+  --ms-mine: #000000;
+  --ms-exploded: #ff0000;
+  --ms-1: #0000ff;
+  --ms-2: #008000;
+  --ms-3: #ff0000;
+  --ms-4: #000080;
+  --ms-5: #800000;
+  --ms-6: #008080;
+  --ms-7: #000000;
+  --ms-8: #808080;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .game-bar,
+.game-screen--minesweeper[data-skin="classic"] .mines__top {
+  color: #ffffff;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__best {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__panel {
+  padding: 8px;
+  border: 3px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  border-radius: 0;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.mines__hud--classic {
+  margin-bottom: 8px;
+  padding: 5px 6px;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+}
+
+.mines__hud--classic .led {
+  justify-self: start;
+}
+
+.mines__hud--classic .led:last-child {
+  justify-self: end;
+}
+
+.led {
+  display: inline-flex;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  background: #000000;
+}
+
+.led__digit {
+  width: 15px;
+  height: 26px;
+}
+
+.led__on {
+  fill: #ff1a0a;
+}
+
+.led__off {
+  fill: #3c0000;
+}
+
+.mines__face {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 3px solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  border-radius: 0;
+  background: #c0c0c0;
+}
+
+.mines__face:active {
+  border-color: #808080 #ffffff #ffffff #808080;
+}
+
+.face {
+  width: 26px;
+  height: 26px;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__board {
+  gap: 0;
+  border: 3px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__cell {
+  border: calc(var(--ms-cell) * 0.1) solid;
+  border-color: #ffffff #808080 #808080 #ffffff;
+  border-radius: 0;
+  box-shadow: none;
+  font-family: Tahoma, Verdana, "Segoe UI", sans-serif;
+  font-weight: 800;
+  font-size: calc(var(--ms-cell) * 0.58);
+  transition: none;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__cell:active {
+  transform: none !important;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__cell--open {
+  border: 0;
+  border-right: 1px solid #808080;
+  border-bottom: 1px solid #808080;
+  animation: none;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__cell--flagged {
+  color: #000000;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__cell--exploded {
+  background: #ff0000;
+  animation: none;
+}
+
+.game-screen--minesweeper[data-skin="classic"].game-screen .mines--won .mines__cell--flagged {
+  background: #c0c0c0;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines--won .mines__flag {
+  fill: #ff0000;
+}
+
+.game-screen--minesweeper[data-skin="classic"] .mines__message {
+  color: #ffffff;
+}
+
 .mines {
   display: flex;
   flex-direction: column;

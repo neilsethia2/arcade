@@ -21,6 +21,8 @@
 set -euo pipefail
 
 APP="${1:?Usage: self-test.sh <path to .app> [output folder]}"
+# Every game, in the order of GAME_IDS in src/games/meta.ts (a unit test checks they match).
+ARCADE_GAMES="blocks snake pacman dino minesweeper sudoku tictactoe dots blackjack"
 OUT="${2:-build/self-test}"
 EXECUTABLE="${APP}/Contents/MacOS/Safari Arcade"
 LIMIT_SECONDS=90
@@ -103,14 +105,14 @@ run_once() {
   if [ -n "${tour}" ]; then
     local games
     games="$(plutil -extract toured json -o - "${result}" 2>/dev/null || echo "[]")"
-    for game in blocks snake minesweeper tictactoe; do
+    for game in ${ARCADE_GAMES}; do
       case "${games}" in
         *"\"${game}\""*) ;;
         *) fail "launch ${number}: the ${game} game was not opened during the tour (toured: ${games})" ;;
       esac
       [ -s "${tour}/${game}.png" ] || fail "launch ${number}: no picture was saved of the ${game} game"
     done
-    echo "ok: all four games opened in the app without errors"
+    echo "ok: all $(echo ${ARCADE_GAMES} | wc -w | tr -d ' ') games opened in the app without errors"
   fi
 }
 

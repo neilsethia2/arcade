@@ -50,6 +50,25 @@ Each game has its own look with a second look to choose, and keeps its rules sep
 
 Completion requirement: all four games fully playable, not just visually complete. Met apart from the last item, which needs Neil's Mac.
 
+## Milestone 3b: Five more games (0.5.0)
+
+Neil's plan of 1 Jan 2027: the easiest four new games plus Pac-Man, and the first games pulled closer to the originals. Real names, original characters. The action plan is a separate doc.
+
+- [x] **Look previews** sent to Neil before building (pictures of all five new games and the reworked classics).
+- [x] **Shared pixel kit**: sprites written as text in code, an original 5x7 arcade font, a fixed-step game loop (60 steps a second whatever the screen), whole-number scaling so pixels stay square, original chip-style sounds and a looping siren.
+- [x] **Dots and Boxes**. 19 rule tests: line numbering, boxes claimed with an extra turn, double boxes, draws, safe and capturing lines, chain and loop detection, chain-control counting, Medium never gives a box away while a safe line exists, Hard beats Easy 27 times or more in 30 and beats Medium more than twice as often as it loses on 5x5, and thinks fast on 7x7. Play-through: a whole 3x3 game against the computer.
+- [x] **Blackjack**. 23 rule tests: totals and soft hands, six-deck shoe, dealer stands on soft 17, wins, 3 to 2 blackjacks, pushes, busts, dealer peeking, insurance, doubling, splitting (and split aces), reshuffling, top-ups, and 300 random rounds where no chips appear or vanish. Play-through: bet, deal, play, get paid, chips kept after reopening.
+- [x] **Sudoku**. 15 tests: every puzzle made has exactly one answer, all four difficulties are made in well under a second and hit their grade most of the time, hints are always right, a famous hard puzzle grades as Expert. Play-through: hints carry a puzzle to the end, and a hinted finish is not recorded as a best time.
+- [x] **Chrome Dino**. 12 rule tests: jump, short hop, duck, crashing, clearing cacti at the starting and top speeds, running under high birds and ducking middle ones, speed-up, score flashes, night at 700, obstacle gaps always leave room to land. Play-through: start, crash, score saved.
+- [x] **Pac-Man**. 22 rule tests: maze, READY!, moving and turning, walls, turning round, power pellets, 200/400/800/1600 for chasers, fright shortening with levels, lives, game over, next level, extra life, each chaser's target (including the pink one's up-and-left quirk), scatter corners, 90 seconds of play with everyone staying in the corridors and eaten chasers getting home. Play-through: start, steer, pause.
+- [x] **Classic looks** for Tetris (8-bit blocks whose colours change each level), Minesweeper (grey raised squares, red counters, face button) and Snake's Pocket LCD (joined blocks and a pixel apple, as on a phone). Tic Tac Toe unchanged, as Neil asked.
+- [x] **Home screen** in three shelves: Arcade classics, Puzzles, Board and card games.
+- [x] Randomness tests for all five new games. All nine games fit without scrolling at seven window sizes from 940x640 to 1728x1080.
+- [x] A test checks the Mac launch tour covers exactly the games in the app.
+- [ ] 0.5.0 played on Neil's Mac
+
+Next, as agreed: a Windows version of the app and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows), then Space Invaders, Galaga, slither.io and Street Fighter II, then Crazy Taxi with the other 3D games.
+
 ## Milestone 4: Survival Race (3D)
 
 - [ ] Not started. On hold at Neil's request (16 Nov 2026) until the four classic games are settled.
@@ -70,6 +89,7 @@ Completion requirement: all four games fully playable, not just visually complet
 
 - The build is not signed with an Apple Developer ID, so macOS asks for **Open Anyway** once per downloaded copy. See [SIGNING.md](SIGNING.md).
 - The app is still called Safari Arcade even though Safari is no longer involved. The sidebar says "Arcade". Renaming the app itself is a small change if wanted.
-- "Tetris" is a trademark of The Tetris Company. Neil chose the name (1 Jan 2027) for this personal, private project. It would need changing before the app was ever shared publicly.
+- "Tetris", "Pac-Man" and "Chrome" are trademarks of The Tetris Company, Bandai Namco and Google. Neil chose the real names (1 Jan 2027) for this personal, private project. They would need changing before the app was ever shared publicly.
+- Neil asked for exact copies of the original characters. They are drawn as original characters in the same style instead, since the originals belong to their owners.
 - The handwriting fonts for Tic Tac Toe (Bradley Hand, Chalkboard SE, Marker Felt) come with macOS. Other systems fall back to a plain font, which only matters for the browser preview.
 - Players are not protected by passwords. Anyone at the Mac can switch to any player, which suits a family computer.

@@ -4,7 +4,7 @@ import { Segmented } from "../../components/Segmented";
 import { countPlay, myBest, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { GAMES, formatScore } from "../meta";
-import { useKeys } from "../shared";
+import { useKeys, useSkin } from "../shared";
 import { DIFFICULTIES, MinesweeperEngine, type Cell, type Difficulty } from "./engine";
 import "./minesweeper.css";
 
@@ -24,7 +24,71 @@ const clock = (seconds: number) => formatScore(TIME_BOARD, seconds);
 /** The largest a square is drawn at each difficulty, in pixels. Smaller windows shrink them. */
 const CELL_SIZE: Record<Difficulty, number> = { beginner: 48, intermediate: 34, expert: 28 };
 
+/** A red seven-segment number display, as on the classic game's counters. */
+function LedNumber({ value, label }: { value: number; label: string }) {
+  const clamped = Math.max(-99, Math.min(999, Math.floor(value)));
+  const text = clamped < 0 ? `-${String(-clamped).padStart(2, "0")}` : String(clamped).padStart(3, "0");
+  const SEGMENTS: Record<string, string> = {
+    "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd",
+    "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g",
+  };
+  return (
+    <span className="led" aria-label={label} role="img">
+      {[...text].map((char, index) => (
+        <svg key={index} viewBox="0 0 13 23" className="led__digit" aria-hidden="true">
+          {(
+            [
+              ["a", "M2 1h9l-1.500 1.500h-6z"],
+              ["b", "M11.500 1.500v9l-1.500-1v-6.500z"],
+              ["c", "M11.500 12.500v9l-1.500-1.500v-6.500z"],
+              ["d", "M2 22h9l-1.500-1.500h-6z"],
+              ["e", "M1.500 12.500v9l1.500-1.500v-6.500z"],
+              ["f", "M1.500 1.500v9l1.500-1v-6.500z"],
+              ["g", "M2 11.500l1.500-1h6l1.500 1-1.500 1h-6z"],
+            ] as const
+          ).map(([segment, path]) => (
+            <path key={segment} d={path} className={SEGMENTS[char]?.includes(segment) ? "led__on" : "led__off"} />
+          ))}
+        </svg>
+      ))}
+    </span>
+  );
+}
+
+type Mood = "smile" | "worried" | "cool" | "dead";
+
+/** The face on the classic game's new-game button. */
+function Face({ mood }: { mood: Mood }) {
+  return (
+    <svg viewBox="0 0 24 24" className="face" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.500" fill="#ffe14d" stroke="#000" strokeWidth="1.200" />
+      {mood === "dead" ? (
+        <g stroke="#000" strokeWidth="1.300" strokeLinecap="round">
+          <path d="M7.500 8l3 3M10.500 8l-3 3M13.500 8l3 3M16.500 8l-3 3" />
+        </g>
+      ) : mood === "cool" ? (
+        <path d="M5.500 9.200h13v1.300c0 1.300-1 2-2.300 2h-2c-1.100 0-1.700-.800-2.200-1.600-.500.800-1.100 1.600-2.200 1.600h-2c-1.300 0-2.300-.700-2.300-2z" fill="#000" />
+      ) : (
+        <g fill="#000">
+          <rect x="8" y="8.200" width="2" height="2.200" rx="0.500" />
+          <rect x="14" y="8.200" width="2" height="2.200" rx="0.500" />
+        </g>
+      )}
+      {mood === "worried" ? (
+        <circle cx="12" cy="16" r="2" fill="none" stroke="#000" strokeWidth="1.300" />
+      ) : mood === "dead" ? (
+        <path d="M8 17c2.500-2 5.500-2 8 0" fill="none" stroke="#000" strokeWidth="1.300" strokeLinecap="round" />
+      ) : (
+        <path d="M7.500 14.300c2.600 2.600 6.400 2.600 9 0" fill="none" stroke="#000" strokeWidth="1.300" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
 export function MinesweeperGame() {
+  const skin = useSkin("minesweeper");
+  const classic = skin === "classic";
+  const [pressing, setPressing] = useState(false);
   const [difficulty, setDifficulty] = useState<Difficulty>("beginner");
   const engineRef = useRef<MinesweeperEngine | null>(null);
   if (engineRef.current === null) engineRef.current = new MinesweeperEngine(DIFFICULTIES[difficulty]);
@@ -144,6 +208,24 @@ export function MinesweeperGame() {
       </div>
 
       <div className="mines__panel">
+        {classic ? (
+          <div className="mines__hud mines__hud--classic">
+            <LedNumber value={engine.minesLeft} label={`${engine.minesLeft} mines left`} />
+            <button
+              type="button"
+              className="mines__face"
+              aria-label="New game"
+              onClick={() => newGame(difficulty)}
+            >
+              <Face
+                mood={
+                  engine.status === "won" ? "cool" : engine.status === "lost" ? "dead" : pressing ? "worried" : "smile"
+                }
+              />
+            </button>
+            <LedNumber value={Math.floor(seconds)} label={`${Math.floor(seconds)} seconds`} />
+          </div>
+        ) : (
         <div className="mines__hud">
           <span className="mines__counter" aria-label={`${engine.minesLeft} mines left`}>
             <Icon name="flag" size={18} />
@@ -157,6 +239,7 @@ export function MinesweeperGame() {
             {clock(Math.floor(seconds))}
           </span>
         </div>
+        )}
 
         <div
           className="mines__board"
@@ -164,7 +247,12 @@ export function MinesweeperGame() {
           onContextMenu={(event) => event.preventDefault()}
           onMouseLeave={() => {
             hovered.current = null;
+            setPressing(false);
           }}
+          onMouseDown={(event) => {
+            if (event.button === 0 && (engine.status === "ready" || engine.status === "playing")) setPressing(true);
+          }}
+          onMouseUp={() => setPressing(false)}
         >
           {engine.cells.map((cell, index) => {
             const x = index % engine.cols;

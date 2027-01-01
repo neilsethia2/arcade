@@ -6,18 +6,25 @@ The project is built in milestones. See [docs/CHECKLIST.md](docs/CHECKLIST.md) f
 
 ## What's in it
 
-**Four games**, each with its own look and a second look you can switch to while playing:
+**Nine games** on three shelves, each with its own look and at least one other look you can switch to while playing:
 
 | Game | What it is | Looks |
 | --- | --- | --- |
-| Tetris | Seven pieces in classic bevelled blocks, hold, next five, ghost piece, wall kicks, T-spins, combos, back-to-back bonuses and levels | Night, Daylight |
+| Tetris | Seven pieces, hold, next five, ghost piece, wall kicks, T-spins, combos, back-to-back bonuses and levels | Classic (8-bit, colours change each level), Night, Daylight |
 | Snake | Eat apples, grow, avoid the walls and yourself. Classic and Fast speeds | Pocket LCD, Neon |
-| Minesweeper | Beginner, Intermediate and Expert boards, safe first click, flags, clicking numbers to clear around them, best times | Slate, Midnight |
+| Pac-Man | An original maze built to the arcade rules, dots, power pellets, four chasers with the classic personalities, scatter and chase, fruit, extra life at 10,000 | Arcade, Neon Night |
+| Chrome Dino | Jump cacti and duck birds as the run speeds up; the score flashes every hundred and the screen turns to night at 700 | Classic, Desert Dusk |
+| Minesweeper | Beginner, Intermediate and Expert boards, safe first click, flags, clicking numbers to clear around them, best times | Classic (grey squares, red counters, face button), Slate, Midnight |
+| Sudoku | New puzzles every time with exactly one answer, graded Easy to Expert by the techniques they need; pencil notes, undo, hints that explain the step, best times | Newspaper, Modern |
 | Tic Tac Toe | Against the computer (Easy, Medium, or Hard, which never loses) or two players on one Mac | Notebook, Chalkboard |
+| Dots and Boxes | 3x3, 5x5 or 7x7 boxes, against the computer (Hard counts chains and gives boxes away on purpose to keep control) or two players | Graph Paper, Whiteboard |
+| Blackjack | Six-deck shoe, blackjack pays 3 to 2, dealer stands on 17, insurance, doubling, splitting up to four hands. Play chips, kept for each player | Vegas Green, Monte Carlo |
 
-Every game comes out differently each time: Tetris shuffles its pieces, Minesweeper lays new mines, Snake puts each apple in a random spot, and the Tic Tac Toe computer varies its moves. Tests check this on every build.
+The characters in Pac-Man and the Dino game are original designs drawn in the arcade style (a green muncher chased by four beetles; a baby triceratops), as are the maze layout, the playing cards' picture cards and every sound. Nothing is copied from the original games.
 
-"Tetris" is a trademark of The Tetris Company. This is a personal project for private use and is not for distribution.
+Every game comes out differently each time: Tetris shuffles its pieces, Minesweeper lays new mines, Snake puts each apple in a random spot, Sudoku sets a fresh puzzle, Blackjack shuffles a new shoe, the Dino obstacles come in a new order, frightened Pac-Man chasers wander at random, and the computer opponents vary their moves. Tests check this on every build.
+
+"Tetris", "Pac-Man" and "Chrome" are trademarks of their owners (The Tetris Company, Bandai Namco and Google). This is a personal project for private use and is not for distribution.
 
 **Players.** The first time the app opens it asks who is playing. Anyone can add themselves from the button at the bottom left, and switch to another player there. Each player has their own theme, sound setting, game looks, favourites and scores.
 
@@ -89,7 +96,7 @@ Every push to `main` is built on a Mac by GitHub Actions. The build:
 1. type-checks the code and runs the 142 automated tests of the game rules, player data and randomness
 2. builds the web app and the Mac app (for both Apple silicon and Intel Macs)
 3. checks the finished app's contents
-4. launches the app twice with a test player. Both times the page must load without errors and save through the app, and the saved launch count must go from 1 to 2. On the second launch it opens each of the four games and saves a picture of each.
+4. launches the app twice with a test player. Both times the page must load without errors and save through the app, and the saved launch count must go from 1 to 2. On the second launch it opens each of the nine games and saves a picture of each.
 5. packages the DMG
 
 Those pictures are attached to each release, so you can see what that exact build drew on a real Mac.

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { newShoe } from "./blackjack/engine";
 import { BlocksEngine } from "./blocks/engine";
+import { newRun as newDinoRun, step as dinoStep } from "./dino/engine";
+import { chooseLine, newGame as newDots } from "./dots/engine";
 import { DIFFICULTIES, MinesweeperEngine } from "./minesweeper/engine";
+import { newGame as newPacman, step as pacmanStep, type PacState } from "./pacman/engine";
 import { SnakeEngine } from "./snake/engine";
+import { makePuzzle } from "./sudoku/engine";
 import { chooseMove, emptyBoard, play } from "./tictactoe/engine";
 
 /**
@@ -90,5 +95,63 @@ describe("every game is different each time", () => {
     for (let i = 0; i < 60; i++) replies.add(chooseMove(board, "O", "hard"));
     // After X takes the centre, all four corners are equally good for O.
     expect([...replies].sort()).toEqual([0, 2, 6, 8]);
+  });
+});
+
+// ---------- The new games ----------
+
+
+describe("the new games start differently every time", () => {
+  it("Blackjack shuffles a different shoe each time", () => {
+    const orders = new Set<string>();
+    for (let i = 0; i < 20; i += 1) orders.add(newShoe().slice(0, 20).map((card) => card.rank + card.suit[0]).join(""));
+    expect(orders.size).toBe(20);
+  });
+
+  it("Sudoku sets a different puzzle each time", () => {
+    const puzzles = new Set<string>();
+    for (let i = 0; i < 6; i += 1) puzzles.add(makePuzzle("easy").puzzle.join(""));
+    expect(puzzles.size).toBe(6);
+  });
+
+  it("Dino sends a different run of obstacles each time", () => {
+    const runs = new Set<string>();
+    for (let i = 0; i < 6; i += 1) {
+      let game = { ...newDinoRun(), phase: "running" as const, speed: 9 };
+      const seen: string[] = [];
+      for (let t = 0; t < 900; t += 1) {
+        game = { ...dinoStep(game, { jump: false, duck: false }), phase: "running" };
+        const last = game.obstacles.at(-1);
+        const tag = last ? `${last.kind}${last.count}:${last.gap}` : "";
+        if (tag && seen.at(-1) !== tag) seen.push(tag);
+      }
+      runs.add(seen.join("|"));
+    }
+    expect(runs.size).toBe(6);
+  });
+
+  it("the Dots and Boxes computer opens differently each game", () => {
+    const openings = new Set<string>();
+    for (let i = 0; i < 12; i += 1) {
+      const game = newDots(5, 5, 2);
+      openings.add(String(chooseLine(game, "hard")));
+    }
+    expect(openings.size).toBeGreaterThan(4);
+  });
+
+  it("frightened Pac-Man chasers wander differently each time", () => {
+    const endings = new Set<string>();
+    for (let i = 0; i < 5; i += 1) {
+      const base = newPacman();
+      let game: PacState = {
+        ...base,
+        phase: "playing",
+        frightSteps: 400,
+        chasers: base.chasers.map((chaser) => ({ ...chaser, state: "frightened" as const, x: 6 * 8 + 4, y: 8 * 8 + 4 })),
+      };
+      for (let t = 0; t < 240; t += 1) game = pacmanStep(game, { dir: null });
+      endings.add(game.chasers.map((chaser) => `${Math.round(chaser.x)},${Math.round(chaser.y)}`).join("|"));
+    }
+    expect(endings.size).toBeGreaterThan(2);
   });
 });

@@ -3,7 +3,7 @@ import { countPlay, myBest, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { Overlay, useAnimationLoop, useEscape, useKeys, useLookAway, useSharpCanvas, useSkin } from "../shared";
 import { BlocksEngine, COLS, HIDDEN_ROWS, SHAPES, VISIBLE_ROWS, type ClearInfo, type PieceType } from "./engine";
-import { PIECE_COLORS, bevelPolygons, bevelShades, drawBlock, svgPoints } from "./look";
+import { PIECE_COLORS, bevelPolygons, bevelShades, drawBlock, drawRetroBlock, retroBlockRects, retroColors, svgPoints } from "./look";
 import "./blocks.css";
 
 /**
@@ -24,6 +24,12 @@ interface Palette {
 // The field behind the blocks for each look. The blocks themselves always
 // use the standard piece colours from look.ts.
 const PALETTES: Record<string, Palette> = {
+  classic: {
+    well: "#000000",
+    grid: "rgba(0, 0, 0, 0)",
+    ghost: 0.22,
+    flash: "#ffffff",
+  },
   night: {
     well: "#0b0d16",
     grid: "rgba(255, 255, 255, 0.055)",
@@ -91,6 +97,7 @@ function describeClear(clear: ClearInfo): string[] {
 export function BlocksGame() {
   const skin = useSkin("blocks");
   const palette = PALETTES[skin] ?? PALETTES.night;
+  const classic = skin === "classic";
 
   const engineRef = useRef<BlocksEngine | null>(null);
   if (engineRef.current === null) engineRef.current = new BlocksEngine();
@@ -137,16 +144,20 @@ export function BlocksGame() {
     }
     context.stroke();
 
-    const block = (col: number, row: number, color: string) => {
+    const block = (col: number, row: number, type: PieceType) => {
       if (row < 0) return;
+      if (classic) {
+        drawRetroBlock(context, col * cell, row * cell, cell, type, engine.level);
+        return;
+      }
       // A one-pixel gap between blocks keeps each one distinct.
       const gap = Math.max(1, Math.round(cell * 0.03));
-      drawBlock(context, col * cell + gap, row * cell + gap, cell - gap * 2, color);
+      drawBlock(context, col * cell + gap, row * cell + gap, cell - gap * 2, PIECE_COLORS[type]);
     };
 
     engine.visibleBoard.forEach((line, row) =>
       line.forEach((type, col) => {
-        if (type) block(col, row, PIECE_COLORS[type]);
+        if (type) block(col, row, type);
       }),
     );
 
@@ -154,7 +165,7 @@ export function BlocksGame() {
     const ghost = engine.ghost;
     if (active && ghost && phaseRef.current !== "ready") {
       // The ghost: a faint square where the piece will land.
-      const color = PIECE_COLORS[active.type];
+      const color = classic ? retroColors(engine.level)[1] : PIECE_COLORS[active.type];
       const inset = cell * 0.06;
       for (const [x, y] of engine.cellsFor(ghost)) {
         const row = y - HIDDEN_ROWS;
@@ -168,7 +179,7 @@ export function BlocksGame() {
         context.strokeRect(x * cell + inset * 1.5, row * cell + inset * 1.5, cell - inset * 3, cell - inset * 3);
       }
       context.globalAlpha = 1;
-      for (const [x, y] of engine.cellsFor(active)) block(x, y - HIDDEN_ROWS, color);
+      for (const [x, y] of engine.cellsFor(active)) block(x, y - HIDDEN_ROWS, active.type);
     }
 
     // A quick flash where rows were just cleared.
@@ -178,7 +189,7 @@ export function BlocksGame() {
       for (const row of flash.current.rows) context.fillRect(0, row * cell, canvas.width, cell);
       context.globalAlpha = 1;
     }
-  }, [engine, palette]);
+  }, [classic, engine, palette]);
 
   const canvasRef = useSharpCanvas(draw);
 
@@ -376,7 +387,7 @@ export function BlocksGame() {
         <div className="blocks__box">
           <h2 className="blocks__label">Hold</h2>
           <div className={`blocks__slot${hud.canHold ? "" : " blocks__slot--used"}`}>
-            {hud.held && <MiniPiece type={hud.held} />}
+            {hud.held && <MiniPiece type={hud.held} classic={classic} level={hud.level} />}
           </div>
         </div>
         <dl className="blocks__stats">
@@ -447,7 +458,7 @@ export function BlocksGame() {
           <div className="blocks__queue">
             {[...hud.preview].map((type, index) => (
               <div className="blocks__slot blocks__slot--queue" key={index}>
-                <MiniPiece type={type as PieceType} />
+                <MiniPiece type={type as PieceType} classic={classic} level={hud.level} />
               </div>
             ))}
           </div>
@@ -458,7 +469,7 @@ export function BlocksGame() {
 }
 
 /** A small picture of one piece, for the Hold and Next boxes. */
-function MiniPiece({ type }: { type: PieceType }) {
+function MiniPiece({ type, classic, level }: { type: PieceType; classic: boolean; level: number }) {
   const cells = SHAPES[type][0];
   const xs = cells.map(([x]) => x);
   const ys = cells.map(([, y]) => y);
@@ -477,7 +488,15 @@ function MiniPiece({ type }: { type: PieceType }) {
       aria-label={`${type} piece`}
       role="img"
     >
-      {cells.map(([x, y]) => {
+      {classic &&
+        cells.map(([x, y]) => (
+          <g key={`${x}-${y}`} transform={`translate(${(x - minX) * unit} ${(y - minY) * unit}) scale(${unit / 8})`} shapeRendering="crispEdges">
+            {retroBlockRects(type, level).map((part, index) => (
+              <rect key={index} x={part.x} y={part.y} width={part.w} height={part.h} fill={part.fill} />
+            ))}
+          </g>
+        ))}
+      {!classic && cells.map(([x, y]) => {
         const shapes = bevelPolygons((x - minX) * unit + 0.3, (y - minY) * unit + 0.3, unit - 0.6, 1.4);
         return (
           <g key={`${x}-${y}`}>

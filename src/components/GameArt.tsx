@@ -676,4 +676,39 @@ const ART: Record<GameId, ReactNode> = {
       <text x="20" y="20" fill="#d9d9d9" fontFamily="monospace" fontSize="14" fontWeight="bold">124</text>
     </>
   ),
+  poker: (
+    <>
+      <rect width="320" height="200" fill="#0b120f" />
+      <ellipse cx="160" cy="104" rx="140" ry="80" fill="#5a3418" />
+      <ellipse cx="160" cy="104" rx="128" ry="70" fill="#17784a" />
+      {[["A", "♠", 104, false], ["K", "♥", 134, true], ["Q", "♦", 164, true], ["J", "♣", 194, false], ["10", "♠", 224, false]].map(([rank, suit, x, red]) => (
+        <g key={String(x)} transform={`translate(${Number(x) - 14} 80)`}>
+          <rect width="28" height="40" rx="3" fill="#fff" />
+          <text x="4" y="13" fontSize="11" fontWeight="bold" fill={red ? "#c8102e" : "#111"}>{String(rank)}</text>
+          <text x="14" y="30" fontSize="14" textAnchor="middle" fill={red ? "#c8102e" : "#111"}>{String(suit)}</text>
+        </g>
+      ))}
+      {[0, 1, 2].map((i) => (
+        <circle key={i} cx={150 + i * 6} cy={148 - i * 3} r="9" fill={["#c8102e", "#2b63c6", "#111"][i]} stroke="#fff" strokeWidth="2" strokeDasharray="3 3" />
+      ))}
+    </>
+  ),
+  fruit: (
+    <>
+      <rect width="320" height="200" fill="#9c6035" />
+      {[0, 1, 2, 3].map((i) => (
+        <rect key={i} y={i * 50} width="320" height="3" fill="#5a3012" opacity="0.5" />
+      ))}
+      <circle cx="110" cy="88" r="30" fill="#2f8f3a" />
+      <path d="M180 70 a26 26 0 0 1 52 0 Z" fill="#ff9a1f" />
+      <path d="M182 70 a24 24 0 0 1 48 0 Z" fill="#ffb347" transform="rotate(20 206 70)" />
+      <path d="M190 100 a24 24 0 0 0 48 0 Z" fill="#ffb347" />
+      <circle cx="240" cy="140" r="20" fill="#d62a2a" />
+      <circle cx="80" cy="150" r="18" fill="#f5d90a" />
+      <path d="M40 160 L290 40" stroke="#fff" strokeWidth="6" strokeLinecap="round" opacity="0.85" />
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <circle key={i} cx={200 + i * 9} cy={90 - i * 6} r="4" fill="#ffa526" />
+      ))}
+    </>
+  ),
 };

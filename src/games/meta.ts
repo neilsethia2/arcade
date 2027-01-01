@@ -26,6 +26,8 @@ export const GAME_IDS = [
   "pinball",
   "stack",
   "bricks",
+  "poker",
+  "fruit",
 ] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -442,6 +444,44 @@ export const GAMES: Record<GameId, GameMeta> = {
       { keys: ["Mouse", "←", "→"], action: "Move the paddle" },
       { keys: ["Space"], action: "Start, pause" },
       { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  poker: {
+    id: "poker",
+    name: "Texas Hold'em",
+    tagline: "No-limit poker against computer players with their own styles.",
+    shelf: "tables",
+    boards: [
+      { key: "wins", label: "Tables won", order: "high", unit: "wins" },
+      { key: "fastest", label: "Fewest hands to win a table", order: "low", unit: "points" },
+    ],
+    skins: [
+      { id: "green", label: "Green felt" },
+      { id: "blue", label: "Blue felt" },
+    ],
+    controls: [
+      { keys: ["F"], action: "Fold" },
+      { keys: ["C", "Space"], action: "Check or call" },
+      { keys: ["R"], action: "Bet or raise (set the amount with the slider)" },
+      { keys: ["A"], action: "All in" },
+    ],
+  },
+  fruit: {
+    id: "fruit",
+    name: "Fruit Slicer",
+    tagline: "Swipe through the fruit. Don't touch the bombs.",
+    shelf: "arcade",
+    boards: [
+      { key: "classic", label: "Classic", order: "high", unit: "points" },
+      { key: "timed", label: "Timed", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "wood", label: "Wood" },
+      { id: "night", label: "Night" },
+    ],
+    controls: [
+      { keys: ["Mouse"], action: "Move fast across the fruit to slice it" },
+      { keys: ["Space"], action: "Start, pause" },
     ],
   },
 };

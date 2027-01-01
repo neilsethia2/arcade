@@ -1,0 +1,332 @@
+/* Texas Hold'em: an oval felt table with seats round it, and your cards and buttons underneath. */
+
+.game-screen--poker {
+  --g-bg: radial-gradient(1200px 700px at 50% 30%, #1d2b24 0%, #0b120f 70%);
+  --g-fg: #f3f1ea;
+  --g-muted: rgba(243, 241, 234, 0.68);
+  --g-panel: rgba(18, 26, 22, 0.9);
+  --g-panel-border: rgba(255, 255, 255, 0.14);
+  --g-accent: #e2b34a;
+  --g-on-accent: #1a1204;
+}
+
+.game-screen--poker[data-skin="blue"] {
+  --g-bg: radial-gradient(1200px 700px at 50% 30%, #1b2440 0%, #0a0d1a 70%);
+  --g-accent: #7fb2ff;
+  --g-on-accent: #07101f;
+}
+
+.poker {
+  --bj-card-w: clamp(38px, 4.6vh, 56px);
+  --bj-back: #8a1c2a;
+  --bj-back-line: rgba(255, 220, 150, 0.45);
+  --felt: #17784a;
+  --felt-dark: #0c4a2c;
+  position: relative;
+  width: min(100%, calc((100vh - 150px) * 1.55));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--g-fg);
+}
+
+.game-screen--poker[data-skin="blue"] .poker {
+  --felt: #1d4f8a;
+  --felt-dark: #0f2a4d;
+}
+
+.poker__table {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2.1 / 1;
+  max-height: calc(100vh - 360px);
+}
+
+.poker__felt {
+  position: absolute;
+  inset: 9% 7% 9% 7%;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at 50% 40%, var(--felt) 0%, var(--felt-dark) 85%);
+  box-shadow:
+    0 0 0 14px #5a3418,
+    0 0 0 17px #2e1a0b,
+    inset 0 0 60px rgba(0, 0, 0, 0.55),
+    0 24px 50px rgba(0, 0, 0, 0.6);
+  display: grid;
+  place-items: center;
+}
+
+.poker__centre {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.poker__board {
+  display: flex;
+  gap: 6px;
+}
+
+.poker__slot {
+  width: var(--bj-card-w);
+  aspect-ratio: 5 / 7;
+  border-radius: calc(var(--bj-card-w) * 0.08);
+  border: 2px dashed rgba(255, 255, 255, 0.18);
+}
+
+.poker__pot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  font-weight: 700;
+}
+
+.poker__pot-chips {
+  display: flex;
+}
+
+.poker__pot-chips .chip {
+  margin-left: -14px;
+}
+
+.poker__blinds {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.poker__seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: opacity 0.3s;
+}
+
+.poker__seat--folded .poker__hole,
+.poker__seat--out {
+  opacity: 0.35;
+}
+
+.poker__hole {
+  display: flex;
+  gap: 3px;
+  --bj-card-w: clamp(30px, 3.6vh, 44px);
+}
+
+.poker__plate {
+  min-width: 110px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(10, 14, 12, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.poker__seat--turn .poker__plate {
+  border-color: var(--g-accent);
+  box-shadow: 0 0 0 2px var(--g-accent), 0 0 20px color-mix(in srgb, var(--g-accent) 60%, transparent);
+}
+
+.poker__seat--winner .poker__plate {
+  background: linear-gradient(180deg, #3a2c08, #1a1204);
+  border-color: #e2b34a;
+}
+
+.poker__seat--you {
+  top: auto !important;
+  bottom: -2%;
+}
+
+.poker__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.poker__button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.poker__chips {
+  font-size: 13px;
+  color: #e9d38a;
+}
+
+.poker__action {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1a1a1a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.poker__bet {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e2b34a;
+  color: #1a1204;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.poker__won {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #e2b34a;
+  color: #1a1204;
+  font-size: 12px;
+  font-weight: 800;
+  animation: poker-pop 0.4s ease-out;
+}
+
+@keyframes poker-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.poker__you {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 6px;
+}
+
+.poker__your-cards {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  --bj-card-w: clamp(56px, 7vh, 80px);
+}
+
+.poker__hand-name {
+  position: absolute;
+  left: 50%;
+  bottom: -22px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: #e9d38a;
+}
+
+.poker__controls {
+  min-width: 360px;
+}
+
+.poker__buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.poker__raise {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.poker__raise input {
+  flex: 1;
+  accent-color: var(--g-accent);
+}
+
+.poker__quick {
+  display: flex;
+  gap: 4px;
+}
+
+.poker__quick button {
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--g-panel-border);
+  background: var(--g-panel);
+  color: var(--g-fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.poker__waiting {
+  margin: 0;
+  color: var(--g-muted);
+}
+
+.poker--setup {
+  flex-direction: row;
+  justify-content: center;
+  gap: 40px;
+  align-items: flex-start;
+}
+
+.poker__setup {
+  max-width: 460px;
+  padding: 24px;
+  border-radius: 18px;
+  background: var(--g-panel);
+  border: 1px solid var(--g-panel-border);
+}
+
+.poker__heading {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+.poker__lead {
+  margin: 0 0 16px;
+  color: var(--g-muted);
+  line-height: 1.45;
+}
+
+.poker__start {
+  margin-top: 18px;
+}
+
+.poker__note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--g-muted);
+}
+
+.poker__chart {
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: var(--g-panel);
+  border: 1px solid var(--g-panel-border);
+}
+
+.poker__chart-title {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.poker__chart ol {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.7;
+  font-size: 14px;
+}

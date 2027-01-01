@@ -20,6 +20,8 @@ import { newWorld, randomRivals } from "./survival/engine";
 import { newGame as makePinball, step as newPinballStep } from "./pinball/engine";
 import { TABLES } from "./pinball/tables";
 import { newGame as newStack } from "./stack/engine";
+import { newPoker, startHand } from "./poker/engine";
+import { newGame as newFruit, throwWave } from "./fruit/engine";
 import { newGame as newBricks, serve as serveBricks } from "./bricks/engine";
 
 /**
@@ -269,5 +271,23 @@ describe("the new games start differently every time", () => {
       return `${state.ball!.x.toFixed(3)}${state.ball!.vx.toFixed(3)}`;
     });
     expect(distinct(serves)).toBe(20);
+  });
+
+  it("Texas Hold'em shuffles a new deck and seats different opponents each game", () => {
+    const deals = Array.from({ length: 20 }, () => {
+      const state = newPoker(4, "You");
+      startHand(state);
+      return state.seats.map((seat) => seat.name + seat.cards.map((card) => card.rank + card.suit).join("")).join(",");
+    });
+    expect(distinct(deals)).toBe(20);
+  });
+
+  it("Fruit Slicer throws a different wave each game", () => {
+    const waves = Array.from({ length: 20 }, () => {
+      const state = newFruit("classic");
+      throwWave(state);
+      return state.flying.map((fruit) => `${fruit.kind}${fruit.x.toFixed(1)}`).join(",");
+    });
+    expect(distinct(waves)).toBe(20);
   });
 });

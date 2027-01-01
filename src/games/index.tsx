@@ -9,8 +9,10 @@ import { DinoGame } from "./dino/DinoGame";
 import { DotsGame } from "./dots/DotsGame";
 import { HangmanGame } from "./hangman/HangmanGame";
 import type { GameId } from "./meta";
+import { FruitGame } from "./fruit/FruitGame";
 import { MinesweeperGame } from "./minesweeper/MinesweeperGame";
 import { PacmanGame } from "./pacman/PacmanGame";
+import { PokerGame } from "./poker/PokerGame";
 import { PongGame } from "./pong/PongGame";
 import { RpsGame } from "./rps/RpsGame";
 import { SnakeGame } from "./snake/SnakeGame";
@@ -39,6 +41,8 @@ const SCREENS: Record<GameId, ComponentType> = {
   // The 3D games bring in three.js, so it is only loaded when opened.
   survival: lazy(() => import("./survival/SurvivalGame").then((module) => ({ default: module.SurvivalGame }))),
   bricks: BricksGame,
+  poker: PokerGame,
+  fruit: FruitGame,
   stack: lazy(() => import("./stack/StackGame").then((module) => ({ default: module.StackGame }))),
   pinball: lazy(() => import("./pinball/PinballGame").then((module) => ({ default: module.PinballGame }))),
 };

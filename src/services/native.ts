@@ -1,14 +1,16 @@
 /**
  * The bridge to the Mac app.
  *
- * When the arcade runs inside the Safari Arcade app (not in Safari), the app
- * exposes one message channel to the page, called "arcadeStorage". The page
- * sends it small requests and the Swift side reads or writes a file in
- * ~/Library/Application Support/Safari Arcade/. That file is what makes
- * high scores and settings survive quitting the app.
+ * The arcade is a web app shown inside the Safari Arcade Mac app. The Mac
+ * app gives the page two message channels:
  *
- * Values travel as JSON text in both directions, so the Swift side never
- * has to understand the shape of a game's saved data.
+ * - "arcadeStorage" reads and writes saved data, which the app keeps in a
+ *   file at ~/Library/Application Support/Safari Arcade/storage.json.
+ * - "arcadeWindow" lets the page tell the app whether the light or dark
+ *   theme is in use, so the window's title bar matches.
+ *
+ * Neither exists when the page is opened in an ordinary browser during
+ * development, and the rest of the code copes with that.
  */
 
 export type NativeStorageRequest =
@@ -21,19 +23,39 @@ export interface NativeStorageBridge {
   postMessage(request: NativeStorageRequest): Promise<unknown>;
 }
 
+export type WindowAppearance = "auto" | "light" | "dark";
+
+interface NativeWindowBridge {
+  postMessage(request: { appearance: WindowAppearance }): unknown;
+}
+
 interface WebKitGlobal {
   webkit?: {
     messageHandlers?: {
       arcadeStorage?: NativeStorageBridge;
+      arcadeWindow?: NativeWindowBridge;
     };
   };
 }
 
-/** Returns the bridge when running inside the Mac app, otherwise undefined. */
+function handlers() {
+  return (globalThis as WebKitGlobal).webkit?.messageHandlers;
+}
+
+/** Returns the storage bridge when running inside the Mac app, otherwise undefined. */
 export function getNativeStorageBridge(): NativeStorageBridge | undefined {
-  return (globalThis as WebKitGlobal).webkit?.messageHandlers?.arcadeStorage;
+  return handlers()?.arcadeStorage;
 }
 
 export function isRunningInNativeApp(): boolean {
   return getNativeStorageBridge() !== undefined;
+}
+
+/** Asks the Mac app to give its window a light or dark title bar. Does nothing in a browser. */
+export function setNativeWindowAppearance(appearance: WindowAppearance): void {
+  try {
+    handlers()?.arcadeWindow?.postMessage({ appearance });
+  } catch (error) {
+    console.warn("Safari Arcade: could not set the window appearance", error);
+  }
 }

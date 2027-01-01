@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { StorageArea } from "../types/webextension";
 import type { NativeStorageBridge, NativeStorageRequest } from "./native";
 import {
-  createExtensionStore,
   createLocalStorageStore,
   createMemoryStore,
   createNativeStore,
@@ -37,30 +35,6 @@ function fakeNativeBridge(): NativeStorageBridge & {
   };
 }
 
-function fakeExtensionArea(): StorageArea & { data: Record<string, unknown> } {
-  const data: Record<string, unknown> = {};
-  return {
-    data,
-    async get(keys) {
-      const list = keys == null ? Object.keys(data) : Array.isArray(keys) ? keys : [keys];
-      const out: Record<string, unknown> = {};
-      for (const key of list) {
-        // Round-trip through JSON like a real extension storage area does.
-        if (key in data) out[key] = JSON.parse(JSON.stringify(data[key]));
-      }
-      return out;
-    },
-    async set(items) {
-      for (const [key, value] of Object.entries(items)) {
-        data[key] = JSON.parse(JSON.stringify(value));
-      }
-    },
-    async remove(keys) {
-      for (const key of Array.isArray(keys) ? keys : [keys]) delete data[key];
-    },
-  };
-}
-
 function fakeLocalStorage(): StringStorage & { data: Map<string, string> } {
   const data = new Map<string, string>();
   return {
@@ -73,7 +47,6 @@ function fakeLocalStorage(): StringStorage & { data: Map<string, string> } {
 
 const backends: Array<[string, () => KeyValueStore]> = [
   ["the Mac app", () => createNativeStore(fakeNativeBridge())],
-  ["extension storage", () => createExtensionStore(fakeExtensionArea())],
   ["localStorage", () => createLocalStorageStore(fakeLocalStorage())],
   ["memory", () => createMemoryStore()],
 ];
@@ -126,12 +99,6 @@ describe.each(backends)("KeyValueStore backed by %s", (_name, makeStore) => {
 });
 
 describe("key namespacing", () => {
-  it("prefixes extension storage keys so they cannot clash with other data", async () => {
-    const area = fakeExtensionArea();
-    await createExtensionStore(area).set("score", 1);
-    expect(Object.keys(area.data)).toEqual(["arcade:score"]);
-  });
-
   it("prefixes localStorage keys", async () => {
     const storage = fakeLocalStorage();
     await createLocalStorageStore(storage).set("score", 1);

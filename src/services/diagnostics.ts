@@ -1,13 +1,12 @@
-import { isRunningInExtension } from "./extension";
 import { isRunningInNativeApp } from "./native";
 import { getStore, type StorageBackend } from "./storage";
 
-export type Environment = "native" | "extension" | "browser";
+export type Environment = "native" | "browser";
 
 /**
  * A small health report about the running arcade.
  *
- * It is shown on the system check screen, and it is also published on
+ * It is shown in Settings, and it is also published on
  * `window.__arcadeDiagnostics` so the Mac app can read it during its
  * automated self-test (see macos-app/App/SelfTest.swift). That test runs on
  * GitHub's Mac build machine after every build and fails the build if the
@@ -32,9 +31,7 @@ declare global {
 const LAUNCH_COUNT_KEY = "diagnostics.launchCount";
 
 export function getEnvironment(): Environment {
-  if (isRunningInNativeApp()) return "native";
-  if (isRunningInExtension()) return "extension";
-  return "browser";
+  return isRunningInNativeApp() ? "native" : "browser";
 }
 
 let pending: Promise<Diagnostics> | undefined;

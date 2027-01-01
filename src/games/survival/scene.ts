@@ -3,6 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { buildCar, designHeight, disposeObject } from "./CarModel";
 import {
   DROP_TIME,
+  RISE_TIME,
   RAMP_HEIGHT,
   RAMP_LENGTH,
   RAMP_WIDTH,
@@ -106,7 +107,10 @@ const LOOKS: Record<LookId, Look> = {
 
 const TILE_DEPTH = 2.6;
 /** The tiles are drawn slightly smaller than their spacing, leaving the thin lines between them. */
-const TILE_SCALE = 0.968;
+const TILE_SCALE = 0.982;
+/** The rounded-off top edge of each tile: how far in and down it slopes. */
+const BEVEL_IN = 0.2;
+const BEVEL_DOWN = 0.14;
 const DEBRIS = 260;
 const COINS = 40;
 const PICKUP_POOL = 10;
@@ -179,6 +183,7 @@ export class SurvivalScene {
   private pickups: Record<PickupKind, THREE.Group[]>;
   private springs = new Map<number, { offset: number; speed: number; pitch: number }>();
   private fov = 56;
+  private riseGlow = new THREE.Color("#8fe3ff");
   private baseFov = 56;
 
   constructor(canvas: HTMLCanvasElement, lookId: LookId) {
@@ -199,6 +204,7 @@ export class SurvivalScene {
     const fill = this.environment ? 0 : 0.35;
     this.scene.add(this.makeSky());
     if (this.look.stars) this.scene.add(this.makeStars());
+    else this.scene.add(makeSunAndClouds());
 
     // Without reflections, a little more soft light makes up the difference.
     this.scene.add(new THREE.HemisphereLight(this.look.hemiSky, this.look.hemiGround, this.look.hemiIntensity + fill));
@@ -312,9 +318,9 @@ export class SurvivalScene {
   setWorld(world: World): void {
     this.clearWorld();
 
-    // One hexagon column per tile: a top face and deep sides (the sides show as the walls of the holes).
-    const geometry = new THREE.CylinderGeometry(HEX_RADIUS * TILE_SCALE, HEX_RADIUS * TILE_SCALE, TILE_DEPTH, 6, 1);
-    geometry.translate(0, -TILE_DEPTH / 2, 0);
+    // One hexagon column per tile: a flat top, a bevelled edge that catches the light, and deep sides
+    // (which show as the walls of the holes).
+    const geometry = hexTileGeometry(HEX_RADIUS * TILE_SCALE);
     const walls = new THREE.MeshStandardMaterial({ color: this.look.walls, roughness: 0.85, flatShading: true });
     const tops = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.75, metalness: 0 });
     if (this.look.glow > 0) {
@@ -327,8 +333,8 @@ export class SurvivalScene {
         );
       };
     }
-    // CylinderGeometry's groups are sides, top, bottom.
-    this.tiles = new THREE.InstancedMesh(geometry, [walls, tops, walls], world.tiles.length);
+    // The geometry's groups are the top (with its bevel) and the sides.
+    this.tiles = new THREE.InstancedMesh(geometry, [tops, walls], world.tiles.length);
     this.tiles.receiveShadow = true;
     this.tiles.castShadow = false;
     this.tileBase = world.tiles.map((tile, i) => {
@@ -494,6 +500,13 @@ export class SurvivalScene {
       if (state === "solid") {
         this.placeTile(i, tile.x, 0, tile.z, 0, 0, 1);
         mesh.setColorAt(i, base);
+      } else if (state === "rising") {
+        // Grows back up from below with a little overshoot, glowing as it comes.
+        const k = Math.min(1, tile.timer / RISE_TIME);
+        const c1 = 1.7;
+        const eased = 1 + (c1 + 1) * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2);
+        this.placeTile(i, tile.x, -3.2 * (1 - eased), tile.z, 0, 0, 0.6 + 0.4 * Math.min(1, k * 1.5));
+        mesh.setColorAt(i, this.colour.copy(base).lerp(this.riseGlow, (1 - k) * 0.6));
       } else if (state === "gone") {
         this.placeTile(i, tile.x, -400, tile.z, 0, 0, 0.001);
       } else {
@@ -524,6 +537,13 @@ export class SurvivalScene {
       if (event.kind === "land") {
         const spring = this.springs.get(event.car);
         if (spring) spring.speed -= Math.min(2.6, event.impact * 0.09);
+      }
+      if (event.kind === "ram") {
+        // A crash jolts both cars' suspension.
+        for (const id of [event.a, event.b]) {
+          const spring = this.springs.get(id);
+          if (spring) spring.speed -= Math.min(2.2, 0.6 + event.strength * 0.05);
+        }
       }
     }
     for (const car of world.cars) {
@@ -794,6 +814,89 @@ export class SurvivalScene {
     this.environment?.dispose();
     this.renderer.dispose();
   }
+}
+
+
+/**
+ * One tile: a hexagon with a flat top, a sloped bevel round the top edge and
+ * deep straight sides. Pointy-topped, like the arena grid.
+ */
+function hexTileGeometry(radius: number): THREE.BufferGeometry {
+  const corners = (r: number) =>
+    Array.from({ length: 6 }, (_, k) => {
+      const a = ((90 - 60 * k) * Math.PI) / 180;
+      return [Math.cos(a) * r, Math.sin(a) * r] as const;
+    });
+  const outer = corners(radius);
+  const inner = corners(radius - BEVEL_IN);
+  const top: number[] = [];
+  const sides: number[] = [];
+  // The corners run clockwise seen from above, so each triangle is listed back to front to face outwards.
+  const push = (list: number[], ...points: Array<readonly [number, number, number]>) =>
+    [points[0], points[2], points[1]].forEach((p) => list.push(p[0], p[1], p[2]));
+  for (let k = 0; k < 6; k += 1) {
+    const n = (k + 1) % 6;
+    // Flat top (a fan from the middle).
+    push(top, [0, 0, 0], [inner[n][0], 0, inner[n][1]], [inner[k][0], 0, inner[k][1]]);
+    // The bevel.
+    push(top, [inner[k][0], 0, inner[k][1]], [inner[n][0], 0, inner[n][1]], [outer[n][0], -BEVEL_DOWN, outer[n][1]]);
+    push(top, [inner[k][0], 0, inner[k][1]], [outer[n][0], -BEVEL_DOWN, outer[n][1]], [outer[k][0], -BEVEL_DOWN, outer[k][1]]);
+    // The side.
+    push(sides, [outer[k][0], -BEVEL_DOWN, outer[k][1]], [outer[n][0], -BEVEL_DOWN, outer[n][1]], [outer[n][0], -TILE_DEPTH, outer[n][1]]);
+    push(sides, [outer[k][0], -BEVEL_DOWN, outer[k][1]], [outer[n][0], -TILE_DEPTH, outer[n][1]], [outer[k][0], -TILE_DEPTH, outer[k][1]]);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([...top, ...sides], 3));
+  geometry.addGroup(0, top.length / 3, 0);
+  geometry.addGroup(top.length / 3, sides.length / 3, 1);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** A soft round glow, white in the middle, for the sun and clouds. */
+function glowTexture(): THREE.Texture {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(0.4, "rgba(255,255,255,0.7)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** A bright sun high in the sky and soft puffy clouds round the horizon. */
+function makeSunAndClouds(): THREE.Group {
+  const group = new THREE.Group();
+  const glow = glowTexture();
+  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: "#fff6d8", fog: false, depthWrite: false, transparent: true }));
+  sun.scale.set(160, 160, 1);
+  sun.position.set(260, 330, 160);
+  group.add(sun);
+  const cloudMaterial = new THREE.SpriteMaterial({ map: glow, color: "#ffffff", fog: false, depthWrite: false, transparent: true, opacity: 0.85 });
+  for (let i = 0; i < 26; i += 1) {
+    const angle = (i / 26) * Math.PI * 2 + Math.random() * 0.2;
+    const distance = 380 + Math.random() * 120;
+    const cluster = 3 + Math.floor(Math.random() * 3);
+    for (let p = 0; p < cluster; p += 1) {
+      const puff = new THREE.Sprite(cloudMaterial);
+      const size = 50 + Math.random() * 60;
+      puff.scale.set(size * 1.8, size, 1);
+      puff.position.set(
+        Math.cos(angle) * distance + (Math.random() - 0.5) * 60,
+        10 + Math.random() * 50 + p * 6,
+        Math.sin(angle) * distance + (Math.random() - 0.5) * 60,
+      );
+      group.add(puff);
+    }
+  }
+  return group;
 }
 
 function pixelRatioFor(level: Quality): number {

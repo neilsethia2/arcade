@@ -8,7 +8,6 @@ import { useAnimationLoop, useEscape, useKeys, useLookAway, useSkin } from "../s
 import { CARS, type CarDef } from "./cars";
 import {
   BOOST_TIME,
-  JUMP_COOLDOWN,
   MAGNET_TIME,
   SHIELD_TIME,
   STEP,
@@ -34,6 +33,7 @@ import "./survival.css";
  */
 
 type Phase = "garage" | "countdown" | "racing" | "out" | "results";
+type JumpState = "jump" | "fly" | "air";
 
 const RIVALS = 7;
 const COUNTDOWN = 3;
@@ -81,7 +81,7 @@ export function SurvivalGame() {
   const [box, setBox] = useState(() => Math.min(100, myGameValue("survival", "box") ?? 0));
   const [count, setCount] = useState(COUNTDOWN);
   const [paused, setPaused] = useState(false);
-  const [hud, setHud] = useState({ left: RIVALS + 1, knockouts: 0, coins: 0, ready: true, power: "" as "" | "speed" | "shield" | "magnet" });
+  const [hud, setHud] = useState({ left: RIVALS + 1, knockouts: 0, coins: 0, jump: "jump" as JumpState, power: "" as "" | "speed" | "shield" | "magnet" });
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const [banner, setBanner] = useState<{ id: number; text: string } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -180,7 +180,7 @@ export function SurvivalGame() {
     setCount(COUNTDOWN);
     setResult(null);
     setPaused(false);
-    setHud({ left: next.cars.length, knockouts: 0, coins: 0, ready: true, power: "" });
+    setHud({ left: next.cars.length, knockouts: 0, coins: 0, jump: "jump", power: "" });
     setPhase("countdown");
     countPlay("survival");
     playSound("tap");
@@ -318,13 +318,13 @@ export function SurvivalGame() {
     if (steps === limit) spare.current = 0;
 
     const standing = current.cars.filter((car) => car.alive && !car.falling).length;
-    const ready = me.jumpCooldown === 0;
+    // On the ground you can jump; in the air, one more press opens the wings.
+    const jump: JumpState = me.grounded ? "jump" : me.flown || me.falling ? "air" : "fly";
     const power = me.boost > 0 ? "speed" : me.shield > 0 ? "shield" : me.magnet > 0 ? "magnet" : "";
     // Only re-draw the page when a number changes; the rings are moved directly every frame.
-    if (standing !== hud.left || me.knockouts !== hud.knockouts || me.coins !== hud.coins || ready !== hud.ready || power !== hud.power) {
-      setHud({ left: standing, knockouts: me.knockouts, coins: me.coins, ready, power });
+    if (standing !== hud.left || me.knockouts !== hud.knockouts || me.coins !== hud.coins || jump !== hud.jump || power !== hud.power) {
+      setHud({ left: standing, knockouts: me.knockouts, coins: me.coins, jump, power });
     }
-    if (jumpRing.current) jumpRing.current.style.setProperty("--fill", (1 - me.jumpCooldown / JUMP_COOLDOWN).toFixed(3));
     if (powerRing.current && power) {
       const left = power === "speed" ? me.boost / BOOST_TIME : power === "shield" ? me.shield / SHIELD_TIME : me.magnet / MAGNET_TIME;
       powerRing.current.style.setProperty("--fill", left.toFixed(3));
@@ -445,7 +445,8 @@ export function SurvivalGame() {
     const keys = held.current;
     if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = down;
     else if (key === "ArrowRight" || key === "d" || key === "D") keys.right = down;
-    else if (key === " " || key === "ArrowUp" || key === "w" || key === "W") keys.jump = down;
+    // Only Space jumps (and a second press in the air flies).
+    else if (key === " ") keys.jump = down;
     else return false;
     return true;
   };
@@ -648,8 +649,8 @@ export function SurvivalGame() {
               <span className="sr-hud__power-icon">{hud.power === "speed" ? "⚡" : hud.power === "shield" ? "🛡" : "🧲"}</span>
             </div>
           )}
-          <div className="sr-hud__jump" ref={jumpRing} data-ready={hud.ready || undefined}>
-            <span className="sr-hud__jump-label">JUMP</span>
+          <div className="sr-hud__jump" ref={jumpRing} data-state={hud.jump}>
+            <span className="sr-hud__jump-label">{hud.jump === "jump" ? "JUMP" : "FLY"}</span>
             <span className="sr-hud__jump-key">Space</span>
             <span className="sr-hud__jump-fly">×2 fly</span>
           </div>

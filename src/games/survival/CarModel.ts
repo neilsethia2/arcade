@@ -137,7 +137,7 @@ interface LoftSpec {
   noseRound: number;
   tailRound: number;
   /**
-   * Which material each part uses (0 paint, 1 glass, 2 trim), decided at
+   * Which material each part uses (0 paint, 1 glass, 2 trim, 3 dark sills), decided at
    * the middle of each face, for windows and stripes.
    */
   region?: (t: number, up: number, side: number) => number;
@@ -178,7 +178,7 @@ function loft(spec: LoftSpec): THREE.BufferGeometry {
     }
   }
   // Sort the faces by material so each material is one draw.
-  const byRegion: number[][] = [[], [], []];
+  const byRegion: number[][] = [[], [], [], []];
   for (let i = 0; i < SLICES; i += 1) {
     for (let j = 0; j < AROUND; j += 1) {
       const a = i * AROUND + j;
@@ -431,26 +431,35 @@ export function buildCar(style: BodyStyle, paintColour: string, trimColour: stri
   group.add(body);
   const paint = paintMaterial(paintColour);
   const trim = paintMaterial(trimColour);
-  const skin = [paint, glassMaterial, trim];
+  const skin = [paint, glassMaterial, trim, darkMaterial];
   const L = design.length;
   const front = L / 2;
   const back = -L / 2;
   const halfW = design.width / 2;
   const top = curve(design.bodyTop);
 
-  // The main body, with racing stripes for the designs that have them.
+  // The main body, pinched in between the wheels so the wheel arches stand out,
+  // with racing stripes for the designs that have them.
+  const [frontAxle, backAxle] = design.axles;
+  const arches = (t: number) =>
+    design.wheelRadius > 0
+      ? 0.9 + 0.1 * (Math.exp(-(((t - frontAxle) / 0.075) ** 2)) + Math.exp(-(((t - backAxle) / 0.075) ** 2)))
+      : 1;
   const bodyMesh = new THREE.Mesh(
     loft({
       front,
       back,
-      halfWidth: () => halfW,
+      halfWidth: (t) => halfW * arches(t),
       top,
       bottom: () => design.bodyBottom,
       squareness: design.squareness ?? 3.4,
       tumblehome: 0.12,
       noseRound: design.noseRound,
       tailRound: design.tailRound,
-      region: design.stripes ? (_t, up, side) => (up > 0.5 && Math.abs(side) < 0.26 && Math.abs(side) > 0.08 ? 2 : 0) : undefined,
+      region: (_t, up, side) => {
+        if (design.stripes && up > 0.5 && Math.abs(side) < 0.26 && Math.abs(side) > 0.08) return 2;
+        return 0;
+      },
     }),
     skin,
   );

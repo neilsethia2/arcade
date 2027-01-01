@@ -4,6 +4,8 @@ import { HEX_RADIUS, hexDisc, hexKey, hexToWorld, worldToHex } from "./hex";
 import {
   BOOST_TIME,
   DROP_TIME,
+  REGROW_TIME,
+  RISE_TIME,
   RAMP_HEIGHT,
   RAMP_LENGTH,
   RINGS,
@@ -54,6 +56,7 @@ function testWorld(cars: Array<{ x: number; z: number; heading: number; id?: str
   world.ramps = [];
   world.coins = [];
   world.pickups = [];
+  world.noSpawns = true;
   return world;
 }
 
@@ -87,6 +90,7 @@ describe("the arena", () => {
     expect(standable(world, 0, 0)).toBe(false);
     run(world, DROP_TIME + 0.05);
     expect(start.state).toBe("gone");
+    expect(start.timer).toBeLessThan(0.1);
   });
 
   it("is different each round", () => {
@@ -105,10 +109,30 @@ describe("the arena", () => {
       car.speed = 0;
       car.def = { ...car.def, speed: 0 };
     });
-    const furthest = Math.max(...world.tiles.map((tile) => Math.hypot(tile.x, tile.z)));
+    // The safe zone closes in from the edge; tiles outside it crumble and never grow back.
+    run(world, 10);
+    const edge = world.tiles.reduce((a, b) => (Math.hypot(a.x, a.z) > Math.hypot(b.x, b.z) ? a : b));
+    const middle = tileAt(world, 0, 0)!;
+    expect(edge.dead).toBe(true);
+    expect(edge.state === "shaking" || edge.state === "dropping" || edge.state === "gone").toBe(true);
+    expect(middle.dead).toBe(false);
+    run(world, REGROW_TIME + 3);
+    expect(edge.state).toBe("gone");
+  });
+
+  it("grows the holes back after a few seconds", () => {
+    const world = testWorld([{ x: 0, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+    const tile = tileAt(world, 0, 0)!;
     stepWorld(world, none);
-    const crumbling = world.tiles.filter((tile) => tile.state === "shaking" && Math.hypot(tile.x, tile.z) > furthest - 1e-6);
-    expect(crumbling).toHaveLength(1);
+    expect(tile.state).toBe("shaking");
+    run(world, SHAKE_TIME + DROP_TIME + 0.1);
+    expect(tile.state).toBe("gone");
+    expect(standable(world, 0, 0)).toBe(false);
+    run(world, REGROW_TIME);
+    expect(tile.state).toBe("rising");
+    run(world, RISE_TIME + 0.05);
+    expect(tile.state).toBe("solid");
+    expect(standable(world, 0, 0)).toBe(true);
   });
 });
 
@@ -149,13 +173,14 @@ describe("cars", () => {
     expect(world.cars[0].x).toBeGreaterThan(3);
   });
 
-  it("cannot jump again straight away", () => {
-    const world = testWorld([{ x: -20, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+  it("can jump again as soon as they land, with no waiting", () => {
+    const world = testWorld([{ x: -25, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
     const jump = new Map([[0, { steer: 0, jump: true }]]);
     stepWorld(world, jump);
-    run(world, 0.8);
+    while (!world.cars[0].grounded) stepWorld(world, none);
     stepWorld(world, jump);
-    expect(world.cars[0].vy).toBe(0);
+    expect(world.cars[0].grounded).toBe(false);
+    expect(world.cars[0].vy).toBeGreaterThan(10);
   });
 
   it("open their wings with a second press of jump, and glide further", () => {
@@ -225,9 +250,9 @@ describe("cars", () => {
   });
 
   it("speed up with a speed boost, and slow back down after", () => {
-    const world = testWorld([{ x: -25, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+    const world = testWorld([{ x: -62, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
     const normal = world.cars[0].def.speed;
-    world.pickups = [{ x: -23, z: 0, kind: "speed", spin: 0, taken: false }];
+    world.pickups = [{ x: -60, z: 0, kind: "speed", spin: 0, taken: false }];
     run(world, 0.3);
     expect(world.events.length >= 0 && world.cars[0].boost).toBeGreaterThan(0);
     expect(world.cars[0].speed).toBeGreaterThan(normal * 1.3);
@@ -256,6 +281,18 @@ describe("cars", () => {
     world.coins = [{ x: -20, z: 7, spin: 0, taken: false }];
     run(world, 0.8);
     expect(world.cars[0].coins).toBe(1);
+  });
+
+  it("rebound off each other in a crash, bouncing off the ground a little", () => {
+    const world = testWorld([{ x: -1.9, z: 0, heading: 0 }, { x: 0.2, z: 0, heading: Math.PI, moving: true }]);
+    stepWorld(world, none);
+    const [a, b] = world.cars;
+    // Each is thrown back the way it came, much faster than it is still driving forward.
+    expect(a.knockX).toBeLessThan(-a.speed);
+    expect(b.knockX).toBeGreaterThan(b.speed);
+    expect(a.grounded || b.grounded).toBe(false);
+    run(world, 0.6);
+    expect(a.x).toBeLessThan(-1.9);
   });
 
   it("shove each other when they collide, and a heavy car shoves harder", () => {
@@ -313,7 +350,7 @@ describe("a whole round", () => {
     let blind = 0;
     for (const seed of [4, 5, 6, 7]) {
       const random = seeded(seed);
-      // Two cars alone on the arena: one thinks, one just drives in a gentle circle.
+      // Two cars alone on the arena: one thinks, one just drives on with a slight drift (and soon runs off the edge or into a hole).
       const world = newWorld(CARS[0], randomRivals(1, random), random);
       const brain = newBrain(random);
       brain.skill = 1;
@@ -322,7 +359,7 @@ describe("a whole round", () => {
       let blindTime = 0;
       for (let i = 0; i < 60 * 40; i += 1) {
         const inputs = new Map<number, DriveInput>([
-          [0, { steer: 0.3, jump: false }],
+          [0, { steer: 0.08, jump: false }],
           [1, computerDrive(world, world.cars[1], brain, random)],
         ]);
         world.winner = null;

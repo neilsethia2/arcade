@@ -414,15 +414,25 @@
   width: 96px;
   height: 96px;
   background:
-    radial-gradient(circle at 50% 50%, #ff9f1a 0 56%, transparent 57%),
-    conic-gradient(#ffd23f calc(var(--fill) * 360deg), rgba(20, 33, 61, 0.7) 0);
-}
-
-.sr-hud__jump[data-ready] {
-  background:
     radial-gradient(circle at 50% 50%, #4cd964 0 56%, transparent 57%),
     conic-gradient(#b6ff7a 360deg, transparent 0);
+  transition: filter 0.15s ease;
+}
+
+.sr-hud__jump[data-state="jump"] {
   animation: sr-ready 1.2s ease-in-out infinite;
+}
+
+/* In the air: blue means one more press opens the wings. */
+.sr-hud__jump[data-state="fly"] {
+  background:
+    radial-gradient(circle at 50% 50%, #40a9ff 0 56%, transparent 57%),
+    conic-gradient(#9fd8ff 360deg, transparent 0);
+  transform: scale(1.06);
+}
+
+.sr-hud__jump[data-state="air"] {
+  filter: grayscale(0.8) brightness(0.85);
 }
 
 .sr-hud__jump-label {

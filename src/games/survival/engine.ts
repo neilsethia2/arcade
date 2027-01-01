@@ -24,23 +24,29 @@ export const SHAKE_TIME = 0.8;
 export const DROP_TIME = 1.4;
 export const GRAVITY = 36;
 export const JUMP_SPEED = 12.5;
-export const JUMP_COOLDOWN = 2.2;
 /** Press jump again in the air to open the wings and glide for up to this long. */
 export const GLIDE_TIME = 1.6;
 /** The slowest a gliding car sinks, in units a second. */
 const GLIDE_SINK = 2.2;
 const ACCELERATION = 22;
 const KNOCK_DECAY = 3.4;
-const BOUNCE = 0.5;
+const BOUNCE = 0.95;
+/** The most a single crash can throw a car, in units a second. */
+const MAX_KNOCK = 24;
 /** Extra shove on every ram, so hits feel strong. */
-const RAM_PUNCH = 2;
+const RAM_PUNCH = 3;
 /** A car that falls within this many seconds of being rammed counts as a knockout for the rammer. */
 const KO_WINDOW = 4;
 /** Below this height a car can no longer land: it has dropped into the hole. */
 const NO_LANDING = -0.7;
 /** A car this far down is out. */
 const OUT_DEPTH = -30;
-export const SHRINK_AFTER = 50;
+export const SHRINK_AFTER = 45;
+/** How fast the safe zone closes in once the arena starts shrinking, in units a second. */
+const SHRINK_SPEED = 1.4;
+/** Seconds a dropped tile stays away before rising back, and how long it takes to rise. */
+export const REGROW_TIME = 4;
+export const RISE_TIME = 0.7;
 /** How many coins lie on the arena at once, and how close a car must get to collect one. */
 const COIN_COUNT = 14;
 const COIN_REACH = 1.9;
@@ -61,10 +67,9 @@ export const RAMP_HEIGHT = 2.2;
 /** A car leaving the top of a ramp gets this much extra lift on top of its climb. */
 const RAMP_KICK = 1.3;
 const RAMP_LIFT = 5.5;
-const SHRINK_EVERY = 0.35;
 export const STEP = 1 / 60;
 
-export type TileState = "solid" | "shaking" | "dropping" | "gone";
+export type TileState = "solid" | "shaking" | "dropping" | "gone" | "rising";
 
 export interface Tile extends Hex {
   x: number;
@@ -78,6 +83,8 @@ export interface Tile extends Hex {
   index: number;
   /** The car that drove over it (its trail takes that car's colour), or null. */
   owner: number | null;
+  /** Outside the shrinking arena: once it drops it never comes back. */
+  dead: boolean;
 }
 
 export interface Coin {
@@ -130,7 +137,6 @@ export interface Car {
   alive: boolean;
   /** True from the moment it drops into a hole until it is out. */
   falling: boolean;
-  jumpCooldown: number;
   /** Was jump held last step (so holding it down doesn't jump again). */
   jumpHeld: boolean;
   /** Seconds of gliding left in this jump; 0 when the wings are closed. */
@@ -157,14 +163,16 @@ export interface World {
   byKey: Map<string, Tile>;
   cars: Car[];
   time: number;
-  /** Time until the next edge tile crumbles once the arena is shrinking. */
-  shrinkClock: number;
+  /** How far from the middle tiles are still safe (the arena closes in late in a round). */
+  safeRadius: number;
   winner: number | null;
   coins: Coin[];
   pickups: Pickup[];
   ramps: Ramp[];
   /** For tests: never declare a winner, so a round keeps going with one car. */
   keepGoing?: boolean;
+  /** For tests: don't scatter new coins and power-ups. */
+  noSpawns?: boolean;
   /** Things that just happened, for sounds and effects. Cleared every step. */
   events: WorldEvent[];
 }
@@ -203,7 +211,7 @@ export function newWorld(player: CarDef, rivals: RivalSetup[], random: () => num
     const ring = hexDistance({ q, r }, { q: 0, r: 0 });
     // A few different colour patterns, so the arena looks different each round.
     const shade = pattern === 0 ? ring % 3 : pattern === 1 ? (((q - r) % 3) + 3) % 3 : Math.floor(random() * 3);
-    return { q, r, x, z, state: "solid", timer: 0, shade, index, owner: null };
+    return { q, r, x, z, state: "solid", timer: 0, shade, index, owner: null, dead: false };
   });
   const byKey = new Map(tiles.map((tile) => [hexKey(tile.q, tile.r), tile]));
 
@@ -237,7 +245,6 @@ export function newWorld(player: CarDef, rivals: RivalSetup[], random: () => num
       grounded: true,
       alive: true,
       falling: false,
-      jumpCooldown: 0,
       jumpHeld: false,
       glide: 0,
       flown: false,
@@ -253,7 +260,7 @@ export function newWorld(player: CarDef, rivals: RivalSetup[], random: () => num
       place: null,
     });
   }
-  const world: World = { tiles, byKey, cars, time: 0, shrinkClock: 0, winner: null, coins: [], pickups: [], ramps: [], events: [] };
+  const world: World = { tiles, byKey, cars, time: 0, safeRadius: Infinity, winner: null, coins: [], pickups: [], ramps: [], events: [] };
   for (let i = 0; i < RAMP_COUNT; i += 1) placeRamp(world, random);
   for (let i = 0; i < COIN_COUNT; i += 1) placeCoin(world, random);
   for (let i = 0; i < PICKUP_COUNT; i += 1) placePickup(world, random);
@@ -365,8 +372,13 @@ export function standable(world: World, x: number, z: number): boolean {
 export function safeIn(world: World, x: number, z: number, after: number): boolean {
   const tile = tileAt(world, x, z);
   if (!tile) return false;
-  if (tile.state === "solid") return true;
-  return tile.state === "shaking" && SHAKE_TIME - tile.timer > after;
+  if (tile.state === "solid") return !tile.dead;
+  if (tile.state === "shaking") return SHAKE_TIME - tile.timer > after;
+  if (tile.dead) return false;
+  // A hole that will have grown back by then.
+  if (tile.state === "gone") return after > REGROW_TIME - tile.timer + RISE_TIME + 0.15;
+  if (tile.state === "rising") return after > RISE_TIME - tile.timer + 0.1;
+  return false;
 }
 
 export function aliveCars(world: World): Car[] {
@@ -401,7 +413,15 @@ function updateRamps(world: World, dt: number): void {
       }
     } else if (ramp.state === "dropping") {
       ramp.timer += dt;
-      if (ramp.timer >= DROP_TIME) ramp.state = "gone";
+      if (ramp.timer >= DROP_TIME) {
+        ramp.state = "gone";
+        ramp.timer = 0;
+      }
+    } else {
+      // Comes back with its tile.
+      ramp.timer += dt;
+      const tile = tileAt(world, ramp.x, ramp.z);
+      if (tile && tile.state === "solid" && !tile.dead && ramp.timer > REGROW_TIME) ramp.state = "standing";
     }
   }
 }
@@ -432,7 +452,7 @@ function collectPickups(world: World): void {
     }
   }
   world.pickups = world.pickups.filter((pickup) => !pickup.taken);
-  if (world.pickups.length < PICKUP_COUNT && Math.floor(world.time * 60) % 150 === 75) placePickup(world, Math.random);
+  if (!world.noSpawns && world.pickups.length < PICKUP_COUNT && Math.floor(world.time * 60) % 150 === 75) placePickup(world, Math.random);
 }
 
 function collectCoins(world: World, dt: number): void {
@@ -471,7 +491,7 @@ function collectCoins(world: World, dt: number): void {
   }
   world.coins = world.coins.filter((coin) => !coin.taken);
   // Top up now and then, so there is always something to go for.
-  if (world.coins.length < COIN_COUNT && Math.floor(world.time * 60) % 90 === 0) placeCoin(world, Math.random);
+  if (!world.noSpawns && world.coins.length < COIN_COUNT && Math.floor(world.time * 60) % 90 === 0) placeCoin(world, Math.random);
 }
 
 /** The top speed a car can reach right now (faster with a speed boost). */
@@ -480,7 +500,6 @@ export function topSpeed(car: Car): number {
 }
 
 function driveCar(world: World, car: Car, input: DriveInput, dt: number): void {
-  car.jumpCooldown = Math.max(0, car.jumpCooldown - dt);
   car.boost = Math.max(0, car.boost - dt);
   car.shield = Math.max(0, car.shield - dt);
   car.magnet = Math.max(0, car.magnet - dt);
@@ -495,11 +514,11 @@ function driveCar(world: World, car: Car, input: DriveInput, dt: number): void {
     if (car.speed < top) car.speed = car.grounded ? Math.min(top, car.speed + ACCELERATION * dt) : car.speed;
     else car.speed = Math.max(top, car.speed - ACCELERATION * 0.5 * dt);
     const pressed = input.jump && !car.jumpHeld;
-    if (pressed && car.grounded && car.jumpCooldown === 0) {
+    // Jump whenever the car is on the ground; no waiting.
+    if (pressed && car.grounded) {
       car.vy = JUMP_SPEED;
       car.grounded = false;
       car.flown = false;
-      car.jumpCooldown = JUMP_COOLDOWN;
       world.events.push({ kind: "jump", car: car.id });
     } else if (pressed && !car.grounded && !car.flown) {
       // Second press in the air: out come the wings.
@@ -607,7 +626,7 @@ function touchTile(world: World, car: Car, x: number, z: number): void {
 
 function updateTiles(world: World, dt: number): void {
   for (const tile of world.tiles) {
-    if (tile.state === "solid" || tile.state === "gone") continue;
+    if (tile.state === "solid" || (tile.state === "gone" && tile.dead)) continue;
     tile.timer += dt;
     if (tile.state === "shaking" && tile.timer >= SHAKE_TIME) {
       tile.state = "dropping";
@@ -615,30 +634,38 @@ function updateTiles(world: World, dt: number): void {
       world.events.push({ kind: "tileDrop", x: tile.x, z: tile.z, shade: tile.shade, owner: tile.owner });
     } else if (tile.state === "dropping" && tile.timer >= DROP_TIME) {
       tile.state = "gone";
+      tile.timer = 0;
+    } else if (tile.state === "gone" && !tile.dead && tile.timer >= REGROW_TIME) {
+      // Holes fill back in: the tile rises up from below.
+      tile.state = "rising";
+      tile.timer = 0;
+      tile.owner = null;
+    } else if (tile.state === "rising" && tile.timer >= RISE_TIME) {
+      tile.state = "solid";
+      tile.timer = 0;
     }
   }
 }
 
 function shrink(world: World, dt: number): void {
   if (world.time < SHRINK_AFTER) return;
-  if (world.time - dt < SHRINK_AFTER) world.events.push({ kind: "shrink" });
-  world.shrinkClock -= dt;
-  if (world.shrinkClock > 0) return;
-  world.shrinkClock = SHRINK_EVERY;
-  // Crumble the solid tile furthest from the middle.
-  let furthest: Tile | null = null;
-  let best = -1;
-  for (const tile of world.tiles) {
-    if (tile.state !== "solid") continue;
-    const distance = tile.x * tile.x + tile.z * tile.z;
-    if (distance > best) {
-      best = distance;
-      furthest = tile;
-    }
+  if (world.safeRadius === Infinity) {
+    world.events.push({ kind: "shrink" });
+    world.safeRadius = arenaRadius();
   }
-  if (furthest) {
-    furthest.state = "shaking";
-    furthest.timer = 0;
+  world.safeRadius = Math.max(0, world.safeRadius - SHRINK_SPEED * dt);
+  // Everything outside the safe zone crumbles and stays gone.
+  const limit = world.safeRadius * world.safeRadius;
+  for (const tile of world.tiles) {
+    if (tile.dead || tile.x * tile.x + tile.z * tile.z <= limit) continue;
+    tile.dead = true;
+    if (tile.state === "solid") {
+      tile.state = "shaking";
+      tile.timer = 0;
+    } else if (tile.state === "rising") {
+      tile.state = "gone";
+      tile.timer = 0;
+    }
   }
 }
 
@@ -686,14 +713,32 @@ function collide(world: World): void {
       const vbz = Math.sin(b.heading) * b.speed + b.knockZ;
       const closing = (vax - vbx) * nx + (vaz - vbz) * nz;
       if (closing <= 0) continue;
+      // Both cars rebound off each other: a springy, nearly elastic bounce.
       const impulse = ((1 + BOUNCE) * closing) / (1 / ma + 1 / mb) + RAM_PUNCH * Math.min(ma, mb);
-      a.knockX -= (impulse / ma) * nx;
-      a.knockZ -= (impulse / ma) * nz;
-      b.knockX += (impulse / mb) * nx;
-      b.knockZ += (impulse / mb) * nz;
+      // A shielded car can throw others further than the usual limit.
+      const throwA = Math.min(MAX_KNOCK * (b.shield > 0 ? 1.6 : 1), impulse / ma);
+      const throwB = Math.min(MAX_KNOCK * (a.shield > 0 ? 1.6 : 1), impulse / mb);
+      a.knockX -= throwA * nx;
+      a.knockZ -= throwA * nz;
+      b.knockX += throwB * nx;
+      b.knockZ += throwB * nz;
+      // A hit off-centre twists the car round a little.
+      const twistA = Math.cos(a.heading) * nz - Math.sin(a.heading) * nx;
+      const twistB = Math.cos(b.heading) * nz - Math.sin(b.heading) * nx;
+      a.heading -= twistA * Math.min(0.5, throwA * 0.02);
+      b.heading += twistB * Math.min(0.5, throwB * 0.02);
+      // And the jolt bounces them off the ground for a moment.
+      for (const [car, thrown] of [[a, throwA], [b, throwB]] as const) {
+        if (car.grounded && car.y < 0.05 && thrown > 6) {
+          car.vy = Math.min(5, 1.5 + thrown * 0.14);
+          car.grounded = false;
+          car.flown = true;
+        }
+      }
       // Both lose some speed, and each remembers who hit it, so a fall soon after counts as the other's knockout.
-      if (a.shield <= 0) a.speed *= 0.55;
-      if (b.shield <= 0) b.speed *= 0.55;
+      // Both lose most of their forward speed, so the rebound shows before they drive on.
+      if (a.shield <= 0) a.speed *= 0.35;
+      if (b.shield <= 0) b.speed *= 0.35;
       a.lastHitBy = b.id;
       a.lastHitAt = world.time;
       b.lastHitBy = a.id;
@@ -810,7 +855,7 @@ export function computerDrive(world: World, car: Car, brain: Brain, random: () =
     const horizon = 0.9 + brain.skill * 1.3;
     const target = brain.target === null ? null : world.cars[brain.target];
     const edge = arenaRadius() - 7;
-    const canJump = car.jumpCooldown === 0;
+    const canJump = true;
     const goal = nearestGoal(world, car);
     let bestScore = -Infinity;
     for (const withJump of canJump ? [false, true] : [false]) {

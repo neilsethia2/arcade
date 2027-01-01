@@ -107,7 +107,15 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
   - Smoothness: automatic quality. It starts at High and drops a level if frames are slow (lower resolution, smaller or no shadow map), and steps up once on fast Retina Macs. Press F in a race to see the frame rate and quality level. Effects from several game steps in one frame are no longer lost.
   - Smoother car bodies and tyres (more detail in the curves).
   - Tests: 24 Survival Race tests, including ramp launches, ramp walls, boost, shield and magnet.
-- [ ] 0.6.4 played on Neil's Mac
+- [x] 0.6.4 played on Neil's Mac: smoother. He asked for tiles that come back, a bit more speed, better graphics, jumping any time with Space only, and crashes that rebound.
+- [x] **0.6.5 Survival Race:**
+  - Dropped tiles grow back: a hole stays open for 4 seconds, then the tile rises back up with a little bounce and a glow. Ramps come back with their tiles. The computer drivers know when a hole is about to fill.
+  - The arena now closes in from the edge after 45 seconds (a shrinking safe zone); tiles outside it crumble and never come back, so rounds still end. Computer-only rounds now last about 40 seconds on average (14 to 70).
+  - Jump any time you're on the ground, no waiting; only Space jumps (the up arrow and W no longer do); Space again in the air flies. The gauge shows JUMP on the ground, FLY in the air, grey once the wings are used.
+  - Crashes rebound: both cars bounce back off each other (nearly elastic), lose most of their forward speed, get twisted round by off-centre hits and hop off the ground; their suspension jolts.
+  - Cars 15% faster again.
+  - Graphics: tiles have a bevelled top edge that catches the light; a sun and soft clouds in the sky; cars have wheel arches.
+- [ ] 0.6.5 played on Neil's Mac
 
 Next, in Neil's order: Stack Tower, Breakout, Poker (Texas Hold'em against computer players), Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, then Space Invaders, Galaga, slither.io and Street Fighter II, and Crazy Taxi last. After the games: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 

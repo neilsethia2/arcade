@@ -590,4 +590,46 @@ const ART: Record<GameId, ReactNode> = {
       </g>
     </>
   ),
+  pinball: (
+    <>
+      <defs>
+        <radialGradient id="art-pb-space" cx="50%" cy="30%" r="80%">
+          <stop offset="0" stopColor="#2a1470" />
+          <stop offset="1" stopColor="#05020f" />
+        </radialGradient>
+        <linearGradient id="art-pb-field" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1d0f52" />
+          <stop offset="1" stopColor="#0a0526" />
+        </linearGradient>
+        <radialGradient id="art-pb-hole" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stopColor="#000" />
+          <stop offset="0.32" stopColor="#000" />
+          <stop offset="0.38" stopColor="#ffe2a8" />
+          <stop offset="0.6" stopColor="#ff2bd6" stopOpacity="0.8" />
+          <stop offset="1" stopColor="#7b3cff" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="art-pb-ball" cx="35%" cy="30%" r="70%">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.5" stopColor="#aab3c8" />
+          <stop offset="1" stopColor="#3a4058" />
+        </radialGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#art-pb-space)" />
+      {[[30, 30], [290, 40], [60, 170], [270, 160], [20, 110], [300, 100], [250, 20], [80, 60]].map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={i % 3 === 0 ? 1.6 : 1} fill="#fff" opacity="0.8" />
+      ))}
+      <path d="M112 18 Q160 2 208 18 L252 196 L68 196 Z" fill="url(#art-pb-field)" stroke="#38e8ff" strokeWidth="2.5" />
+      <ellipse cx="160" cy="96" rx="26" ry="16" fill="url(#art-pb-hole)" />
+      <circle cx="140" cy="48" r="11" fill="#ff5a2a" stroke="#fff" strokeWidth="2" />
+      <circle cx="180" cy="48" r="11" fill="#2e8bff" stroke="#fff" strokeWidth="2" />
+      <circle cx="160" cy="66" r="11" fill="#ffc23a" stroke="#fff" strokeWidth="2" />
+      <path d="M96 150 L130 128 L130 118 L96 136 Z" fill="#ff4fd8" opacity="0.8" />
+      <path d="M224 150 L190 128 L190 118 L224 136 Z" fill="#ff4fd8" opacity="0.8" />
+      <path d="M118 172 L150 182 Q154 186 150 188 L116 180 Q110 176 118 172 Z" fill="#f7f7ff" stroke="#e8243a" strokeWidth="2" />
+      <path d="M202 172 L170 182 Q166 186 170 188 L204 180 Q210 176 202 172 Z" fill="#f7f7ff" stroke="#e8243a" strokeWidth="2" />
+      <circle cx="176" cy="132" r="8" fill="url(#art-pb-ball)" />
+      <circle cx="160" cy="124" r="3" fill="#3dff8a" />
+      <circle cx="160" cy="150" r="4" fill="#ff3048" />
+    </>
+  ),
 };

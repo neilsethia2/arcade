@@ -35,8 +35,9 @@ const SCREENS: Record<GameId, ComponentType> = {
   battleship: BattleshipGame,
   blockblast: BlockBlastGame,
   pong: PongGame,
-  // The 3D game brings in three.js, so it is only loaded when opened.
+  // The 3D games bring in three.js, so it is only loaded when opened.
   survival: lazy(() => import("./survival/SurvivalGame").then((module) => ({ default: module.SurvivalGame }))),
+  pinball: lazy(() => import("./pinball/PinballGame").then((module) => ({ default: module.PinballGame }))),
 };
 
 /** Opens a game inside the shared frame. */

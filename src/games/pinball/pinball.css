@@ -1,0 +1,266 @@
+/*
+ * Pinball Galaxy's own look: a dark cabinet with the 3D table in the middle,
+ * the orange dot-matrix display and mission card on the left and the
+ * controls on the right.
+ */
+
+.game-screen--pinball {
+  --g-font: var(--font-display);
+}
+
+.game-screen--pinball[data-skin="galaxy"] {
+  --g-bg: radial-gradient(1100px 700px at 50% 10%, #241258 0%, #0c0624 55%, #04020c 100%);
+  --g-fg: #eef0ff;
+  --g-muted: rgba(238, 240, 255, 0.65);
+  --g-panel: rgba(18, 12, 44, 0.85);
+  --g-panel-border: rgba(140, 160, 255, 0.28);
+  --g-accent: #38e8ff;
+  --g-on-accent: #04101a;
+}
+
+.game-screen--pinball[data-skin="nova"] {
+  --g-bg: radial-gradient(1100px 700px at 50% 10%, #4a0f22 0%, #1d0510 55%, #090206 100%);
+  --g-fg: #fff1e6;
+  --g-muted: rgba(255, 241, 230, 0.65);
+  --g-panel: rgba(40, 10, 20, 0.85);
+  --g-panel-border: rgba(255, 180, 120, 0.3);
+  --g-accent: #ffb13b;
+  --g-on-accent: #1a0800;
+}
+
+.pb {
+  --pb-neon: #38e8ff;
+  --pb-hot: #ff4fd8;
+  position: relative;
+  width: min(100%, calc((100vh - 150px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 150px);
+  margin: 0 auto;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #05020f;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(140, 160, 255, 0.2);
+  font-family: "Fredoka", var(--font-display), system-ui, sans-serif;
+  color: #eef0ff;
+  user-select: none;
+}
+
+.pb--nova {
+  --pb-neon: #ffb13b;
+  --pb-hot: #ff2e63;
+  background: #0e0206;
+}
+
+.pb__stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.pb__table {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Side panels ---------- */
+
+.pb__side {
+  position: absolute;
+  top: 3%;
+  bottom: 3%;
+  width: 21.5%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.pb__side--left {
+  left: 1.8%;
+}
+
+.pb__side--right {
+  right: 1.8%;
+  align-items: stretch;
+}
+
+.pb__dmd-frame {
+  padding: 8px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #1b1b22, #0b0b0f);
+  box-shadow: 0 0 0 2px #2b2b36, 0 12px 30px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 130, 30, 0.12);
+}
+
+.pb__dmd {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 1;
+  border-radius: 4px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 3px rgba(255, 140, 30, 0.75)) drop-shadow(0 0 10px rgba(255, 110, 20, 0.35));
+}
+
+.pb__card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(14, 9, 36, 0.72);
+  border: 1px solid color-mix(in srgb, var(--pb-neon) 30%, transparent);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(6px);
+}
+
+.pb--nova .pb__card {
+  background: rgba(36, 8, 18, 0.72);
+}
+
+.pb__label {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pb-neon);
+}
+
+.pb__big {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.pb__big span {
+  font-size: 16px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.pb__big--small {
+  font-size: 22px;
+}
+
+.pb__mission {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.pb__note {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.78;
+}
+
+.pb__meter {
+  margin-top: 10px;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.pb__meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--pb-neon), var(--pb-hot));
+  box-shadow: 0 0 10px var(--pb-neon);
+  transition: width 0.25s ease;
+}
+
+.pb__keys p {
+  margin: 0;
+  padding: 3px 0;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pb kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.pb__fps {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* ---------- Start, pause and game over ---------- */
+
+.pb__overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 50%, rgba(5, 2, 15, 0.25), rgba(5, 2, 15, 0.6));
+}
+
+.pb__panel {
+  width: min(380px, 36%);
+  padding: 24px 26px;
+  border-radius: 20px;
+  text-align: center;
+  background: rgba(14, 9, 36, 0.88);
+  border: 1px solid color-mix(in srgb, var(--pb-neon) 45%, transparent);
+  box-shadow: 0 0 40px color-mix(in srgb, var(--pb-neon) 25%, transparent), 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.pb--nova .pb__panel {
+  background: rgba(36, 8, 18, 0.9);
+}
+
+.pb__title {
+  margin: 0 0 6px;
+  font-size: 30px;
+  font-weight: 700;
+  background: linear-gradient(90deg, var(--pb-neon), #ffffff, var(--pb-hot));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.pb__score {
+  margin: 4px 0 8px;
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.pb__button {
+  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 22px;
+  border: 0;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0a0420;
+  background: linear-gradient(180deg, #ffffff, var(--pb-neon));
+  box-shadow: 0 0 24px color-mix(in srgb, var(--pb-neon) 55%, transparent), inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+
+.pb__button kbd {
+  color: #0a0420;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.pb__button:hover {
+  filter: brightness(1.08);
+}

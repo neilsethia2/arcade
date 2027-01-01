@@ -23,6 +23,7 @@ export const GAME_IDS = [
   "blockblast",
   "pong",
   "survival",
+  "pinball",
 ] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -384,6 +385,24 @@ export const GAMES: Record<GameId, GameMeta> = {
     controls: [
       { keys: ["←", "→"], action: "Steer (A and D work too)" },
       { keys: ["Space"], action: "Jump" },
+      { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  pinball: {
+    id: "pinball",
+    name: "Pinball Galaxy",
+    tagline: "A 3D space table. Lock the black hole for multiball.",
+    shelf: "arcade",
+    boards: [{ key: "score", label: "High score", order: "high", unit: "points" }],
+    skins: [
+      { id: "galaxy", label: "Galaxy" },
+      { id: "nova", label: "Supernova" },
+    ],
+    controls: [
+      { keys: ["←", "Z"], action: "Left flipper" },
+      { keys: ["→", "/"], action: "Right flipper" },
+      { keys: ["Space"], action: "Hold to pull the plunger, let go to launch" },
+      { keys: ["↑"], action: "Bump the table (too much tilts it)" },
       { keys: ["Esc", "P"], action: "Pause" },
     ],
   },

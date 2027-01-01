@@ -117,6 +117,7 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
   - Graphics: tiles have a bevelled top edge that catches the light; a sun and soft clouds in the sky; cars have wheel arches.
 - [x] 0.6.5 Mac launch picture: the clouds drew as coloured static on the Mac (fine in Chrome). 0.6.6 builds the sun and clouds from plain shapes instead.
 - [ ] 0.6.6 played on Neil's Mac
+- [ ] 0.7.0 Pinball Galaxy played on Neil's Mac (check ball speed, flipper strength, and how often balls drain down the outlanes)
 
 Next, in Neil's order: Stack Tower, Breakout, Poker (Texas Hold'em against computer players), Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, then Space Invaders, Galaga, slither.io and Street Fighter II, and Crazy Taxi last. After the games: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 

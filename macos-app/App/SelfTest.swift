@@ -25,7 +25,7 @@ final class SelfTest {
     }
 
     /// The games to open during the tour. Must match GAME_IDS in src/games/meta.ts.
-    private static let games = ["blocks", "snake", "pacman", "dino", "minesweeper", "sudoku", "tictactoe", "dots", "blackjack", "rps", "hangman", "connect4", "battleship", "blockblast", "pong", "survival"]
+    private static let games = ["blocks", "snake", "pacman", "dino", "minesweeper", "sudoku", "tictactoe", "dots", "blackjack", "rps", "hangman", "connect4", "battleship", "blockblast", "pong", "survival", "pinball"]
 
     /// Runs before the page's own scripts and records anything that goes
     /// wrong: script errors, files that fail to load, rejected promises.
@@ -200,6 +200,17 @@ final class SelfTest {
                     try? await Task.sleep(nanoseconds: 200_000_000)
                 }
                 await saveSnapshot(of: webView, to: folderURL.appendingPathComponent("survival-race.png").path)
+            }
+
+            // Pinball opens on its start card; start a game and launch the ball to photograph play.
+            if game == "pinball" {
+                _ = await evaluate("document.querySelector('.pb__button')?.click(); true", in: webView)
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                _ = await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code: 'Space', key: ' '})); true", in: webView)
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                _ = await evaluate("window.dispatchEvent(new KeyboardEvent('keyup', {code: 'Space', key: ' '})); true", in: webView)
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
+                await saveSnapshot(of: webView, to: folderURL.appendingPathComponent("pinball-play.png").path)
             }
 
             if let errors = await evaluate("JSON.stringify(window.__arcadeErrors || [])", in: webView) as? String,

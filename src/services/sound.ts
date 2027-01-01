@@ -41,7 +41,28 @@ export type SoundName =
   | "claim"
   | "pongPaddle"
   | "pongWall"
-  | "pongScore";
+  | "pongScore"
+  | "pbFlip"
+  | "pbBumper"
+  | "pbSling"
+  | "pbWall"
+  | "pbRubber"
+  | "pbTarget"
+  | "pbLane"
+  | "pbSpinner"
+  | "pbHole"
+  | "pbEject"
+  | "pbLaunch"
+  | "pbLock"
+  | "pbMultiball"
+  | "pbJackpot"
+  | "pbSaved"
+  | "pbTilt"
+  | "pbWarning"
+  | "pbDrain"
+  | "pbMission"
+  | "pbSkill"
+  | "pbOrbit";
 
 interface Note {
   /** Pitch in hertz. */
@@ -118,6 +139,36 @@ const EFFECTS: Record<SoundName, Note[]> = {
   pongPaddle: [n(459, 0, 0.035, 0.1, "square")],
   pongWall: [n(226, 0, 0.018, 0.1, "square")],
   pongScore: [n(490, 0, 0.26, 0.1, "square")],
+  // Pinball: the thunk of a flipper coil, the pop of a bumper, the snap of a slingshot, rollover dings and
+  // fanfares, in the spirit of an electronic machine but all original.
+  pbFlip: [n(150, 0, 0.05, 0.13, "square", 55), n(1100, 0, 0.012, 0.03, "square")],
+  pbBumper: [n(320, 0, 0.06, 0.15, "square", 110), n(1500, 0, 0.03, 0.05, "triangle", 700)],
+  pbSling: [n(520, 0, 0.045, 0.12, "square", 180), n(90, 0, 0.05, 0.1, "square", 60)],
+  pbWall: [n(1600, 0, 0.014, 0.035, "triangle", 900)],
+  pbRubber: [n(380, 0, 0.035, 0.06, "sine", 240)],
+  pbTarget: [n(760, 0, 0.03, 0.1, "square", 360), n(210, 0.03, 0.09, 0.09, "triangle", 110)],
+  pbLane: [n(1319, 0, 0.08, 0.07, "sine"), n(1760, 0.06, 0.12, 0.06, "sine")],
+  pbSpinner: [n(2300, 0, 0.012, 0.035, "square")],
+  pbHole: [n(700, 0, 0.5, 0.1, "sawtooth", 55), n(1400, 0, 0.3, 0.04, "sine", 200)],
+  pbEject: [n(110, 0, 0.09, 0.16, "square", 55), n(760, 0.02, 0.05, 0.05, "square", 300)],
+  pbLaunch: [n(170, 0, 0.14, 0.11, "sawtooth", 560)],
+  pbLock: [n(392, 0, 0.1, 0.08, "square"), n(523, 0.1, 0.1, 0.08, "square"), n(784, 0.2, 0.24, 0.09, "square")],
+  pbMultiball: [
+    n(440, 0, 0.12, 0.08, "square", 880), n(440, 0.15, 0.12, 0.08, "square", 880), n(440, 0.3, 0.12, 0.08, "square", 880),
+    n(523, 0.5, 0.1, 0.09, "square"), n(659, 0.6, 0.1, 0.09, "square"), n(784, 0.7, 0.1, 0.09, "square"), n(1047, 0.8, 0.35, 0.1, "square"),
+    n(131, 0.5, 0.6, 0.07, "triangle"),
+  ],
+  pbJackpot: [
+    n(784, 0, 0.08, 0.09, "square"), n(988, 0.08, 0.08, 0.09, "square"), n(1175, 0.16, 0.08, 0.09, "square"),
+    n(1568, 0.24, 0.32, 0.1, "square"), n(196, 0.24, 0.4, 0.08, "triangle"),
+  ],
+  pbSaved: [n(660, 0, 0.1, 0.08, "triangle"), n(990, 0.1, 0.16, 0.08, "triangle")],
+  pbTilt: [n(110, 0, 0.7, 0.15, "sawtooth", 95)],
+  pbWarning: [n(880, 0, 0.1, 0.08, "square"), n(660, 0.12, 0.12, 0.08, "square")],
+  pbDrain: [n(330, 0, 0.55, 0.1, "triangle", 70)],
+  pbMission: [n(523, 0, 0.09, 0.08, "triangle"), n(784, 0.09, 0.09, 0.08, "triangle"), n(1047, 0.18, 0.09, 0.08, "triangle"), n(1568, 0.27, 0.25, 0.08, "triangle")],
+  pbSkill: [n(2093, 0, 0.06, 0.06, "sine"), n(2637, 0.06, 0.06, 0.06, "sine"), n(3136, 0.12, 0.2, 0.06, "sine")],
+  pbOrbit: [n(300, 0, 0.35, 0.07, "sine", 1200)],
 };
 
 let enabled = true;

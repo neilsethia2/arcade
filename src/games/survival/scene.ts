@@ -1,139 +1,213 @@
 import * as THREE from "three";
-import { buildCar, disposeObject } from "./CarModel";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { buildCar, designHeight, disposeObject } from "./CarModel";
 import { DROP_TIME, SHAKE_TIME, arenaRadius, type Car, type World } from "./engine";
 import { HEX_RADIUS } from "./hex";
 
 /**
- * Draws a Survival Race world in 3D with three.js. The game rules live in
- * engine.ts; this file only turns the current state into a picture: the
- * floating hexagon arena, the cars, the sky and sea around them, a chase
- * camera behind the player and a few effects (sparks, falling tiles).
+ * Draws a Survival Race world in 3D with three.js. The rules live in
+ * engine.ts; this file turns the current state into a picture.
+ *
+ * The look follows the original game: a huge, thick floor of pale hexagon
+ * tiles under a bright sky, tiles taking the colour of whichever car drove
+ * over them before they crumble away, and a chase camera riding just above
+ * and behind your car. "Neon Night" swaps in a dark navy sky and cyan,
+ * purple, lavender and pink tiles.
+ *
+ * Drawing is kept light: the tiles are one instanced mesh and only the
+ * tiles that are changing are updated each frame, only the cars cast
+ * shadows (from a small shadow area that follows the player), and effects
+ * reuse a fixed pool of pieces.
  */
 
 export type LookId = "sunny" | "night";
 
 interface Look {
   skyTop: string;
-  skyBottom: string;
+  skyHorizon: string;
+  skyBelow: string;
   fog: string;
-  sea: string;
-  tiles: [string, string, string];
-  shake: string;
+  fogNear: number;
+  fogFar: number;
+  /** Tile top colours; each tile picks one and varies it slightly. */
+  tiles: string[];
+  /** How much the tile colours vary, in lightness. */
+  tileVariation: number;
+  /** Colour of the tiles' sides. */
+  walls: string;
   sun: string;
   sunIntensity: number;
   hemiSky: string;
   hemiGround: string;
   hemiIntensity: number;
-  tileGlow: number;
-  stars: boolean;
   exposure: number;
+  /** How much a trail tile takes its car's colour (0 to 1). */
+  trailTint: number;
+  /** How strongly tiles glow in their own colour. */
+  glow: number;
+  stars: boolean;
 }
 
 const LOOKS: Record<LookId, Look> = {
   sunny: {
-    skyTop: "#3d8df5",
-    skyBottom: "#cfeaff",
-    fog: "#bfe0fb",
-    sea: "#1aa6c9",
-    tiles: ["#ffd84d", "#ff8fb1", "#7fd8ff"],
-    shake: "#ff4d3d",
-    sun: "#fff4dc",
-    sunIntensity: 2.6,
-    hemiSky: "#cfe8ff",
-    hemiGround: "#5a7a8c",
-    hemiIntensity: 1.1,
-    tileGlow: 0,
+    skyTop: "#1fb0e6",
+    skyHorizon: "#c9eef7",
+    skyBelow: "#9fdcec",
+    fog: "#cdeef7",
+    fogNear: 28,
+    fogFar: 120,
+    tiles: ["#f7f9fb", "#f2f5f8", "#fbfcfd"],
+    tileVariation: 0.015,
+    walls: "#aeb8c2",
+    sun: "#ffffff",
+    sunIntensity: 1.9,
+    hemiSky: "#ffffff",
+    hemiGround: "#b8d4dd",
+    hemiIntensity: 1.2,
+    exposure: 1.0,
+    trailTint: 0.42,
+    glow: 0,
     stars: false,
-    exposure: 1.05,
   },
   night: {
-    skyTop: "#04050f",
-    skyBottom: "#1a1d4d",
-    fog: "#0d0f2a",
-    sea: "#0a1a3a",
-    tiles: ["#2fe3ff", "#ff3fd1", "#8b5cff"],
-    shake: "#ffffff",
-    sun: "#b9c4ff",
-    sunIntensity: 2.0,
-    hemiSky: "#7080d0",
-    hemiGround: "#202040",
+    skyTop: "#03040b",
+    skyHorizon: "#111634",
+    skyBelow: "#05071a",
+    fog: "#0c1130",
+    fogNear: 30,
+    fogFar: 120,
+    tiles: ["#47d3ff", "#86e8ff", "#8b5cff", "#b9a2ff", "#d9c8ff", "#ff5fc8"],
+    tileVariation: 0.06,
+    walls: "#4b4f72",
+    sun: "#dfe4ff",
+    sunIntensity: 1.5,
+    hemiSky: "#b9c0ff",
+    hemiGround: "#1a1840",
     hemiIntensity: 1.2,
-    tileGlow: 0.55,
+    exposure: 1.05,
+    trailTint: 0.7,
+    glow: 0.22,
     stars: true,
-    exposure: 1.15,
   },
 };
 
-const TILE_HEIGHT = 1.1;
+const TILE_DEPTH = 2.6;
+/** The tiles are drawn slightly smaller than their spacing, leaving the thin lines between them. */
+const TILE_SCALE = 0.968;
+const DEBRIS = 260;
+const COINS = 32;
 
-interface Spark {
-  mesh: THREE.Mesh;
-  velocity: THREE.Vector3;
+interface Piece {
   life: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spin: number;
+  size: number;
+}
+
+/** Where a rival's label goes on screen, for the page to draw. */
+export interface Label {
+  id: number;
+  name: string;
+  paint: string;
+  /** Position in the canvas, from 0 to 1 across and down. */
+  x: number;
+  y: number;
+  /** On screen (show the name) or off it (show an arrow at the edge). */
+  onScreen: boolean;
+  /** For arrows: the direction to point, in radians (0 is right). */
+  angle: number;
+  distance: number;
 }
 
 export class SurvivalScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(58, 1, 0.5, 900);
+  private camera = new THREE.PerspectiveCamera(56, 1, 0.3, 700);
   private look: Look;
   private tiles: THREE.InstancedMesh | null = null;
-  private tileColours: THREE.Color[] = [];
+  private tileBase: THREE.Color[] = [];
   private tileSpin: number[] = [];
+  private tileState: string[] = [];
   private cars = new Map<number, THREE.Group>();
-  private shadows = new Map<number, THREE.Mesh>();
-  private marker: THREE.Mesh;
+  private blobs = new Map<number, THREE.Mesh>();
+  private carPaint = new Map<number, THREE.Color>();
+  private lastHeading = new Map<number, number>();
+  private lean = new Map<number, number>();
   private crown: THREE.Group;
-  private sea: THREE.Mesh;
-  private sparks: Spark[] = [];
-  private sparkGeometry = new THREE.OctahedronGeometry(0.22, 0);
-  private dummy = new THREE.Object3D();
-  private cameraTarget = new THREE.Vector3();
-  private cameraPosition = new THREE.Vector3(0, 60, 60);
-  private clock = 0;
+  private coins: THREE.InstancedMesh;
+  private debris: THREE.InstancedMesh;
+  private pieces: Piece[] = [];
+  private nextPiece = 0;
   private sun: THREE.DirectionalLight;
+  private dummy = new THREE.Object3D();
+  private colour = new THREE.Color();
+  private cameraYaw = 0;
+  private cameraPosition = new THREE.Vector3(0, 60, 60);
+  private cameraTarget = new THREE.Vector3();
+  private clock = 0;
+  private blobTexture: THREE.Texture;
+  private environment: THREE.Texture;
 
   constructor(canvas: HTMLCanvasElement, lookId: LookId) {
     this.look = LOOKS[lookId];
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Full Retina resolution costs four times the work for little gain here.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = this.look.exposure;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    this.scene.fog = new THREE.Fog(this.look.fog, 90, 320);
+    this.scene.fog = new THREE.Fog(this.look.fog, this.look.fogNear, this.look.fogFar);
+    // Soft reflections, so the glossy paint and glass catch the light like a toy car's.
+    this.environment = studioEnvironment(this.renderer);
+    this.scene.environment = this.environment;
+    this.scene.environmentIntensity = 0.45;
     this.scene.add(this.makeSky());
     if (this.look.stars) this.scene.add(this.makeStars());
 
-    const hemi = new THREE.HemisphereLight(this.look.hemiSky, this.look.hemiGround, this.look.hemiIntensity);
-    this.scene.add(hemi);
+    this.scene.add(new THREE.HemisphereLight(this.look.hemiSky, this.look.hemiGround, this.look.hemiIntensity));
     this.sun = new THREE.DirectionalLight(this.look.sun, this.look.sunIntensity);
-    this.sun.position.set(40, 80, 25);
     this.sun.castShadow = true;
-    const reach = arenaRadius() + 8;
-    Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: 220 });
+    // A small shadow area that follows the player keeps shadows crisp and cheap.
+    Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 120 });
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
-    this.sea = this.makeSea();
-    this.scene.add(this.sea);
-    this.scene.add(this.makeClouds());
-
-    // The bobbing arrow over the player's car.
-    this.marker = new THREE.Mesh(
-      new THREE.ConeGeometry(0.55, 1.1, 4),
-      new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffe14d", emissiveIntensity: 0.9 }),
-    );
-    this.marker.rotation.x = Math.PI;
-    this.scene.add(this.marker);
-
-    this.crown = this.makeCrown();
+    this.blobTexture = makeBlobTexture();
+    this.crown = makeCrown();
     this.crown.visible = false;
     this.scene.add(this.crown);
+
+    // Coins: gold discs standing on their edge.
+    const coinGeometry = new THREE.CylinderGeometry(0.62, 0.62, 0.14, 24);
+    coinGeometry.rotateX(Math.PI / 2);
+    this.coins = new THREE.InstancedMesh(
+      coinGeometry,
+      new THREE.MeshStandardMaterial({ color: "#ffc531", metalness: 0.55, roughness: 0.3, emissive: "#a86a00", emissiveIntensity: 0.45 }),
+      COINS,
+    );
+    this.coins.castShadow = true;
+    this.coins.count = 0;
+    this.scene.add(this.coins);
+
+    // Crumbs of tile and sparks from crashes, all from one pool.
+    this.debris = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.32, 0), new THREE.MeshStandardMaterial({ roughness: 0.6 }), DEBRIS);
+    const hidden = new THREE.Matrix4().makeTranslation(0, -999, 0).scale(new THREE.Vector3(0.001, 0.001, 0.001));
+    for (let i = 0; i < DEBRIS; i += 1) {
+      this.pieces.push({ life: 0, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, size: 1 });
+      this.debris.setColorAt(i, new THREE.Color("#ffffff"));
+      this.debris.setMatrixAt(i, hidden);
+    }
+    this.scene.add(this.debris);
   }
 
   // ---------- Building ----------
@@ -144,10 +218,19 @@ export class SurvivalScene {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { top: { value: new THREE.Color(this.look.skyTop) }, bottom: { value: new THREE.Color(this.look.skyBottom) } },
+      uniforms: {
+        top: { value: new THREE.Color(this.look.skyTop) },
+        horizon: { value: new THREE.Color(this.look.skyHorizon) },
+        below: { value: new THREE.Color(this.look.skyBelow) },
+      },
       vertexShader: `varying vec3 vPos; void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 bottom; varying vec3 vPos;
-        void main() { float h = normalize(vPos).y; float t = smoothstep(-0.15, 0.6, h); gl_FragColor = vec4(mix(bottom, top, t), 1.0); }`,
+      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 below; varying vec3 vPos;
+        void main() {
+          float h = normalize(vPos).y;
+          vec3 c = h > 0.0 ? mix(horizon, top, pow(smoothstep(0.0, 0.55, h), 0.8)) : mix(horizon, below, smoothstep(0.0, -0.25, h));
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`,
     });
     return new THREE.Mesh(geometry, material);
   }
@@ -157,132 +240,100 @@ export class SurvivalScene {
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i += 1) {
       const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(Math.random() * 0.9 + 0.1);
+      const phi = Math.acos(Math.random() * 0.92 + 0.08);
       positions.set([Math.sin(phi) * Math.cos(theta) * 500, Math.cos(phi) * 500, Math.sin(phi) * Math.sin(theta) * 500], i * 3);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    return new THREE.Points(geometry, new THREE.PointsMaterial({ color: "#ffffff", size: 1.6, sizeAttenuation: false, fog: false }));
-  }
-
-  private makeSea(): THREE.Mesh {
-    const geometry = new THREE.PlaneGeometry(1400, 1400, 80, 80);
-    geometry.rotateX(-Math.PI / 2);
-    const material = new THREE.MeshStandardMaterial({ color: this.look.sea, roughness: 0.25, metalness: 0.1, flatShading: true });
-    const sea = new THREE.Mesh(geometry, material);
-    sea.position.y = -45;
-    sea.receiveShadow = false;
-    return sea;
-  }
-
-  private makeClouds(): THREE.Group {
-    const group = new THREE.Group();
-    const material = new THREE.MeshStandardMaterial({
-      color: this.look.stars ? "#2a2f66" : "#ffffff",
-      roughness: 1,
-      flatShading: true,
-      transparent: true,
-      opacity: this.look.stars ? 0.6 : 0.95,
-    });
-    const ball = new THREE.IcosahedronGeometry(1, 1);
-    for (let i = 0; i < 16; i += 1) {
-      const cloud = new THREE.Group();
-      const puffs = 3 + Math.floor(Math.random() * 3);
-      for (let p = 0; p < puffs; p += 1) {
-        const puff = new THREE.Mesh(ball, material);
-        const size = 4 + Math.random() * 5;
-        puff.scale.set(size * 1.4, size, size);
-        puff.position.set(p * 6 - puffs * 3, Math.random() * 2, (Math.random() - 0.5) * 5);
-        cloud.add(puff);
-      }
-      const angle = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
-      const distance = 110 + Math.random() * 120;
-      cloud.position.set(Math.cos(angle) * distance, -20 + Math.random() * 30, Math.sin(angle) * distance);
-      group.add(cloud);
-    }
-    return group;
-  }
-
-  private makeCrown(): THREE.Group {
-    const gold = new THREE.MeshStandardMaterial({ color: "#ffcc33", metalness: 0.9, roughness: 0.25, emissive: "#7a5200", emissiveIntensity: 0.4 });
-    const gem = new THREE.MeshStandardMaterial({ color: "#ff2d55", emissive: "#ff2d55", emissiveIntensity: 0.6 });
-    const crown = new THREE.Group();
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.55, 20, 1, true), gold);
-    band.material.side = THREE.DoubleSide;
-    crown.add(band);
-    for (let i = 0; i < 5; i += 1) {
-      const angle = (i / 5) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 6), gold);
-      spike.position.set(Math.cos(angle) * 0.95, 0.6, Math.sin(angle) * 0.95);
-      const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), gem);
-      jewel.position.set(Math.cos(angle) * 1.02, 0.02, Math.sin(angle) * 1.02);
-      crown.add(spike, jewel);
-    }
-    return crown;
+    return new THREE.Points(geometry, new THREE.PointsMaterial({ color: "#ffffff", size: 1.5, sizeAttenuation: false, fog: false }));
   }
 
   /** Builds the arena tiles and the cars for a new round. */
   setWorld(world: World): void {
+    this.clearWorld();
+
+    // One hexagon column per tile: a top face and deep sides (the sides show as the walls of the holes).
+    const geometry = new THREE.CylinderGeometry(HEX_RADIUS * TILE_SCALE, HEX_RADIUS * TILE_SCALE, TILE_DEPTH, 6, 1);
+    geometry.translate(0, -TILE_DEPTH / 2, 0);
+    const walls = new THREE.MeshStandardMaterial({ color: this.look.walls, roughness: 0.85, flatShading: true });
+    const tops = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.75, metalness: 0 });
+    if (this.look.glow > 0) {
+      const glow = this.look.glow.toFixed(2);
+      tops.onBeforeCompile = (shader) => {
+        // Each tile glows a little in its own colour.
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * ${glow};`,
+        );
+      };
+    }
+    // CylinderGeometry's groups are sides, top, bottom.
+    this.tiles = new THREE.InstancedMesh(geometry, [walls, tops, walls], world.tiles.length);
+    this.tiles.receiveShadow = true;
+    this.tiles.castShadow = false;
+    this.tileBase = world.tiles.map((tile, i) => {
+      const palette = this.look.tiles;
+      const pick = palette.length > 3 ? palette[(tile.shade * 2 + (i % 2)) % palette.length] : palette[i % palette.length];
+      const colour = new THREE.Color(pick);
+      colour.offsetHSL(0, 0, (Math.random() - 0.5) * this.look.tileVariation * 2);
+      return colour;
+    });
+    this.tileSpin = world.tiles.map(() => (Math.random() - 0.5) * 5);
+    this.tileState = world.tiles.map(() => "");
+    world.tiles.forEach((tile, i) => {
+      this.placeTile(i, tile.x, 0, tile.z, 0, 0, 1);
+      this.tiles!.setColorAt(i, this.tileBase[i]);
+    });
+    this.tiles.instanceMatrix.needsUpdate = true;
+    this.scene.add(this.tiles);
+
+    const blobMaterial = new THREE.MeshBasicMaterial({ alphaMap: this.blobTexture, transparent: true, depthWrite: false, opacity: 0.55, color: "#000000" });
+    const blobGeometry = new THREE.PlaneGeometry(1, 1);
+    blobGeometry.rotateX(-Math.PI / 2);
+    for (const car of world.cars) {
+      const group = buildCar(car.def.style, car.paint, car.def.trim);
+      this.cars.set(car.id, group);
+      this.scene.add(group);
+      // A soft dark patch under each car, so it sits on the floor and its height shows when it jumps.
+      const blob = new THREE.Mesh(blobGeometry, blobMaterial);
+      blob.scale.set(4.6, 1, 2.9);
+      blob.renderOrder = 2;
+      this.blobs.set(car.id, blob);
+      this.scene.add(blob);
+      this.carPaint.set(car.id, new THREE.Color(car.paint));
+      this.lastHeading.set(car.id, car.heading);
+      this.lean.set(car.id, 0);
+    }
+    const player = world.cars.find((car) => car.isPlayer) ?? null;
+    if (player) this.cameraYaw = player.heading;
+    this.update(world, 0, player, true);
+  }
+
+  private clearWorld(): void {
     if (this.tiles) {
       this.scene.remove(this.tiles);
       this.tiles.geometry.dispose();
-      (this.tiles.material as THREE.Material).dispose();
+      for (const material of this.tiles.material as THREE.Material[]) material.dispose();
+      this.tiles = null;
     }
     for (const group of this.cars.values()) {
       this.scene.remove(group);
       disposeObject(group);
     }
-    for (const shadow of this.shadows.values()) this.scene.remove(shadow);
+    for (const blob of this.blobs.values()) this.scene.remove(blob);
     this.cars.clear();
-    this.shadows.clear();
-    this.sparks.forEach((spark) => this.scene.remove(spark.mesh));
-    this.sparks = [];
+    this.blobs.clear();
     this.crown.visible = false;
+    for (const piece of this.pieces) piece.life = 0;
+  }
 
-    const geometry = new THREE.CylinderGeometry(HEX_RADIUS * 0.95, HEX_RADIUS * 0.9, TILE_HEIGHT, 6);
-    geometry.translate(0, -TILE_HEIGHT / 2, 0);
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, flatShading: true });
-    if (this.look.tileGlow > 0) {
-      material.emissive = new THREE.Color("#ffffff");
-      material.emissiveIntensity = this.look.tileGlow;
-    }
-    this.tiles = new THREE.InstancedMesh(geometry, material, world.tiles.length);
-    this.tiles.receiveShadow = true;
-    this.tiles.castShadow = true;
-    this.tileColours = world.tiles.map((tile) => {
-      const colour = new THREE.Color(this.look.tiles[tile.shade]);
-      // A touch of variation so the arena doesn't look flat.
-      colour.offsetHSL(0, 0, (Math.random() - 0.5) * 0.05);
-      return colour;
-    });
-    this.tileSpin = world.tiles.map(() => (Math.random() - 0.5) * 4);
-    world.tiles.forEach((_, i) => this.tiles!.setColorAt(i, this.tileColours[i]));
-    this.scene.add(this.tiles);
-    if (this.look.tileGlow > 0) {
-      // Emissive intensity uses the instance colour, so the glow takes each tile's own colour.
-      material.emissive = new THREE.Color("#000000");
-      material.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "#include <emissivemap_fragment>",
-          "#include <emissivemap_fragment>\n totalEmissiveRadiance = vColor.rgb * " + this.look.tileGlow.toFixed(2) + ";",
-        );
-      };
-    }
-
-    const shadowMaterial = new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.28, depthWrite: false });
-    const shadowGeometry = new THREE.CircleGeometry(1.5, 20);
-    shadowGeometry.rotateX(-Math.PI / 2);
-    for (const car of world.cars) {
-      const group = buildCar(car.def.style, car.paint, car.def.trim);
-      this.cars.set(car.id, group);
-      this.scene.add(group);
-      // A soft blob under each car that stays on the ground when it jumps, so height is easy to judge.
-      const blob = new THREE.Mesh(shadowGeometry, shadowMaterial);
-      blob.renderOrder = 1;
-      this.shadows.set(car.id, blob);
-      this.scene.add(blob);
-    }
-    this.update(world, 0, world.cars.find((car) => car.isPlayer) ?? null, true);
+  private placeTile(i: number, x: number, y: number, z: number, tiltX: number, tiltZ: number, scale: number): void {
+    const d = this.dummy;
+    d.position.set(x, y, z);
+    d.rotation.set(tiltX, 0, tiltZ);
+    d.scale.setScalar(scale);
+    d.updateMatrix();
+    this.tiles!.setMatrixAt(i, d.matrix);
   }
 
   // ---------- Each frame ----------
@@ -290,6 +341,8 @@ export class SurvivalScene {
   resize(width: number, height: number): void {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
+    // Wider view on tall windows so the car never feels cramped.
+    this.camera.fov = this.camera.aspect < 1.3 ? 64 : 56;
     this.camera.updateProjectionMatrix();
   }
 
@@ -298,127 +351,203 @@ export class SurvivalScene {
     this.clock += dt;
     this.updateTiles(world);
     this.updateCars(world, dt);
+    this.updateCoins(world);
     this.updateEffects(world, dt);
     this.updateCamera(follow, dt, snapCamera);
-    // Gentle swell on the sea.
-    this.sea.position.y = -45 + Math.sin(this.clock * 0.6) * 0.6;
     this.renderer.render(this.scene, this.camera);
   }
 
   private updateTiles(world: World): void {
     const mesh = this.tiles;
     if (!mesh) return;
-    const flash = new THREE.Color(this.look.shake);
-    const colour = new THREE.Color();
-    world.tiles.forEach((tile, i) => {
-      const d = this.dummy;
-      d.position.set(tile.x, 0, tile.z);
-      d.rotation.set(0, 0, 0);
-      d.scale.set(1, 1, 1);
-      let tint = 0;
-      if (tile.state === "shaking") {
-        const strength = 0.05 + (tile.timer / SHAKE_TIME) * 0.18;
-        d.position.x += Math.sin(this.clock * 70 + i) * strength;
-        d.position.z += Math.cos(this.clock * 63 + i * 1.7) * strength;
-        d.position.y -= (tile.timer / SHAKE_TIME) * 0.15;
-        tint = Math.min(1, tile.timer / SHAKE_TIME) * 0.75;
-      } else if (tile.state === "dropping") {
-        const t = tile.timer;
-        d.position.y = -0.15 - 0.5 * 32 * t * t;
-        d.rotation.set(t * this.tileSpin[i], 0, t * this.tileSpin[i] * 0.7);
-        const shrink = Math.max(0.001, 1 - (t / DROP_TIME) * 0.6);
-        d.scale.set(shrink, shrink, shrink);
-        tint = 0.75;
-      } else if (tile.state === "gone") {
-        d.scale.set(0.0001, 0.0001, 0.0001);
-        d.position.y = -200;
+    let changed = false;
+    const tiles = world.tiles;
+    for (let i = 0; i < tiles.length; i += 1) {
+      const tile = tiles[i];
+      const state = tile.state;
+      // Solid and gone tiles never move: only touch them when they change.
+      if ((state === "solid" || state === "gone") && this.tileState[i] === state) continue;
+      this.tileState[i] = state;
+      changed = true;
+      const base = this.tileBase[i];
+      if (state === "solid") {
+        this.placeTile(i, tile.x, 0, tile.z, 0, 0, 1);
+        mesh.setColorAt(i, base);
+      } else if (state === "gone") {
+        this.placeTile(i, tile.x, -400, tile.z, 0, 0, 0.001);
+      } else {
+        const paint = tile.owner !== null ? this.carPaint.get(tile.owner) : undefined;
+        const tint = paint ? this.colour.copy(base).lerp(paint, this.look.trailTint) : this.colour.copy(base).lerp(new THREE.Color("#ff8a8a"), 0.3);
+        if (state === "shaking") {
+          const k = tile.timer / SHAKE_TIME;
+          const wobble = 0.02 + k * 0.06;
+          this.placeTile(i, tile.x, -k * 0.12, tile.z, Math.sin(this.clock * 55 + i) * wobble, Math.cos(this.clock * 47 + i * 1.3) * wobble, 1);
+          mesh.setColorAt(i, tint);
+        } else {
+          const t = tile.timer;
+          const fall = 0.5 * 34 * t * t;
+          this.placeTile(i, tile.x, -0.12 - fall, tile.z, t * this.tileSpin[i], t * this.tileSpin[i] * 0.6, Math.max(0.001, 1 - (t / DROP_TIME) * 0.5));
+          mesh.setColorAt(i, tint.multiplyScalar(0.92));
+        }
       }
-      d.updateMatrix();
-      mesh.setMatrixAt(i, d.matrix);
-      colour.copy(this.tileColours[i]).lerp(flash, tint);
-      mesh.setColorAt(i, colour);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    if (changed) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
 
   private updateCars(world: World, dt: number): void {
     for (const car of world.cars) {
       const group = this.cars.get(car.id);
-      const blob = this.shadows.get(car.id);
+      const blob = this.blobs.get(car.id);
       if (!group || !blob) continue;
       group.visible = car.alive;
-      blob.visible = car.alive && !car.falling && car.y > -0.5;
-      if (!car.alive) continue;
-      group.position.set(car.x, car.y, car.z);
-      // three.js turns anticlockwise looking down, the engine measures heading from +x towards +z.
-      group.rotation.set(0, -car.heading, 0);
-      // Nose up while rising, down while dropping; tumble when falling out.
-      if (!car.grounded) group.rotation.z = Math.max(-0.5, Math.min(0.35, car.vy * 0.03));
-      if (car.falling) {
-        group.rotation.x = Math.sin(this.clock * 3 + car.id) * 0.8;
-        group.rotation.z = -0.6;
+      if (!car.alive) {
+        blob.visible = false;
+        continue;
       }
-      // The blob only shows in the air (the sun's shadow does the job on the ground).
-      blob.position.set(car.x, 0.03, car.z);
+      group.position.set(car.x, car.y, car.z);
+      // three.js turns anticlockwise looking down; the engine measures heading from +x towards +z.
+      group.rotation.set(0, -car.heading, 0);
+
+      // Lean into turns, nose up on take-off, tumble when falling out.
+      const previous = this.lastHeading.get(car.id) ?? car.heading;
+      const turnRate = dt > 0 ? (car.heading - previous) / dt : 0;
+      this.lastHeading.set(car.id, car.heading);
+      const lean = THREE.MathUtils.lerp(this.lean.get(car.id) ?? 0, THREE.MathUtils.clamp(turnRate * 0.06, -0.14, 0.14), 1 - Math.exp(-dt * 10));
+      this.lean.set(car.id, lean);
+      const body = group.getObjectByName("body");
+      if (body) {
+        body.rotation.x = car.grounded ? lean : lean * 0.5;
+        body.rotation.z = car.grounded ? 0 : THREE.MathUtils.clamp(car.vy * 0.025, -0.35, 0.25);
+      }
+      if (car.falling) {
+        group.rotation.x = Math.sin(this.clock * 2.5 + car.id) * 0.6;
+        group.rotation.z = -0.5;
+      }
+
       const height = Math.max(0, car.y);
-      blob.visible = blob.visible && height > 0.15;
-      blob.scale.setScalar(1 / (1 + height * 0.12));
-      // Spin the wheels and animate the special parts.
-      const spin = car.speed * dt * 2.4;
-      group.children.forEach((child) => {
+      blob.visible = !car.falling && car.y > -0.3;
+      blob.position.set(car.x, 0.02, car.z);
+      blob.rotation.y = -car.heading;
+      const spread = 1 / (1 + height * 0.18);
+      blob.scale.set(4.6 * spread, 1, 2.9 * spread);
+
+      const spin = car.speed * dt * 2.3;
+      for (const child of group.children) {
         if (child.name === "wheel") child.rotation.z -= spin;
-        if (child.name === "flame") child.scale.setScalar(0.8 + Math.random() * 0.5);
-        if (child.name === "hover") child.position.y = 0.32 + Math.sin(this.clock * 8 + car.id) * 0.05;
-      });
+        else if (child.name === "hover") child.position.y = 0.28 + Math.sin(this.clock * 8 + car.id) * 0.05;
+      }
+      if (body) {
+        for (const child of body.children) {
+          if (child.name === "flame") {
+            child.visible = car.grounded || car.glide > 0;
+            child.scale.set(0.7 + Math.random() * 0.6, 1, 1);
+          } else if (child.name === "wings") {
+            // Wings swing out while gliding and fold away as the glide ends.
+            const was = (child.userData.open as number | undefined) ?? 0;
+            const open = car.glide > 0 ? Math.min(1, was + dt * 6) : Math.max(0, was - dt * 4);
+            child.userData.open = open;
+            child.visible = open > 0.01;
+            for (const pivot of child.children) {
+              const side = pivot.userData.side as number;
+              pivot.rotation.x = side * (1 - open) * 1.4;
+              pivot.scale.setScalar(0.3 + open * 0.7);
+            }
+          }
+        }
+      }
     }
+  }
+
+  private updateCoins(world: World): void {
+    const count = Math.min(COINS, world.coins.length);
+    for (let i = 0; i < count; i += 1) {
+      const coin = world.coins[i];
+      const d = this.dummy;
+      d.position.set(coin.x, 0.95 + Math.sin(this.clock * 3 + coin.spin) * 0.15, coin.z);
+      d.rotation.set(0, coin.spin + this.clock * 2.6, 0);
+      d.scale.setScalar(1);
+      d.updateMatrix();
+      this.coins.setMatrixAt(i, d.matrix);
+    }
+    this.coins.count = count;
+    this.coins.instanceMatrix.needsUpdate = true;
   }
 
   private updateEffects(world: World, dt: number): void {
     for (const event of world.events) {
-      if (event.kind === "ram") this.burst(event.x, 1.2, event.z, Math.min(18, 6 + event.strength), ["#ffffff", "#ffe14d", "#ff8a3d"]);
-      if (event.kind === "tileDrop" && Math.random() < 0.5) this.burst(event.x, 0, event.z, 3, [this.look.tiles[event.shade]]);
-    }
-    const gravity = 22;
-    this.sparks = this.sparks.filter((spark) => {
-      spark.life -= dt;
-      spark.velocity.y -= gravity * dt;
-      spark.mesh.position.addScaledVector(spark.velocity, dt);
-      spark.mesh.rotation.x += dt * 8;
-      spark.mesh.scale.setScalar(Math.max(0.01, spark.life * 1.6));
-      if (spark.life <= 0) {
-        this.scene.remove(spark.mesh);
-        (spark.mesh.material as THREE.Material).dispose();
-        return false;
+      if (event.kind === "tileDrop") {
+        const paint = event.owner !== null ? this.carPaint.get(event.owner) : undefined;
+        const colour = paint ? new THREE.Color("#ffffff").lerp(paint, this.look.trailTint + 0.2) : new THREE.Color(this.look.tiles[0]);
+        this.burst(event.x, 0.1, event.z, 3, [colour], 3, 0.8);
+      } else if (event.kind === "ram") {
+        this.burst(event.x, 1.1, event.z, 14, [new THREE.Color("#ffffff"), new THREE.Color("#ffe14d"), new THREE.Color("#ff9a3d")], 9, 0.45);
+      } else if (event.kind === "coin") {
+        this.burst(event.x, 1, event.z, 8, [new THREE.Color("#ffd84d"), new THREE.Color("#fff3b0")], 5, 0.35);
       }
-      return true;
-    });
-
-    const player = world.cars.find((car) => car.isPlayer);
-    this.marker.visible = !!player && player.alive && !player.falling && world.winner === null;
-    if (player && this.marker.visible) {
-      const height = player.def.style === "monster" ? 5.2 : player.def.style === "bus" || player.def.style === "jeep" ? 4.2 : 3.6;
-      this.marker.position.set(player.x, player.y + height + Math.sin(this.clock * 4) * 0.25, player.z);
-      this.marker.rotation.y += dt * 2;
+    }
+    // Move the pieces that are alive; hide the ones that have just finished.
+    const d = this.dummy;
+    let moved = false;
+    for (let i = 0; i < DEBRIS; i += 1) {
+      const p = this.pieces[i];
+      if (p.life <= 0) {
+        if (p.y !== -999) {
+          p.y = -999;
+          d.position.set(0, -999, 0);
+          d.rotation.set(0, 0, 0);
+          d.scale.setScalar(0.001);
+          d.updateMatrix();
+          this.debris.setMatrixAt(i, d.matrix);
+          moved = true;
+        }
+        continue;
+      }
+      moved = true;
+      p.life -= dt;
+      p.vy -= 26 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      d.position.set(p.x, p.y, p.z);
+      d.rotation.set(p.spin * p.life * 4, p.spin * p.life * 3, 0);
+      d.scale.setScalar(Math.max(0.001, p.size * Math.min(1, p.life * 2.5)));
+      d.updateMatrix();
+      this.debris.setMatrixAt(i, d.matrix);
+    }
+    if (moved) {
+      this.debris.instanceMatrix.needsUpdate = true;
+      if (this.debris.instanceColor) this.debris.instanceColor.needsUpdate = true;
     }
 
     if (world.winner !== null) {
       const winner = world.cars[world.winner];
       this.crown.visible = true;
-      this.crown.position.set(winner.x, winner.y + (winner.def.style === "monster" ? 4.6 : 3.4) + Math.sin(this.clock * 3) * 0.2, winner.z);
+      this.crown.position.set(winner.x, winner.y + designHeight(winner.def.style) + 1.3 + Math.sin(this.clock * 3) * 0.2, winner.z);
       this.crown.rotation.y += dt * 1.5;
     }
   }
 
-  private burst(x: number, y: number, z: number, count: number, colours: string[]): void {
-    for (let i = 0; i < count; i += 1) {
-      const material = new THREE.MeshBasicMaterial({ color: colours[i % colours.length] });
-      const mesh = new THREE.Mesh(this.sparkGeometry, material);
-      mesh.position.set(x, y, z);
+  private burst(x: number, y: number, z: number, count: number, colours: THREE.Color[], speed: number, size: number): void {
+    for (let n = 0; n < count; n += 1) {
+      const i = this.nextPiece;
+      this.nextPiece = (this.nextPiece + 1) % DEBRIS;
       const angle = Math.random() * Math.PI * 2;
-      const speed = 4 + Math.random() * 7;
-      this.sparks.push({ mesh, velocity: new THREE.Vector3(Math.cos(angle) * speed, 5 + Math.random() * 7, Math.sin(angle) * speed), life: 0.5 + Math.random() * 0.4 });
-      this.scene.add(mesh);
+      const push = speed * (0.4 + Math.random() * 0.6);
+      Object.assign(this.pieces[i], {
+        life: 0.6 + Math.random() * 0.5,
+        x: x + (Math.random() - 0.5) * 1.2,
+        y,
+        z: z + (Math.random() - 0.5) * 1.2,
+        vx: Math.cos(angle) * push,
+        vy: 3 + Math.random() * speed * 0.8,
+        vz: Math.sin(angle) * push,
+        spin: (Math.random() - 0.5) * 6,
+        size: size * (0.6 + Math.random() * 0.6),
+      });
+      this.debris.setColorAt(i, colours[n % colours.length]);
     }
   }
 
@@ -426,81 +555,171 @@ export class SurvivalScene {
     const wantPosition = new THREE.Vector3();
     const wantTarget = new THREE.Vector3();
     if (follow && follow.alive && !follow.falling) {
-      const back = 11;
-      const up = 7;
-      wantPosition.set(follow.x - Math.cos(follow.heading) * back, Math.max(0, follow.y) * 0.5 + up, follow.z - Math.sin(follow.heading) * back);
-      wantTarget.set(follow.x + Math.cos(follow.heading) * 6, Math.max(0, follow.y) * 0.5 + 0.5, follow.z + Math.sin(follow.heading) * 6);
+      // Swing round behind the car smoothly rather than snapping to every turn.
+      let diff = follow.heading - this.cameraYaw;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      this.cameraYaw += snap ? diff : diff * (1 - Math.exp(-dt * 4.5));
+      const back = 12.2;
+      const up = 7.1;
+      const lift = Math.max(0, follow.y) * 0.6;
+      wantPosition.set(follow.x - Math.cos(this.cameraYaw) * back, up + lift, follow.z - Math.sin(this.cameraYaw) * back);
+      wantTarget.set(follow.x + Math.cos(this.cameraYaw) * 8, lift * 0.8, follow.z + Math.sin(this.cameraYaw) * 8);
     } else if (follow && follow.falling) {
       // Watch your car drop away.
       wantPosition.copy(this.cameraPosition);
       wantTarget.set(follow.x, follow.y, follow.z);
     } else {
       // Slowly circle the whole arena.
-      const angle = this.clock * 0.12;
-      const distance = arenaRadius() * 1.35;
-      wantPosition.set(Math.cos(angle) * distance, arenaRadius() * 1.05, Math.sin(angle) * distance);
-      wantTarget.set(0, -4, 0);
+      const angle = this.clock * 0.1;
+      const distance = arenaRadius() * 1.2;
+      wantPosition.set(Math.cos(angle) * distance, arenaRadius() * 0.75, Math.sin(angle) * distance);
+      wantTarget.set(0, -6, 0);
     }
     if (snap) {
       this.cameraPosition.copy(wantPosition);
       this.cameraTarget.copy(wantTarget);
     } else {
-      const ease = 1 - Math.exp(-dt * 5);
-      this.cameraPosition.lerp(wantPosition, ease);
-      this.cameraTarget.lerp(wantTarget, 1 - Math.exp(-dt * 8));
+      this.cameraPosition.lerp(wantPosition, 1 - Math.exp(-dt * 8));
+      this.cameraTarget.lerp(wantTarget, 1 - Math.exp(-dt * 10));
     }
     this.camera.position.copy(this.cameraPosition);
     this.camera.lookAt(this.cameraTarget);
+
+    // The sun and its small shadow area follow what the camera looks at.
+    const chasing = !!follow && follow.alive;
+    const fx = chasing ? follow!.x : 0;
+    const fz = chasing ? follow!.z : 0;
+    this.sun.target.position.set(fx, 0, fz);
+    this.sun.position.set(fx + 18, 40, fz + 12);
+    const reach = chasing ? 24 : arenaRadius() + 6;
+    const shadowCamera = this.sun.shadow.camera;
+    if (shadowCamera.right !== reach) {
+      Object.assign(shadowCamera, { left: -reach, right: reach, top: reach, bottom: -reach });
+      shadowCamera.updateProjectionMatrix();
+    }
+  }
+
+  /** Screen positions for the rivals' name tags, and arrows for the ones out of view. */
+  labels(world: World, player: Car | null): Label[] {
+    const result: Label[] = [];
+    const v = new THREE.Vector3();
+    const toCar = new THREE.Vector3();
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    for (const car of world.cars) {
+      if (car.isPlayer || !car.alive || car.falling) continue;
+      v.set(car.x, car.y + designHeight(car.def.style) + 0.9, car.z);
+      toCar.copy(v).sub(this.camera.position);
+      const inFront = toCar.dot(forward) > 0;
+      v.project(this.camera);
+      const x = (v.x + 1) / 2;
+      const y = (1 - v.y) / 2;
+      const onScreen = inFront && x > 0.03 && x < 0.97 && y > 0.06 && y < 0.94;
+      // Behind the camera the projection flips, so point the other way.
+      const angle = inFront ? Math.atan2(y - 0.5, x - 0.5) : Math.atan2(0.5 - y, 0.5 - x);
+      const distance = player ? Math.hypot(car.x - player.x, car.z - player.z) : 0;
+      result.push({ id: car.id, name: car.name, paint: car.paint, x, y, onScreen, angle, distance });
+    }
+    return result;
   }
 
   dispose(): void {
-    this.setWorldEmpty();
-    this.renderer.dispose();
-  }
-
-  private setWorldEmpty(): void {
-    for (const group of this.cars.values()) disposeObject(group);
+    this.clearWorld();
     this.scene.traverse((object) => {
       const mesh = object as THREE.Mesh;
       mesh.geometry?.dispose?.();
     });
+    this.blobTexture.dispose();
+    this.environment.dispose();
+    this.renderer.dispose();
   }
+}
+
+/** A blurred studio-room reflection map for glossy surfaces. */
+function studioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const texture = pmrem.fromScene(room, 0.04).texture;
+  room.traverse((object) => (object as THREE.Mesh).geometry?.dispose?.());
+  pmrem.dispose();
+  return texture;
+}
+
+/** A soft round patch, opaque in the middle and fading to nothing (used as the shadow's transparency). */
+function makeBlobTexture(): THREE.Texture {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, "rgb(230,230,230)");
+  gradient.addColorStop(0.55, "rgb(120,120,120)");
+  gradient.addColorStop(1, "rgb(0,0,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+function makeCrown(): THREE.Group {
+  const gold = new THREE.MeshStandardMaterial({ color: "#ffcc33", metalness: 0.9, roughness: 0.25, emissive: "#7a5200", emissiveIntensity: 0.4 });
+  const gem = new THREE.MeshStandardMaterial({ color: "#ff2d55", emissive: "#ff2d55", emissiveIntensity: 0.6 });
+  const crown = new THREE.Group();
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.55, 20, 1, true), gold);
+  band.material.side = THREE.DoubleSide;
+  crown.add(band);
+  for (let i = 0; i < 5; i += 1) {
+    const angle = (i / 5) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 6), gold);
+    spike.position.set(Math.cos(angle) * 0.95, 0.6, Math.sin(angle) * 0.95);
+    const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), gem);
+    jewel.position.set(Math.cos(angle) * 1.02, 0.02, Math.sin(angle) * 1.02);
+    crown.add(spike, jewel);
+  }
+  return crown;
 }
 
 /**
  * A small turntable scene for the garage: one car slowly turning on a
- * hexagon plinth.
+ * hexagon plinth under soft studio light.
  */
 export class GarageScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(32, 1, 0.5, 200);
+  private camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
   private car: THREE.Group | null = null;
-  private turn = 0;
+  private turn = 0.6;
+  private environment: THREE.Texture;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, lookId: LookId = "sunny") {
+    const look = LOOKS[lookId];
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.scene.add(new THREE.HemisphereLight("#ffffff", "#667788", 1.3));
+    this.environment = studioEnvironment(this.renderer);
+    this.scene.environment = this.environment;
+    this.scene.environmentIntensity = 0.6;
+    this.scene.add(new THREE.HemisphereLight("#ffffff", "#8fa4b4", 1.2));
     const key = new THREE.DirectionalLight("#ffffff", 2.4);
     key.position.set(6, 10, 7);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });
     this.scene.add(key);
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.3, 3.5, 0.5, 6),
-      new THREE.MeshStandardMaterial({ color: "#ffd84d", roughness: 0.5, flatShading: true }),
-    );
-    plinth.position.y = -0.25;
+    const rim = new THREE.DirectionalLight("#cfe8ff", 1.2);
+    rim.position.set(-8, 4, -6);
+    this.scene.add(rim);
+    const plinthTop = new THREE.MeshStandardMaterial({ color: lookId === "night" ? look.tiles[0] : "#f7f9fb", roughness: 0.7 });
+    const plinthSide = new THREE.MeshStandardMaterial({ color: look.walls, roughness: 0.85, flatShading: true });
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.3, 0.9, 6), [plinthSide, plinthTop, plinthSide]);
+    plinth.position.y = -0.45;
     plinth.receiveShadow = true;
     this.scene.add(plinth);
-    this.camera.position.set(9.4, 5, 9.4);
-    this.camera.lookAt(0, 0.9, 0);
+    this.camera.position.set(9.6, 4.6, 9.6);
+    this.camera.lookAt(0, 0.8, 0);
   }
 
   show(style: Parameters<typeof buildCar>[0], paint: string, trim: string): void {
@@ -509,6 +728,9 @@ export class GarageScene {
       disposeObject(this.car);
     }
     this.car = buildCar(style, paint, trim);
+    this.car.traverse((child) => {
+      if (child.name === "flame") child.visible = false;
+    });
     this.car.rotation.y = this.turn;
     this.scene.add(this.car);
   }
@@ -520,13 +742,14 @@ export class GarageScene {
   }
 
   render(dt: number): void {
-    this.turn += dt * 0.6;
+    this.turn += dt * 0.5;
     if (this.car) this.car.rotation.y = this.turn;
     this.renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {
     if (this.car) disposeObject(this.car);
+    this.environment.dispose();
     this.renderer.dispose();
   }
 }

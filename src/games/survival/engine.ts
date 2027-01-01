@@ -16,7 +16,7 @@
 import { CARS, type CarDef } from "./cars";
 import { hexDisc, hexDistance, hexKey, hexToWorld, worldToHex, type Hex } from "./hex";
 
-export const RINGS = 12;
+export const RINGS = 28;
 export const CAR_RADIUS = 1.1;
 /** Seconds a tile shakes after being driven on, before it drops. */
 export const SHAKE_TIME = 0.8;
@@ -25,6 +25,10 @@ export const DROP_TIME = 1.4;
 export const GRAVITY = 30;
 export const JUMP_SPEED = 10;
 export const JUMP_COOLDOWN = 2.2;
+/** Press jump again in the air to open the wings and glide for up to this long. */
+export const GLIDE_TIME = 1.6;
+/** The slowest a gliding car sinks, in units a second. */
+const GLIDE_SINK = 2.2;
 const ACCELERATION = 10;
 const KNOCK_DECAY = 3.4;
 const BOUNCE = 0.5;
@@ -36,7 +40,10 @@ const KO_WINDOW = 4;
 const NO_LANDING = -0.7;
 /** A car this far down is out. */
 const OUT_DEPTH = -30;
-export const SHRINK_AFTER = 45;
+export const SHRINK_AFTER = 50;
+/** How many coins lie on the arena at once, and how close a car must get to collect one. */
+const COIN_COUNT = 14;
+const COIN_REACH = 1.7;
 const SHRINK_EVERY = 0.35;
 export const STEP = 1 / 60;
 
@@ -50,6 +57,18 @@ export interface Tile extends Hex {
   timer: number;
   /** Which colour of the arena pattern it is (the drawing picks the actual colour). */
   shade: number;
+  /** Its place in the list, so the drawing can find it quickly. */
+  index: number;
+  /** The car that drove over it (its trail takes that car's colour), or null. */
+  owner: number | null;
+}
+
+export interface Coin {
+  x: number;
+  z: number;
+  /** Spins it at its own angle when drawn. */
+  spin: number;
+  taken: boolean;
 }
 
 export interface Car {
@@ -73,6 +92,13 @@ export interface Car {
   /** True from the moment it drops into a hole until it is out. */
   falling: boolean;
   jumpCooldown: number;
+  /** Was jump held last step (so holding it down doesn't jump again). */
+  jumpHeld: boolean;
+  /** Seconds of gliding left in this jump; 0 when the wings are closed. */
+  glide: number;
+  /** True once the wings have been used in the current jump. */
+  flown: boolean;
+  coins: number;
   lastHitBy: number | null;
   lastHitAt: number;
   knockouts: number;
@@ -88,6 +114,7 @@ export interface World {
   /** Time until the next edge tile crumbles once the arena is shrinking. */
   shrinkClock: number;
   winner: number | null;
+  coins: Coin[];
   /** For tests: never declare a winner, so a round keeps going with one car. */
   keepGoing?: boolean;
   /** Things that just happened, for sounds and effects. Cleared every step. */
@@ -100,7 +127,10 @@ export type WorldEvent =
   | { kind: "land"; car: number }
   | { kind: "fall"; car: number; by: number | null }
   | { kind: "out"; car: number; place: number }
-  | { kind: "tileDrop"; x: number; z: number; shade: number };
+  | { kind: "tileDrop"; x: number; z: number; shade: number; owner: number | null }
+  | { kind: "glide"; car: number }
+  | { kind: "coin"; car: number; x: number; z: number }
+  | { kind: "shrink" };
 
 export interface DriveInput {
   /** -1 full left, 1 full right. */
@@ -118,18 +148,19 @@ export interface RivalSetup {
 
 export function newWorld(player: CarDef, rivals: RivalSetup[], random: () => number = Math.random, playerName = "You"): World {
   const pattern = Math.floor(random() * 3);
-  const tiles: Tile[] = hexDisc(RINGS).map(({ q, r }) => {
+  const tiles: Tile[] = hexDisc(RINGS).map(({ q, r }, index) => {
     const { x, z } = hexToWorld(q, r);
     const ring = hexDistance({ q, r }, { q: 0, r: 0 });
     // A few different colour patterns, so the arena looks different each round.
     const shade = pattern === 0 ? ring % 3 : pattern === 1 ? (((q - r) % 3) + 3) % 3 : Math.floor(random() * 3);
-    return { q, r, x, z, state: "solid", timer: 0, shade };
+    return { q, r, x, z, state: "solid", timer: 0, shade, index, owner: null };
   });
   const byKey = new Map(tiles.map((tile) => [hexKey(tile.q, tile.r), tile]));
 
   const count = rivals.length + 1;
   const start = random() * Math.PI * 2;
-  const radius = hexToWorld(RINGS - 4, 0).x;
+  // Start on a ring part-way out, so there is plenty of floor all round.
+  const radius = hexToWorld(Math.round(RINGS * 0.5), 0).x;
   const cars: Car[] = [];
   for (let i = 0; i < count; i += 1) {
     const angle = start + (i / count) * Math.PI * 2;
@@ -157,13 +188,30 @@ export function newWorld(player: CarDef, rivals: RivalSetup[], random: () => num
       alive: true,
       falling: false,
       jumpCooldown: 0,
+      jumpHeld: false,
+      glide: 0,
+      flown: false,
+      coins: 0,
       lastHitBy: null,
       lastHitAt: -99,
       knockouts: 0,
       place: null,
     });
   }
-  return { tiles, byKey, cars, time: 0, shrinkClock: 0, winner: null, events: [] };
+  const world: World = { tiles, byKey, cars, time: 0, shrinkClock: 0, winner: null, coins: [], events: [] };
+  for (let i = 0; i < COIN_COUNT; i += 1) placeCoin(world, random);
+  return world;
+}
+
+/** Puts a coin on a random solid tile away from the cars. */
+function placeCoin(world: World, random: () => number): void {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const tile = world.tiles[Math.floor(random() * world.tiles.length)];
+    if (tile.state !== "solid") continue;
+    if (world.cars.some((car) => Math.hypot(car.x - tile.x, car.z - tile.z) < 6)) continue;
+    world.coins.push({ x: tile.x, z: tile.z, spin: random() * Math.PI * 2, taken: false });
+    return;
+  }
 }
 
 /** Picks rivals with random cars and colours. */
@@ -224,8 +272,33 @@ export function stepWorld(world: World, inputs: Map<number, DriveInput>, dt = ST
   collide(world);
   for (const car of world.cars) if (car.alive) supportCar(world, car, dt);
   updateTiles(world, dt);
+  collectCoins(world);
   shrink(world, dt);
   checkWinner(world);
+}
+
+function collectCoins(world: World): void {
+  for (const coin of world.coins) {
+    if (coin.taken) continue;
+    const tile = tileAt(world, coin.x, coin.z);
+    // A coin on a tile that has dropped goes with it.
+    if (!tile || tile.state === "dropping" || tile.state === "gone") {
+      coin.taken = true;
+      continue;
+    }
+    for (const car of world.cars) {
+      if (!car.alive || car.falling || car.y > 2.5) continue;
+      if (Math.hypot(car.x - coin.x, car.z - coin.z) < COIN_REACH) {
+        coin.taken = true;
+        car.coins += 1;
+        world.events.push({ kind: "coin", car: car.id, x: coin.x, z: coin.z });
+        break;
+      }
+    }
+  }
+  world.coins = world.coins.filter((coin) => !coin.taken);
+  // Top up now and then, so there is always something to go for.
+  if (world.coins.length < COIN_COUNT && Math.floor(world.time * 60) % 90 === 0) placeCoin(world, Math.random);
 }
 
 function driveCar(world: World, car: Car, input: DriveInput, dt: number): void {
@@ -235,13 +308,22 @@ function driveCar(world: World, car: Car, input: DriveInput, dt: number): void {
     // Steering works in the air too, but less.
     car.heading += steer * car.def.turn * dt * (car.grounded ? 1 : 0.5);
     car.speed = Math.min(car.def.speed, car.speed + ACCELERATION * dt);
-    if (input.jump && car.grounded && car.jumpCooldown === 0) {
+    const pressed = input.jump && !car.jumpHeld;
+    if (pressed && car.grounded && car.jumpCooldown === 0) {
       car.vy = JUMP_SPEED;
       car.grounded = false;
+      car.flown = false;
       car.jumpCooldown = JUMP_COOLDOWN;
       world.events.push({ kind: "jump", car: car.id });
+    } else if (pressed && !car.grounded && !car.flown) {
+      // Second press in the air: out come the wings.
+      car.flown = true;
+      car.glide = GLIDE_TIME;
+      car.vy = Math.max(car.vy, 1.5);
+      world.events.push({ kind: "glide", car: car.id });
     }
   }
+  car.jumpHeld = input.jump;
   const fade = Math.exp(-KNOCK_DECAY * dt);
   car.knockX *= fade;
   car.knockZ *= fade;
@@ -254,21 +336,27 @@ function driveCar(world: World, car: Car, input: DriveInput, dt: number): void {
 function supportCar(world: World, car: Car, dt: number): void {
   if (car.grounded) {
     if (standable(world, car.x, car.z)) {
-      touchTile(world, car.x, car.z);
+      touchTile(world, car, car.x, car.z);
       return;
     }
     // Driven or pushed over a hole or off the edge.
     car.grounded = false;
     car.vy = Math.min(car.vy, 0);
   }
-  car.vy -= GRAVITY * dt;
+  if (car.glide > 0 && !car.falling) {
+    car.glide = Math.max(0, car.glide - dt);
+    car.vy = Math.max(-GLIDE_SINK, car.vy - GRAVITY * 0.2 * dt);
+  } else {
+    car.vy -= GRAVITY * dt;
+  }
   car.y += car.vy * dt;
   if (!car.falling && car.y <= 0 && car.vy <= 0) {
     if (car.y > NO_LANDING && standable(world, car.x, car.z)) {
       car.y = 0;
       car.vy = 0;
       car.grounded = true;
-      touchTile(world, car.x, car.z);
+      car.glide = 0;
+      touchTile(world, car, car.x, car.z);
       world.events.push({ kind: "land", car: car.id });
       return;
     }
@@ -280,6 +368,7 @@ function supportCar(world: World, car: Car, dt: number): void {
 function startFalling(world: World, car: Car): void {
   if (car.falling) return;
   car.falling = true;
+  car.glide = 0;
   const by = car.lastHitBy !== null && world.time - car.lastHitAt <= KO_WINDOW ? car.lastHitBy : null;
   if (by !== null) {
     const rammer = world.cars[by];
@@ -296,11 +385,17 @@ function knockOut(world: World, car: Car): void {
   world.events.push({ kind: "out", car: car.id, place: car.place ?? 0 });
 }
 
-function touchTile(world: World, x: number, z: number): void {
-  const tile = tileAt(world, x, z);
-  if (tile && tile.state === "solid") {
-    tile.state = "shaking";
-    tile.timer = 0;
+/** Sets off the tiles under the car: the one in the middle and the ones under each side, so the trail is as wide as the car. */
+function touchTile(world: World, car: Car, x: number, z: number): void {
+  const sideX = -Math.sin(car.heading) * 0.75;
+  const sideZ = Math.cos(car.heading) * 0.75;
+  for (const k of [0, 1, -1]) {
+    const tile = tileAt(world, x + sideX * k, z + sideZ * k);
+    if (tile && tile.state === "solid") {
+      tile.state = "shaking";
+      tile.timer = 0;
+      tile.owner = car.id;
+    }
   }
 }
 
@@ -311,7 +406,7 @@ function updateTiles(world: World, dt: number): void {
     if (tile.state === "shaking" && tile.timer >= SHAKE_TIME) {
       tile.state = "dropping";
       tile.timer = 0;
-      world.events.push({ kind: "tileDrop", x: tile.x, z: tile.z, shade: tile.shade });
+      world.events.push({ kind: "tileDrop", x: tile.x, z: tile.z, shade: tile.shade, owner: tile.owner });
     } else if (tile.state === "dropping" && tile.timer >= DROP_TIME) {
       tile.state = "gone";
     }
@@ -320,6 +415,7 @@ function updateTiles(world: World, dt: number): void {
 
 function shrink(world: World, dt: number): void {
   if (world.time < SHRINK_AFTER) return;
+  if (world.time - dt < SHRINK_AFTER) world.events.push({ kind: "shrink" });
   world.shrinkClock -= dt;
   if (world.shrinkClock > 0) return;
   world.shrinkClock = SHRINK_EVERY;
@@ -413,11 +509,13 @@ export interface Brain {
   steer: number;
   /** Seconds it is "not looking" (a low-skill mistake). */
   blind: number;
+  /** Whether it has already decided about gliding in the current jump. */
+  glideDecided: boolean;
 }
 
 export function newBrain(random: () => number = Math.random): Brain {
   const skill = 0.25 + random() * 0.75;
-  return { skill, aggression: 0.2 + random() * 0.8, target: null, retarget: 0, think: 0, steer: 0, blind: 0 };
+  return { skill, aggression: 0.2 + random() * 0.8, target: null, retarget: 0, think: 0, steer: 0, blind: 0, glideDecided: false };
 }
 
 const STEERS = [-1, -0.5, 0, 0.5, 1];
@@ -486,6 +584,16 @@ export function computerDrive(world: World, car: Car, brain: Brain, random: () =
 
   brain.think -= dt;
   let jump = false;
+  if (car.grounded) brain.glideDecided = false;
+  // In the air and coming down towards a hole: open the wings.
+  if (!car.grounded && !car.flown && car.vy < 0 && !brain.glideDecided) {
+    const untilDown = (car.vy + Math.sqrt(car.vy * car.vy + 2 * GRAVITY * Math.max(0, car.y))) / GRAVITY;
+    const landing = arc({ x: car.x, z: car.z, heading: car.heading }, car.speed, car.def.turn * 0.5, brain.steer, untilDown);
+    if (!safeIn(world, landing.x, landing.z, untilDown)) {
+      brain.glideDecided = true;
+      if (random() < 0.3 + brain.skill * 0.7) return { steer: brain.steer, jump: true };
+    }
+  }
   if (brain.think <= 0 && car.grounded) {
     brain.think = 0.06 + (1 - brain.skill) * 0.2;
     // Clumsy drivers sometimes stop paying attention for a moment.
@@ -528,13 +636,13 @@ export function computerDrive(world: World, car: Car, brain: Brain, random: () =
   return { steer: brain.steer, jump };
 }
 
-/** Share of the nearby tiles (two rings around the spot) that are still solid. */
+/** Share of the nearby tiles (three rings around the spot) that are still solid. */
 function openness(world: World, x: number, z: number): number {
   const centre = worldToHex(x, z);
   let solid = 0;
   let total = 0;
-  for (let dq = -2; dq <= 2; dq += 1) {
-    for (let dr = Math.max(-2, -dq - 2); dr <= Math.min(2, -dq + 2); dr += 1) {
+  for (let dq = -3; dq <= 3; dq += 1) {
+    for (let dr = Math.max(-3, -dq - 3); dr <= Math.min(3, -dq + 3); dr += 1) {
       total += 1;
       const tile = world.byKey.get(hexKey(centre.q + dq, centre.r + dr));
       if (tile && tile.state === "solid") solid += 1;

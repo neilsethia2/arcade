@@ -5,7 +5,7 @@
  */
 
 /** Distance from a tile's middle to one of its corners, in world units. */
-export const HEX_RADIUS = 2.4;
+export const HEX_RADIUS = 1.12;
 const SQRT3 = Math.sqrt(3);
 
 export interface Hex {

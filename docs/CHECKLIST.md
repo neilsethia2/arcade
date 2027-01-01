@@ -86,7 +86,16 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
 - [x] **Survival Race** (3D, three.js). 16 tests: hexagon maths, tiles shaking then dropping, the arena crumbling in after 45 seconds, speeding up and steering, falling through holes, jumping a one-tile gap, the jump cooldown, rams (a heavier car shoves harder), knockouts credited, whole rounds always ending with every place given once, sharp computer cars lasting far longer than blind ones, and each computer car getting its own skill. Garage with twelve original cars bought with coins. Played in the browser with real 3D drawing.
 - [x] Randomness tests for all seven new games. All sixteen games fit at seven window sizes from 940x640 to 1728x1080.
 - [x] 0.6.0 Mac launch pictures checked: all sixteen games open and draw in the real app, the 3D garage included. Key caps (the little key labels) were white on white in the darker looks when the app itself was in light mode, so 0.6.1 draws them in each game's own colours.
-- [ ] 0.6.1 played on Neil's Mac
+- [x] 0.6.1 played on Neil's Mac: Survival Race looked wrong and ran slowly. Neil sent a screen recording of the original game and a written brief.
+- [x] **Survival Race rebuilt for 0.6.2** against frames from that recording:
+  - Arena: a big, thick floor of small pale hexagon tiles with thin lines between them, grey walls showing in the holes, a bright sky with haze on the horizon. Trail tiles take the colour of the car that drove over them and crumble. Tiles are smaller (2,437 of them) and a car sets off the tiles under both sides, so trails are as wide as the car.
+  - Cars: rebuilt as smooth, rounded, glossy toy cars (lofted bodies, wrap-around glass, proper tyres and rims, lights, exhaust flames) with soft reflections. Twelve original designs.
+  - Camera: higher and further back, swinging smoothly behind the car, as in the recording.
+  - From the original game: press jump again in the air to open wings and glide; coins on the floor; name tags over rivals; arrows at the edge of the screen for rivals out of view; banners ("Collect coins!", "Arena is shrinking!").
+  - Neon Night follows the written brief: cyan, purple, lavender and pink tiles on dark navy.
+  - Speed: only changing tiles are updated, only cars cast shadows (from a small area that follows the player), the picture is drawn at 1.5x instead of 2x on Retina screens, effects come from a fixed pool, and the page no longer redraws every frame for the jump bar. Measured in the same browser: draw calls per frame down from about 210 to about 70, and the work each frame down by about a third.
+  - New tests: gliding lasts longer than a plain jump, holding jump doesn't re-trigger it, trails take the car's colour, coins are collected.
+- [ ] 0.6.2 played on Neil's Mac
 
 Next, in Neil's order: Stack Tower, Breakout, Poker (Texas Hold'em against computer players), Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, then Space Invaders, Galaga, slither.io and Street Fighter II, and Crazy Taxi last. After the games: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 

@@ -17,7 +17,7 @@ import {
   type DriveInput,
   type World,
 } from "./engine";
-import { GarageScene, SurvivalScene, type LookId } from "./scene";
+import { GarageScene, SurvivalScene, type Label, type LookId } from "./scene";
 import "./survival.css";
 
 /**
@@ -37,6 +37,7 @@ interface Result {
   knockouts: number;
   coins: number;
   won: boolean;
+  pickedUp: number;
 }
 
 function ownedMask(): number {
@@ -58,9 +59,14 @@ export function SurvivalGame() {
   const [browsing, setBrowsing] = useState(chosen);
   const [count, setCount] = useState(COUNTDOWN);
   const [paused, setPaused] = useState(false);
-  const [hud, setHud] = useState({ left: RIVALS + 1, knockouts: 0, jump: 1 });
+  const [hud, setHud] = useState({ left: RIVALS + 1, knockouts: 0, coins: 0, ready: true });
+  const jumpFill = useRef<HTMLSpanElement | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const [banner, setBanner] = useState<{ id: number; text: string } | null>(null);
+  const bannerPlan = useRef<Array<{ at: number; text: string }>>([]);
+  const labelLayer = useRef<HTMLDivElement | null>(null);
+  const labelNodes = useRef(new Map<number, HTMLElement>());
 
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const garageCanvas = useRef<HTMLCanvasElement | null>(null);
@@ -99,7 +105,7 @@ export function SurvivalGame() {
 
   useEffect(() => {
     if (phase !== "garage" || !garageCanvas.current) return;
-    const view = new GarageScene(garageCanvas.current);
+    const view = new GarageScene(garageCanvas.current, skin === "night" ? "night" : "sunny");
     garage.current = view;
     const element = garageCanvas.current;
     const fit = () => view.resize(element.clientWidth, element.clientHeight);
@@ -111,12 +117,12 @@ export function SurvivalGame() {
       view.dispose();
       garage.current = null;
     };
-  }, [phase]);
+  }, [phase, skin]);
 
   useEffect(() => {
     const car = CARS[browsing];
     garage.current?.show(car.style, car.paint, car.trim);
-  }, [browsing, phase]);
+  }, [browsing, phase, skin]);
 
   // ---------- Starting and finishing ----------
 
@@ -132,10 +138,14 @@ export function SurvivalGame() {
     spare.current = 0;
     countClock.current = 0;
     fastForward.current = false;
+    bannerPlan.current = [];
+    setBanner(null);
+    for (const tag of labelNodes.current.values()) tag.remove();
+    labelNodes.current.clear();
     setCount(COUNTDOWN);
     setResult(null);
     setPaused(false);
-    setHud({ left: next.cars.length, knockouts: 0, jump: 1 });
+    setHud({ left: next.cars.length, knockouts: 0, coins: 0, ready: true });
     setPhase("countdown");
     countPlay("survival");
     playSound("tap");
@@ -147,13 +157,14 @@ export function SurvivalGame() {
     const me = current.cars[0];
     const place = me.place ?? current.cars.length;
     const won = current.winner === me.id;
-    const earned = coinsFor(place, me.knockouts);
+    // Coins picked up on the arena count too.
+    const earned = coinsFor(place, me.knockouts) + me.coins;
     const total = (myGameValue("survival", "coins") ?? STARTING_COINS) + earned;
     saveGameValue("survival", "coins", total);
     setCoins(total);
     if (won) addToTally("survival", "crowns");
     if (me.knockouts > 0) submitScore("survival", "knockouts", me.knockouts);
-    setResult({ place, knockouts: me.knockouts, coins: earned, won });
+    setResult({ place, knockouts: me.knockouts, coins: earned, won, pickedUp: me.coins });
     setPhase("results");
     fastForward.current = false;
     playSound(won ? "win" : "draw");
@@ -178,8 +189,16 @@ export function SurvivalGame() {
         setCount(left);
         playSound(left > 0 ? "tap" : "levelUp");
       }
-      if (left <= 0) setPhase("racing");
+      if (left <= 0) {
+        setPhase("racing");
+        showBanner("Collect coins!");
+        bannerPlan.current = [
+          { at: 7, text: "Press Space twice to fly!" },
+          { at: 16, text: "Jump over the pits!" },
+        ];
+      }
       view.update(current, elapsed / 1000, me);
+      drawLabels(view.labels(current, me));
       return;
     }
 
@@ -201,9 +220,12 @@ export function SurvivalGame() {
     if (steps === limit) spare.current = 0;
 
     const standing = current.cars.filter((car) => car.alive && !car.falling).length;
-    if (standing !== hud.left || me.knockouts !== hud.knockouts || Math.abs(1 - me.jumpCooldown / JUMP_COOLDOWN - hud.jump) > 0.04) {
-      setHud({ left: standing, knockouts: me.knockouts, jump: 1 - me.jumpCooldown / JUMP_COOLDOWN });
+    // Only re-draw the page when a number changes; the jump bar is moved directly every frame.
+    const ready = me.jumpCooldown === 0;
+    if (standing !== hud.left || me.knockouts !== hud.knockouts || me.coins !== hud.coins || ready !== hud.ready) {
+      setHud({ left: standing, knockouts: me.knockouts, coins: me.coins, ready });
     }
+    if (jumpFill.current) jumpFill.current.style.transform = `scaleX(${(1 - me.jumpCooldown / JUMP_COOLDOWN).toFixed(3)})`;
     if (phase === "racing" && me.falling) setPhase("out");
     if (current.winner !== null && (phase === "racing" || phase === "out") && !resultTimer.current) {
       resultTimer.current = window.setTimeout(() => {
@@ -213,12 +235,70 @@ export function SurvivalGame() {
     }
     const followed = me.alive && !me.falling ? me : me.falling && me.y > -12 ? me : null;
     view.update(current, dt, followed);
+    drawLabels(phase === "results" ? [] : view.labels(current, me.alive && !me.falling ? me : null));
+    const next = bannerPlan.current[0];
+    if (next && current.time >= next.at && phase === "racing") {
+      bannerPlan.current.shift();
+      showBanner(next.text);
+    }
   });
+
+  /** Moves the rivals' name tags and edge arrows without re-rendering the page. */
+  function drawLabels(labels: Label[]) {
+    const layer = labelLayer.current;
+    if (!layer) return;
+    const seen = new Set<number>();
+    for (const label of labels) {
+      seen.add(label.id);
+      let tag = labelNodes.current.get(label.id);
+      if (!tag) {
+        tag = document.createElement("div");
+        tag.className = "sr__tag";
+        tag.innerHTML = `<span class="sr__tag-name"></span><span class="sr__tag-arrow"></span>`;
+        layer.appendChild(tag);
+        labelNodes.current.set(label.id, tag);
+      }
+      tag.style.setProperty("--tag", label.paint);
+      (tag.firstChild as HTMLElement).textContent = label.name;
+      if (label.onScreen) {
+        // Names shrink with distance, and far-away cars show just a small tag.
+        const scale = Math.max(0.55, Math.min(1, 26 / Math.max(1, label.distance)));
+        tag.dataset.mode = "name";
+        tag.style.transform = `translate(${label.x * layer.clientWidth}px, ${label.y * layer.clientHeight}px) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
+      } else {
+        // Pin an arrow to the edge of the view, pointing at the car.
+        const w = layer.clientWidth;
+        const h = layer.clientHeight;
+        const cx = w / 2;
+        const cy = h / 2;
+        const dx = Math.cos(label.angle);
+        const dy = Math.sin(label.angle);
+        const reach = Math.min((w / 2 - 26) / Math.max(0.001, Math.abs(dx)), (h / 2 - 26) / Math.max(0.001, Math.abs(dy)));
+        tag.dataset.mode = "arrow";
+        tag.style.transform = `translate(${cx + dx * reach}px, ${cy + dy * reach}px) translate(-50%, -50%) rotate(${label.angle}rad)`;
+      }
+    }
+    for (const [id, tag] of labelNodes.current) {
+      if (!seen.has(id)) {
+        tag.remove();
+        labelNodes.current.delete(id);
+      }
+    }
+  }
+
+  function showBanner(text: string) {
+    const id = Date.now() + Math.random();
+    setBanner({ id, text });
+    window.setTimeout(() => setBanner((current) => (current?.id === id ? null : current)), 2400);
+  }
   function handleEvents(current: World) {
     for (const event of current.events) {
       if (event.kind === "ram" && (event.a === 0 || event.b === 0)) playSound("crash");
       else if (event.kind === "ram") playSound("drop");
       if (event.kind === "jump" && event.car === 0) playSound("jump");
+      if (event.kind === "glide" && event.car === 0) playSound("power");
+      if (event.kind === "coin" && event.car === 0) playSound("eat");
+      if (event.kind === "shrink") showBanner("Arena is shrinking!");
       if (event.kind === "fall") {
         if (event.car === 0) {
           playSound("boom");
@@ -403,6 +483,12 @@ export function SurvivalGame() {
   return (
     <div className="sr" data-phase={phase}>
       <canvas ref={canvas} className="sr__canvas" />
+      <div className="sr__labels" ref={labelLayer} aria-hidden="true" />
+      {banner && (
+        <div className="sr__banner-top" key={banner.id}>
+          {banner.text}
+        </div>
+      )}
       <div className="sr__hud">
         <div className="sr__pill" data-stat="left">
           <span className="sr__pill-icon">🚗</span> {hud.left} left
@@ -411,13 +497,13 @@ export function SurvivalGame() {
           <span className="sr__pill-icon">💥</span> {hud.knockouts} {hud.knockouts === 1 ? "knockout" : "knockouts"}
         </div>
         <div className="sr__pill sr__pill--coins">
-          <span className="sr-coin sr-coin--small" aria-hidden="true" /> {coins.toLocaleString("en-US")}
+          <span className="sr-coin sr-coin--small" aria-hidden="true" /> {(coins + (phase === "results" ? 0 : hud.coins)).toLocaleString("en-US")}
         </div>
       </div>
       {(phase === "racing" || phase === "countdown") && (
-        <div className="sr__jump" data-ready={hud.jump >= 1 || undefined}>
-          <span className="sr__jump-fill" style={{ transform: `scaleX(${Math.min(1, hud.jump)})` }} />
-          <span className="sr__jump-label">{hud.jump >= 1 ? "Jump ready · Space" : "Jump charging"}</span>
+        <div className="sr__jump" data-ready={hud.ready || undefined}>
+          <span className="sr__jump-fill" ref={jumpFill} />
+          <span className="sr__jump-label">{hud.ready ? "Jump ready · Space" : "Jump charging"}</span>
         </div>
       )}
       {phase === "countdown" && !paused && (
@@ -475,7 +561,7 @@ export function SurvivalGame() {
           </div>
         </div>
       )}
-      <p className="sr__hint">← → steer · Space jump · Esc pause</p>
+      <p className="sr__hint">← → steer · Space jump · Space again to fly · Esc pause</p>
     </div>
   );
 }

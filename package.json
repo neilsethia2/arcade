@@ -1,7 +1,7 @@
 {
   "name": "safari-arcade",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "A personal gaming hub for Safari on macOS, packaged as a Safari Web Extension.",
   "type": "module",
   "scripts": {

@@ -151,6 +151,43 @@ describe("cars", () => {
     expect(world.cars[0].vy).toBe(0);
   });
 
+  it("open their wings with a second press of jump, and glide further", () => {
+    const airtime = (glide: boolean) => {
+      const world = testWorld([{ x: -25, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+      stepWorld(world, new Map([[0, { steer: 0, jump: true }]]));
+      // Let go, then press again near the top of the jump.
+      run(world, 0.25);
+      if (glide) {
+        stepWorld(world, new Map([[0, { steer: 0, jump: true }]]));
+        expect(world.cars[0].glide).toBeGreaterThan(0);
+        expect(world.events.some((event) => event.kind === "glide")).toBe(true);
+      }
+      let time = 0.25;
+      while (!world.cars[0].grounded && time < 5) {
+        stepWorld(world, none);
+        time += STEP;
+      }
+      return time;
+    };
+    expect(airtime(true)).toBeGreaterThan(airtime(false) + 0.6);
+  });
+
+  it("don't jump or glide again just from holding jump down", () => {
+    const world = testWorld([{ x: -25, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+    const hold = new Map([[0, { steer: 0, jump: true }]]);
+    for (let i = 0; i < 30; i += 1) stepWorld(world, hold);
+    expect(world.cars[0].glide).toBe(0);
+    expect(world.cars[0].flown).toBe(false);
+  });
+
+  it("paint the tiles they drive over, and pick up coins", () => {
+    const world = testWorld([{ x: -10, z: 0, heading: 0 }, { x: -10, z: 18, heading: 0 }]);
+    world.coins = [{ x: -6, z: 0, spin: 0, taken: false }];
+    run(world, 0.6);
+    expect(tileAt(world, -10, 0)!.owner).toBe(0);
+    expect(world.cars[0].coins).toBe(1);
+  });
+
   it("shove each other when they collide, and a heavy car shoves harder", () => {
     const shove = (attacker: string, victim: string) => {
       const world = testWorld([{ x: -1.8, z: 0, heading: 0, id: attacker }, { x: 0.3, z: 0, heading: Math.PI / 2, id: victim }]);

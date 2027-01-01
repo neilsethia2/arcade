@@ -26,7 +26,7 @@ export interface CarDef {
 }
 
 export const CARS: CarDef[] = [
-  { id: "pebble", name: "Pebble", style: "roadster", paint: "#ff5a4e", trim: "#ffffff", price: 0, speed: 9.3, turn: 2.7, mass: 1 },
+  { id: "pebble", name: "Pebble", style: "roadster", paint: "#e3262b", trim: "#b3151a", price: 0, speed: 9.3, turn: 2.7, mass: 1 },
   { id: "dune", name: "Dune Hopper", style: "buggy", paint: "#ffb020", trim: "#2b2b2b", price: 150, speed: 9.9, turn: 2.9, mass: 0.85 },
   { id: "parcel", name: "Parcel", style: "van", paint: "#3d8bff", trim: "#ffffff", price: 250, speed: 8.8, turn: 2.4, mass: 1.35 },
   { id: "haybale", name: "Haybale", style: "pickup", paint: "#4fbf5a", trim: "#f3e3b0", price: 350, speed: 9.2, turn: 2.5, mass: 1.25 },

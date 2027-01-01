@@ -187,6 +187,13 @@ kbd {
   text-align: center;
 }
 
+/* Inside a game, key caps take the game's own colours, so they stay readable on dark and light looks alike. */
+.game-stage kbd {
+  border-color: var(--g-panel-border);
+  background: var(--g-panel);
+  color: var(--g-fg);
+}
+
 /* ---------- Stage ---------- */
 
 .game-stage {

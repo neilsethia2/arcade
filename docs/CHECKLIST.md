@@ -85,8 +85,8 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
 - [x] **Pong**. 10 tests: walls, the eight paddle angles, no passing through a paddle at top speed, speed-ups, points and serves, 11 wins, the computer's prediction and speed limit, and each level beating the one below. Found and fixed a lopsided paddle check (the left side was winning far more often at Hard) by working out exactly where the ball crosses the paddle.
 - [x] **Survival Race** (3D, three.js). 16 tests: hexagon maths, tiles shaking then dropping, the arena crumbling in after 45 seconds, speeding up and steering, falling through holes, jumping a one-tile gap, the jump cooldown, rams (a heavier car shoves harder), knockouts credited, whole rounds always ending with every place given once, sharp computer cars lasting far longer than blind ones, and each computer car getting its own skill. Garage with twelve original cars bought with coins. Played in the browser with real 3D drawing.
 - [x] Randomness tests for all seven new games. All sixteen games fit at seven window sizes from 940x640 to 1728x1080.
-- [ ] 0.6.0 Mac launch pictures checked
-- [ ] 0.6.0 played on Neil's Mac
+- [x] 0.6.0 Mac launch pictures checked: all sixteen games open and draw in the real app, the 3D garage included. Key caps (the little key labels) were white on white in the darker looks when the app itself was in light mode, so 0.6.1 draws them in each game's own colours.
+- [ ] 0.6.1 played on Neil's Mac
 
 Next, in Neil's order: Stack Tower, Breakout, Poker (Texas Hold'em against computer players), Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, then Space Invaders, Galaga, slither.io and Street Fighter II, and Crazy Taxi last. After the games: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 

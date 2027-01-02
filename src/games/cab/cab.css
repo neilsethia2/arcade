@@ -477,7 +477,9 @@
 }
 
 .cab__stat > b {
-  flex: 1 1 auto;
+  /* A fixed width: Safari gave a stretchy bar inside a button no width at all. */
+  flex: none;
+  width: 70px;
   display: block;
   height: 5px;
   border-radius: 3px;
@@ -527,6 +529,9 @@
   }
   .cab__car small {
     display: none;
+  }
+  .cab__stat > b {
+    width: 48px;
   }
   .cab__car b {
     font-size: 13px;

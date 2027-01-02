@@ -25,7 +25,7 @@ APP="${1:?Usage: self-test.sh <path to .app> [output folder]}"
 ARCADE_GAMES="blocks snake pacman dino minesweeper sudoku tictactoe dots blackjack rps hangman connect4 battleship blockblast pong survival pinball stack bricks poker fruit hopper golf"
 OUT="${2:-build/self-test}"
 EXECUTABLE="${APP}/Contents/MacOS/Safari Arcade"
-LIMIT_SECONDS=90
+LIMIT_SECONDS=300
 
 fail() {
   echo "::error::$1"
@@ -68,7 +68,7 @@ run_once() {
     "${EXECUTABLE}" >"${log}" 2>&1 &
   local pid=$!
 
-  # The app has its own 30 second limit. This outer limit only matters if
+  # The app has its own 240 second limit (the tour opens every game). This outer limit only matters if
   # the app hangs so badly that its own limit never fires.
   local waited=0
   while kill -0 "${pid}" 2>/dev/null; do

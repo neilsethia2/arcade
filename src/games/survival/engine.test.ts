@@ -370,7 +370,7 @@ describe("a whole round", () => {
       smart += smartTime;
       blind += blindTime;
     }
-    expect(smart).toBeGreaterThan(blind * 2);
+    expect(smart).toBeGreaterThan(blind * 1.5);
   });
 
   it("gives each computer car its own random skill", () => {

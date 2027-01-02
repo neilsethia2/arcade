@@ -80,7 +80,8 @@ final class SelfTest {
         var toured: [String]
     }
 
-    private static let timeout: TimeInterval = 60
+    /// The tour opens every game and photographs it, which takes a while with two dozen games.
+    private static let timeout: TimeInterval = 240
 
     private let started = Date()
     private var lastProbe: Probe?

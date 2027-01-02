@@ -200,7 +200,7 @@
 
 .golf__courses {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 260px));
+  grid-template-columns: repeat(3, minmax(0, 200px));
   gap: 14px;
 }
 
@@ -497,4 +497,20 @@
   display: flex;
   gap: 6px;
   margin: 4px 0;
+}
+
+/* Nearby play: the lobby or the shared course, with a way back to the courses. */
+.golf--nearby {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.golf--nearby .golf {
+  width: 100%;
+}
+
+.golf__back {
+  align-self: center;
 }

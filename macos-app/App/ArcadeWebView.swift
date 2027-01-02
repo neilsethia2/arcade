@@ -59,6 +59,7 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
     private static let backgroundColor = NSColor(srgbRed: 0.051, green: 0.051, blue: 0.059, alpha: 1)
 
     private var selfTest: SelfTest?
+    private let nearby = NearbyBridge()
     private var reloadsAfterCrash = 0
 
     func makeWebView() -> WKWebView {
@@ -78,6 +79,8 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
             name: StorageBridge.name
         )
         configuration.userContentController.add(WindowBridge(), name: WindowBridge.name)
+        // Nearby play with other Macs (see NearbyBridge.swift).
+        configuration.userContentController.add(nearby, name: NearbyBridge.name)
 
         // Games play sound effects without waiting for a click first.
         configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -109,6 +112,7 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
             selfTest = test
         }
 
+        nearby.webView = webView
         ArcadeNavigator.shared.webView = webView
         ArcadeNavigator.shared.pageReady = false
         webView.load(URLRequest(url: Self.startURL))

@@ -615,3 +615,99 @@
 .bj-rules__note {
   font-size: 13px;
 }
+
+/* Choosing between your own table and a nearby one. */
+.bj-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.bj__mode {
+  display: flex;
+  justify-content: center;
+}
+
+/* A nearby table: the other players sit between the dealer and you. */
+/* Room for the table switch above the table (and the nearby bar on a nearby table). */
+.bj-wrap .bj__table {
+  height: max(340px, calc(100vh - 52px - 2 * var(--space-4) - 124px - 52px));
+}
+
+.bj-wrap .bjn .bj__table {
+  height: max(420px, calc(100vh - 52px - 2 * var(--space-4) - 124px - 100px));
+}
+
+/* The other players sit round the sides of the table, like at a real one. */
+.bjn__others {
+  position: absolute;
+  top: 30%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 1;
+}
+
+.bjn__others--left {
+  left: 4%;
+  align-items: flex-start;
+}
+
+.bjn__others--right {
+  right: 4%;
+  align-items: flex-end;
+}
+
+.bjn .bj__banner {
+  top: 40%;
+  z-index: 2;
+}
+
+.bjn__seat {
+  min-width: 150px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 2px solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #f4ecd8;
+}
+
+.bjn__seat--turn {
+  border-color: #ffd23f;
+  box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.25);
+}
+
+.bjn__seat-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.bjn__seat-name small {
+  font-weight: 400;
+  opacity: 0.75;
+  margin-left: 4px;
+}
+
+.bjn__seat-bet {
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.bjn__seat-hand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bjn__small {
+  --card-w: 44px;
+  transform: scale(0.62);
+  transform-origin: center;
+  margin: -18px -14px;
+}

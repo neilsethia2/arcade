@@ -24,6 +24,15 @@
 	<string>public.app-category.games</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Safari Arcade finds Macs near you so you can play games together, the way AirDrop finds them.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Safari Arcade uses Bluetooth to find Macs near you for games you play together.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_sarcade._tcp</string>
+		<string>_sarcade._udp</string>
+	</array>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

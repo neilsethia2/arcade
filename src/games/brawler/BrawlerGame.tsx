@@ -7,6 +7,9 @@ import { newBrain, think, type Brain } from "./ai";
 import { blend, drawFighter, drawPortrait, drawProjectile, drawStage, drawSwing, poseFor, type Pose } from "./draw";
 import { FIGHTERS, NO_INPUT, ROUND_TIME, STAGE, hitBox, newMatch, step, type BrawlState, type Input } from "./engine";
 import { STAGES, type FighterDef } from "./fighters";
+import { nearby, seededRandom, useNearbyState } from "../../services/nearby";
+import { NearbyBar, NearbyLobby, useLeaveNearbyOnExit, useLockstep, useSnapshots } from "../nearby";
+import type { BrawlEvent, Fighter } from "./engine";
 import "./brawler.css";
 
 /**
@@ -19,8 +22,26 @@ import "./brawler.css";
  * Versus: player 1 uses W A S D with C V B; player 2 the arrow keys with , . /
  */
 
-type Screen = "menu" | "select" | "fight" | "between" | "champion";
-type Mode = "arcade" | "versus";
+type Screen = "menu" | "select" | "fight" | "between" | "champion" | "lobby";
+type Mode = "arcade" | "versus" | "nearby";
+
+/** Nearby: fighters are picked through the host; then the host runs the fight and sends it ~60 times a second. */
+type NearbyMove = { type: "pick"; fighter: number } | { type: "again" };
+interface BrawlSnap {
+  /** The match without the fighters' descriptions (each Mac has those). */
+  s: Omit<BrawlState, "fighters"> & { fighters: Array<Omit<Fighter, "def">> };
+}
+interface RemoteHeld {
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+  punch: boolean;
+  kick: boolean;
+  special: boolean;
+  /** Counts special presses, so a quick tap is never missed between messages. */
+  taps: number;
+}
 
 type Key = "left" | "right" | "up" | "down" | "punch" | "kick" | "special";
 interface Held {
@@ -62,16 +83,28 @@ export function BrawlerGame() {
   const clock = useRef(0);
   const started = useRef(false);
   const canvas = useSharpCanvas();
+  const link = useNearbyState();
+  useLeaveNearbyOnExit();
+  const online = mode === "nearby" && link.phase === "playing" && link.game === "brawler";
+  const hosting = online && link.isHost;
+  const guest = online && !link.isHost;
+  const net = useSnapshots<BrawlSnap, RemoteHeld>(online);
+  const taps = useRef(0);
+  const seenTaps = useRef(0);
+  const sentHeld = useRef("");
+  const picksRef = useRef<[number | null, number | null]>([null, null]);
+  picksRef.current = picks;
+  const seatName = (seat: number) => link.seats.find((x) => x.seat === seat)?.name ?? `Player ${seat + 1}`;
   const portraits = useRef<Array<HTMLCanvasElement | null>>([]);
 
-  const beginMatch = useCallback((a: FighterDef, b: FighterDef, level: number) => {
+  const beginMatch = useCallback((a: FighterDef, b: FighterDef, level: number, random: () => number = Math.random) => {
     game.current = newMatch(a, b);
     brain.current = newBrain(level);
     held.current = [emptyHeld(), emptyHeld()];
     poses.current = [null, null];
     health.current = [1, 1];
     announce.current = null;
-    stage.current = STAGES[Math.floor(Math.random() * STAGES.length)].id;
+    stage.current = STAGES[Math.floor(random() * STAGES.length)].id;
     setPaused(false);
     setResult(null);
     setScreen("fight");
@@ -97,6 +130,32 @@ export function BrawlerGame() {
     [picks, mode, beginMatch],
   );
 
+  // Nearby: each Mac picks its own fighter; when both have, the same match starts on both.
+  const actNearby = useLockstep<NearbyMove>(online, (move, seat) => {
+    if (move.type === "again") {
+      setPicks([null, null]);
+      setResult(null);
+      setScreen("select");
+      return;
+    }
+    const next: [number | null, number | null] = [...picksRef.current] as [number | null, number | null];
+    if (next[seat === 0 ? 0 : 1] !== null) return;
+    next[seat === 0 ? 0 : 1] = move.fighter;
+    setPicks(next);
+    playSound("card");
+    if (next[0] !== null && next[1] !== null) {
+      beginMatch(FIGHTERS[next[0]], FIGHTERS[next[1]], 1, seededRandom(link.seed + next[0] * 7 + next[1]));
+      seenTaps.current = 0;
+    }
+  });
+  useEffect(() => {
+    if (!online) return;
+    setPicks([null, null]);
+    setCursor([link.mySeat === 0 ? 0 : 1, link.mySeat === 0 ? 0 : 1]);
+    setScreen("select");
+  }, [online, link.seed, link.mySeat]);
+  const me: 0 | 1 = link.mySeat === 0 ? 0 : 1;
+
   const openSelect = useCallback((which: Mode) => {
     setMode(which);
     setPicks([null, null]);
@@ -106,6 +165,10 @@ export function BrawlerGame() {
 
   const carryOn = useCallback(() => {
     if (!result) return;
+    if (mode === "nearby") {
+      actNearby({ type: "again" });
+      return;
+    }
     if (mode === "versus") {
       setScreen("select");
       setPicks([null, null]);
@@ -124,22 +187,25 @@ export function BrawlerGame() {
       setLadder({ ...ladder, at });
       beginMatch(me, FIGHTERS[ladder.order[at]], LADDER_LEVELS[at]);
     } else beginMatch(me, FIGHTERS[ladder.order[ladder.at]], LADDER_LEVELS[ladder.at]);
-  }, [result, mode, ladder, picks, beginMatch]);
+  }, [result, mode, ladder, picks, beginMatch, actNearby]);
 
   useEscape(
     useCallback(() => {
+      if (screen === "fight" && mode === "nearby") return false;
       if (screen === "fight") {
         setPaused((value) => !value);
         return true;
       }
-      if (screen === "select" || screen === "between" || screen === "champion") {
+      if (screen === "select" || screen === "between" || screen === "champion" || screen === "lobby") {
+        if (mode === "nearby") nearby.leave();
         setScreen("menu");
         return true;
       }
       return false;
-    }, [screen]),
+    }, [screen, mode]),
   );
-  useLookAway(() => screen === "fight" && setPaused(true));
+  // A nearby fight can't pause on one Mac only.
+  useLookAway(() => screen === "fight" && mode !== "nearby" && setPaused(true));
 
   useKeys(
     (event) => {
@@ -148,9 +214,13 @@ export function BrawlerGame() {
         const p1 = P1_KEYS[key];
         const p2 = P2_KEYS[key];
         // In Arcade, every key works for player 1.
+        // Nearby: both key sets work for this Mac's fighter (held[0] here; the host reads the guest's from the link).
         const press = (who: 0 | 1, k: Key) => {
           const h = held.current[who];
-          if (k === "special" && !h.special) h.queued = 8;
+          if (k === "special" && !h.special) {
+            h.queued = 8;
+            taps.current += 1;
+          }
           h[k] = true;
         };
         if (p1) press(0, p1);
@@ -158,7 +228,14 @@ export function BrawlerGame() {
         return;
       }
       if (event.repeat) return;
-      if (screen === "select") {
+      if (screen === "select" && mode === "nearby") {
+        if (!online || picks[me] !== null) return;
+        const move = (d: number) => setCursor((c) => (me === 0 ? [(c[0] + d + 6) % 6, c[1]] : [c[0], (c[1] + d + 6) % 6]));
+        if (key === "ArrowLeft" || key === "a") move(-1);
+        else if (key === "ArrowRight" || key === "d") move(1);
+        else if (key === "ArrowUp" || key === "w" || key === "ArrowDown" || key === "s") move(3);
+        else if (key === "Enter" || key === " " || key === "f" || key === "k") actNearby({ type: "pick", fighter: cursor[me] });
+      } else if (screen === "select") {
         const player: 0 | 1 = mode === "versus" && picks[0] !== null ? 1 : 0;
         const move = (d: number) => setCursor((c) => (player === 0 ? [(c[0] + d + 6) % 6, c[1]] : [c[0], (c[1] + d + 6) % 6]));
         if (key === "ArrowLeft" || key === "a") move(-1);
@@ -167,6 +244,7 @@ export function BrawlerGame() {
         else if (key === "Enter" || key === " " || key === "f" || key === "k") choose(player, cursor[player]);
       } else if (screen === "between" && (key === "Enter" || key === " ")) carryOn();
       else if (screen === "fight" && paused && (key === "Enter" || key === " ")) setPaused(false);
+      if (screen === "between" && mode === "nearby" && (key === "Enter" || key === " ")) carryOn();
     },
     (event) => {
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -200,8 +278,34 @@ export function BrawlerGame() {
       }
       return input;
     };
-    const inputs: [Input, Input] = [toInput(0), mode === "versus" ? toInput(1) : think(state, 1, brain.current, Math.random)];
-    for (const event of step(state, inputs)) {
+    if (hosting) {
+      // The guest's buttons, as last sent over the link.
+      const r = net.inputs.current[1];
+      const h = held.current[1];
+      if (r) {
+        Object.assign(h, { left: r.left, right: r.right, up: r.up, down: r.down, punch: r.punch, kick: r.kick, special: r.special });
+        if (r.taps > seenTaps.current) {
+          seenTaps.current = r.taps;
+          h.queued = 8;
+        }
+      }
+    }
+    const inputs: [Input, Input] = [toInput(0), mode === "versus" || hosting ? toInput(1) : think(state, 1, brain.current, Math.random)];
+    const events = step(state, inputs);
+    if (hosting) {
+      net.share(
+        () => ({ s: { ...state, fighters: state.fighters.map(({ def: _def, ...rest }) => rest) } }),
+        events.filter((e) => e.kind !== "whiff"),
+        false,
+        16,
+      );
+    }
+    handleEvents(state, events);
+  }
+
+  /** Sounds, pop-ups and the end of the match, for the events of one step (on the host) or one snapshot (on a guest). */
+  function handleEvents(state: BrawlState, events: BrawlEvent[]) {
+    for (const event of events) {
       switch (event.kind) {
         case "hit": {
           playSound(event.big ? "boom" : "crash");
@@ -241,14 +345,18 @@ export function BrawlerGame() {
           break;
         case "matchOver": {
           const winner = state.fighters[event.winner];
-          const won = event.winner === 0;
-          announce.current = { text: mode === "versus" ? `PLAYER ${event.winner + 1} WINS` : won ? "YOU WIN" : "YOU LOSE", sub: winner.def.name.toUpperCase(), life: 9999 };
+          const won = event.winner === (mode === "nearby" ? me : 0);
+          announce.current = {
+            text: mode === "versus" ? `PLAYER ${event.winner + 1} WINS` : won ? "YOU WIN" : "YOU LOSE",
+            sub: mode === "nearby" ? seatName(event.winner).toUpperCase() : winner.def.name.toUpperCase(),
+            life: 9999,
+          };
           if (mode === "arcade") {
             if (won) submitScore("brawler", "ladder", (ladder?.at ?? 0) + 1);
           }
           playSound(won || mode === "versus" ? "win" : "lose");
           window.setTimeout(() => {
-            setResult({ won, winner: winner.def.name });
+            setResult({ won, winner: mode === "nearby" ? seatName(event.winner) : winner.def.name });
             setScreen("between");
           }, 1800);
           break;
@@ -256,6 +364,10 @@ export function BrawlerGame() {
         default:
       }
     }
+  }
+
+  /** Per-frame fades for pop-ups, shake and flashes. */
+  function fade() {
     if (announce.current && --announce.current.life <= 0) announce.current = null;
     shake.current *= 0.85;
     for (const c of combo.current) if (c.life > 0) c.life -= 1;
@@ -435,17 +547,39 @@ export function BrawlerGame() {
     }
   }
 
+  /** Nearby guest: take the host's latest picture of the fight, and send this Mac's buttons. */
+  function follow() {
+    const snap = net.latest.current;
+    if (snap) {
+      const defs = game.current.fighters.map((f) => f.def);
+      game.current = { ...snap.s, fighters: snap.s.fighters.map((f, i) => ({ ...f, def: defs[i] })) as BrawlState["fighters"] };
+    }
+    handleEvents(game.current, net.takeEvents() as BrawlEvent[]);
+    const h = held.current[0];
+    const mine: RemoteHeld = { left: h.left, right: h.right, up: h.up, down: h.down, punch: h.punch, kick: h.kick, special: h.special, taps: taps.current };
+    const text = JSON.stringify(mine);
+    if (text !== sentHeld.current) {
+      sentHeld.current = text;
+      net.sendInput(mine);
+    }
+  }
+
   useAnimationLoop((elapsed) => {
     clock.current += elapsed;
     if (screen === "fight" && !paused) {
       // Fixed 60 steps a second.
       const steps = Math.min(4, Math.round(elapsed / (1000 / 60)) || 1);
-      for (let i = 0; i < steps; i += 1) tick();
+      for (let i = 0; i < steps; i += 1) {
+        if (guest) {
+          if (i === 0) follow();
+        } else tick();
+        fade();
+      }
     }
     if (screen === "fight" || screen === "between") draw();
   });
 
-  const player = mode === "versus" && picks[0] !== null ? 1 : 0;
+  const player = mode === "nearby" ? me : mode === "versus" && picks[0] !== null ? 1 : 0;
 
   return (
     <div className="brawler" data-screen={screen} data-skin={skin}>
@@ -466,19 +600,59 @@ export function BrawlerGame() {
                 <span>Two players on one keyboard.</span>
                 <small>P1: W A S D + C V B · P2: arrows + , . /</small>
               </button>
+              <button
+                type="button"
+                className="brawler__mode"
+                onClick={() => {
+                  setMode("nearby");
+                  setScreen("lobby");
+                }}
+              >
+                <b>Nearby</b>
+                <span>Two players, each on their own Mac in the same room.</span>
+                <small>Linked like AirDrop: no Wi‑Fi needed</small>
+              </button>
             </div>
           </div>
         )}
-        {screen === "select" && (
+        {(screen === "lobby" || (mode === "nearby" && !online && screen !== "menu")) && (
+          <div className="brawler__menu">
+            <NearbyLobby game="brawler" max={2} seatNames={["Player 1", "Player 2"]} />
+            <button
+              type="button"
+              className="gbtn"
+              onClick={() => {
+                nearby.leave();
+                setScreen("menu");
+              }}
+            >
+              Back
+            </button>
+          </div>
+        )}
+        {online && (screen === "select" || screen === "between") && (
+          <div className="brawler__nearby-bar">
+            <NearbyBar state={link} seatNames={["P1", "P2"]} />
+          </div>
+        )}
+        {screen === "select" && (mode !== "nearby" || online) && (
           <div className="brawler__select">
-            <p className="brawler__heading">{mode === "versus" ? `Player ${player + 1}: choose your fighter` : "Choose your fighter"}</p>
+            <p className="brawler__heading">
+              {mode === "nearby"
+                ? picks[me] !== null
+                  ? `Waiting for ${seatName(me === 0 ? 1 : 0)} to choose…`
+                  : "Choose your fighter"
+                : mode === "versus"
+                  ? `Player ${player + 1}: choose your fighter`
+                  : "Choose your fighter"}
+            </p>
             <div className="brawler__roster">
               {FIGHTERS.map((fighter, i) => (
                 <button
                   key={fighter.id}
                   type="button"
-                  className={`brawler__pick${cursor[player] === i ? " brawler__pick--cursor" : ""}${picks[0] === i ? " brawler__pick--p1" : ""}`}
-                  onClick={() => choose(player, i)}
+                  className={`brawler__pick${cursor[player] === i ? " brawler__pick--cursor" : ""}${picks[0] === i ? " brawler__pick--p1" : ""}${mode === "nearby" && picks[1] === i ? " brawler__pick--p1" : ""}`}
+                  onClick={() => (mode === "nearby" ? picks[me] === null && actNearby({ type: "pick", fighter: i }) : choose(player, i))}
                   onMouseEnter={() => setCursor((c) => (player === 0 ? [i, c[1]] : [c[0], i]))}
                 >
                   <canvas
@@ -512,12 +686,29 @@ export function BrawlerGame() {
         )}
         {screen === "between" && result && (
           <div className="brawler__card">
-            <p className="brawler__card-title">{mode === "versus" ? `${result.winner} wins!` : result.won ? `You beat ${FIGHTERS[ladder!.order[ladder!.at]].name}!` : `${result.winner} wins`}</p>
+            <p className="brawler__card-title">
+              {mode === "nearby"
+                ? result.won
+                  ? "You win!"
+                  : `${result.winner} wins`
+                : mode === "versus"
+                  ? `${result.winner} wins!`
+                  : result.won
+                    ? `You beat ${FIGHTERS[ladder!.order[ladder!.at]].name}!`
+                    : `${result.winner} wins`}
+            </p>
             <div className="brawler__buttons">
               <button type="button" className="gbtn gbtn--primary" onClick={carryOn}>
-                {mode === "versus" ? "Choose again" : result.won ? "Next opponent" : "Try again"} <kbd>Enter</kbd>
+                {mode === "versus" || mode === "nearby" ? "Choose again" : result.won ? "Next opponent" : "Try again"} <kbd>Enter</kbd>
               </button>
-              <button type="button" className="gbtn" onClick={() => setScreen("menu")}>
+              <button
+                type="button"
+                className="gbtn"
+                onClick={() => {
+                  if (mode === "nearby") nearby.leave();
+                  setScreen("menu");
+                }}
+              >
                 Menu
               </button>
             </div>
@@ -536,6 +727,8 @@ export function BrawlerGame() {
       <p className="brawler__hint">
         {mode === "versus"
           ? "Player 1: W A S D to move, C punch, V kick, B special. Player 2: arrows, , punch, . kick, / special."
+          : mode === "nearby"
+            ? "Nearby: move with W A S D or the arrows. J punch, K kick, L special (or F G H, or C V B)."
           : "Move with W A S D or the arrows. J punch, K kick, L special (or F G H)."}{" "}
         Hold towards them for heavy hits, hold back to block, special with ↑ or ↓ for the second special. Round time {ROUND_TIME}s.
       </p>

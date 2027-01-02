@@ -3,6 +3,8 @@ import { Segmented } from "../../components/Segmented";
 import { addToTally, countPlay, myBest, submitScore } from "../../services/actions";
 import { useCurrentProfile } from "../../services/appStore";
 import { playSound } from "../../services/sound";
+import { nearby, useNearbyState } from "../../services/nearby";
+import { NearbyBar, NearbyLobby, useLeaveNearbyOnExit, useLockstep } from "../nearby";
 import { useKeys } from "../shared";
 import { Predictor, computerMove, judge, winsNeeded, type Level, type MatchLength, type Move, type Result } from "./engine";
 import "./rps.css";
@@ -14,7 +16,8 @@ import "./rps.css";
  * picks kept hidden until both have chosen.
  */
 
-type Opponent = "computer" | "human";
+type Opponent = "computer" | "human" | "nearby";
+type NearbyMove = { type: "pick"; move: Move } | { type: "reset" };
 type Phase = "choosing" | "counting" | "shown" | "matchOver";
 
 const HAND: Record<Move, string> = { rock: "✊", paper: "✋", scissors: "✌️" };
@@ -25,6 +28,7 @@ const COUNT_MS = 330;
 const OPPONENTS: Array<{ value: Opponent; label: string }> = [
   { value: "computer", label: "vs Computer" },
   { value: "human", label: "Two players" },
+  { value: "nearby", label: "Nearby" },
 ];
 const LEVELS: Array<{ value: Level; label: string }> = [
   { value: "easy", label: "Easy" },
@@ -55,7 +59,19 @@ export function RpsGame() {
   const predictor = useRef(new Predictor());
   const started = useRef(false);
 
-  const names = opponent === "computer" ? { a: profile?.name ?? "You", b: "Computer" } : { a: "Player 1", b: "Player 2" };
+  const link = useNearbyState();
+  useLeaveNearbyOnExit();
+  const online = opponent === "nearby" && link.phase === "playing" && link.game === "rps";
+  const mySide: "a" | "b" = link.mySeat === 0 ? "a" : "b";
+  const seatName = (seat: number) => link.seats.find((x) => x.seat === seat)?.name ?? `Player ${seat + 1}`;
+  /** Two people playing each other, on one keyboard or on two Macs. */
+  const versus = opponent === "human" || online;
+  const names =
+    opponent === "computer"
+      ? { a: profile?.name ?? "You", b: "Computer" }
+      : online
+        ? { a: `${seatName(0)}${mySide === "a" ? " (you)" : ""}`, b: `${seatName(1)}${mySide === "b" ? " (you)" : ""}` }
+        : { a: "Player 1", b: "Player 2" };
   const needed = winsNeeded(length);
 
   const reset = useCallback(() => {
@@ -101,7 +117,7 @@ export function RpsGame() {
           if (over) {
             const youWon = next.a >= needed;
             if (opponent === "computer" && youWon) addToTally("rps", level);
-            playSound(opponent === "human" || youWon ? "win" : "lose");
+            playSound(opponent === "human" || (online ? youWon === (mySide === "a") : youWon) ? "win" : "lose");
           } else {
             playSound(result === "win" ? "claim" : result === "lose" ? "lose" : "draw");
           }
@@ -116,7 +132,7 @@ export function RpsGame() {
         }
       }, COUNT_WORDS.length * COUNT_MS);
     },
-    [level, needed, opponent],
+    [level, needed, opponent, online, mySide],
   );
 
   const choose = useCallback(
@@ -140,11 +156,34 @@ export function RpsGame() {
     [level, opponent, phase, play],
   );
 
+  // Nearby: each Mac picks for its own player; picks go through the host and stay hidden until both are in.
+  const act = useLockstep<NearbyMove>(online, (move, seat) => {
+    if (move.type === "reset") reset();
+    else choose(seat === 0 ? "a" : "b", move.move);
+  });
+  useEffect(() => {
+    if (!online) return;
+    const chosen = Number(link.options.length);
+    if ([0, 3, 5, 7].includes(chosen)) setLength(chosen as MatchLength);
+    reset();
+  }, [online, link.seed, link.options.length, reset]);
+  const pickMine = (move: Move) => {
+    if (online) {
+      if (phase !== "counting" && phase !== "matchOver" && !picks[mySide]) act({ type: "pick", move });
+    } else choose("a", move);
+  };
+  const newMatch = () => (online ? act({ type: "reset" }) : reset());
+
   useKeys((event) => {
     if (event.repeat) return;
     const key = event.key.toLowerCase();
     if (phase === "matchOver") {
-      if (key === " " || key === "enter") reset();
+      if (key === " " || key === "enter") newMatch();
+      return;
+    }
+    if (online) {
+      const move = SOLO_KEYS[key];
+      if (move) pickMine(move);
       return;
     }
     if (opponent === "computer") {
@@ -169,7 +208,16 @@ export function RpsGame() {
   let headline: string;
   if (phase === "matchOver") {
     const aWon = score.a >= needed;
-    headline = opponent === "computer" ? (aWon ? "You win the match!" : "The computer wins the match.") : `${aWon ? names.a : names.b} wins the match!`;
+    headline =
+      opponent === "computer"
+        ? aWon
+          ? "You win the match!"
+          : "The computer wins the match."
+        : online
+          ? aWon === (mySide === "a")
+            ? "You win the match!"
+            : `${seatName(aWon ? 0 : 1)} wins the match.`
+          : `${aWon ? names.a : names.b} wins the match!`;
   } else if (counting) {
     headline = COUNT_WORDS[count];
   } else if (last) {
@@ -183,9 +231,15 @@ export function RpsGame() {
           ? last.result === "win"
             ? "You win"
             : "The computer wins"
-          : `${last.result === "win" ? names.a : names.b} wins`;
+          : online
+            ? (last.result === "win") === (mySide === "a")
+              ? "You win"
+              : `${seatName(last.result === "win" ? 0 : 1)} wins`
+            : `${last.result === "win" ? names.a : names.b} wins`;
       headline = `${NAME[winning]} beats ${NAME[losing].toLowerCase()}. ${who} the round.`;
     }
+  } else if (online) {
+    headline = picks[mySide] ? `You picked ${NAME[picks[mySide]!].toLowerCase()}. Waiting…` : "Pick your move.";
   } else {
     headline = opponent === "computer" ? "Pick your move." : "Both players pick in secret.";
   }
@@ -195,11 +249,32 @@ export function RpsGame() {
   return (
     <div className="rps" data-phase={phase}>
       <div className="rps__options">
-        <Segmented label="Opponent" value={opponent} options={OPPONENTS} onChange={setOpponent} />
+        <Segmented
+          label="Opponent"
+          value={opponent}
+          options={OPPONENTS}
+          onChange={(value) => {
+            if (opponent === "nearby") nearby.leave();
+            setOpponent(value);
+          }}
+        />
         {opponent === "computer" && <Segmented label="Difficulty" value={level} options={LEVELS} onChange={setLevel} />}
-        <Segmented label="Match" value={String(length)} options={LENGTHS} onChange={(value) => setLength(Number(value) as MatchLength)} />
+        {opponent !== "nearby" && (
+          <Segmented label="Match" value={String(length)} options={LENGTHS} onChange={(value) => setLength(Number(value) as MatchLength)} />
+        )}
       </div>
 
+      {opponent === "nearby" && !online && (
+        <NearbyLobby
+          game="rps"
+          max={2}
+          settings={<Segmented label="Match" value={String(length)} options={LENGTHS} onChange={(value) => setLength(Number(value) as MatchLength)} />}
+          options={() => ({ length })}
+        />
+      )}
+      {online && <NearbyBar state={link} />}
+
+      {(opponent !== "nearby" || online) && (
       <div className="rps__stage">
         <div className="rps__score">
           <div className="rps__side">
@@ -222,7 +297,7 @@ export function RpsGame() {
             className={`rps__hand rps__hand--left${counting ? " rps__hand--shaking" : ""}${revealed && last?.result === "win" ? " rps__hand--winner" : ""}${revealed && last?.result === "lose" ? " rps__hand--loser" : ""}`}
           >
             <span className="rps__glyph">{HAND[shownA]}</span>
-            {opponent === "human" && picks.a && !counting && <span className="rps__ready">Ready</span>}
+            {versus && picks.a && !counting && <span className="rps__ready">Ready</span>}
           </div>
           <div className={`rps__headline${counting ? " rps__headline--count" : ""}`} role="status" aria-live="polite" key={headline}>
             {headline}
@@ -232,7 +307,7 @@ export function RpsGame() {
             className={`rps__hand rps__hand--right${counting ? " rps__hand--shaking" : ""}${revealed && last?.result === "lose" ? " rps__hand--winner" : ""}${revealed && last?.result === "win" ? " rps__hand--loser" : ""}`}
           >
             <span className="rps__glyph">{HAND[shownB]}</span>
-            {opponent === "human" && picks.b && !counting && <span className="rps__ready">Ready</span>}
+            {versus && picks.b && !counting && <span className="rps__ready">Ready</span>}
           </div>
         </div>
 
@@ -245,14 +320,14 @@ export function RpsGame() {
 
         {phase === "matchOver" ? (
           <div className="rps__buttons">
-            <button type="button" className="gbtn gbtn--primary" onClick={reset}>
+            <button type="button" className="gbtn gbtn--primary" onClick={newMatch}>
               New match <kbd>Space</kbd>
             </button>
           </div>
-        ) : opponent === "computer" ? (
+        ) : opponent === "computer" || online ? (
           <div className="rps__buttons">
             {(["rock", "paper", "scissors"] as Move[]).map((move, index) => (
-              <button key={move} type="button" className="rps__pick" disabled={counting} onClick={() => choose("a", move)}>
+              <button key={move} type="button" className="rps__pick" disabled={counting || (online && !!picks[mySide])} onClick={() => pickMine(move)}>
                 <span className="rps__pick-glyph">{HAND[move]}</span>
                 <span className="rps__pick-name">
                   {NAME[move]} <kbd>{index + 1}</kbd>
@@ -271,6 +346,7 @@ export function RpsGame() {
           </div>
         )}
       </div>
+      )}
 
       {opponent === "computer" && (
         <p className="rps__record">

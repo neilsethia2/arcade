@@ -1,0 +1,144 @@
+/* Nearby play: the lobby panel and the bar shown during a nearby game. */
+
+.nearby {
+  width: min(100%, 460px);
+  margin: 0 auto;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--g-panel, rgba(20, 20, 26, 0.92));
+  border: 1px solid var(--g-panel-border, rgba(255, 255, 255, 0.12));
+  color: var(--g-fg, #f5f5f7);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  text-align: left;
+}
+
+.nearby__title {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.nearby__lead,
+.nearby__note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--g-muted, rgba(245, 245, 247, 0.72));
+}
+
+.nearby__note {
+  color: var(--g-accent, #ffd23f);
+}
+
+.nearby__buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.nearby__buttons .gbtn {
+  flex: 1;
+}
+
+.nearby__found,
+.nearby__seats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nearby__found li,
+.nearby__seats li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.nearby__found li > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.nearby__found small,
+.nearby__seats small {
+  font-size: 12px;
+  color: var(--g-muted, rgba(245, 245, 247, 0.6));
+}
+
+.nearby__empty {
+  font-size: 13px;
+  color: var(--g-muted, rgba(245, 245, 247, 0.6));
+}
+
+.nearby__seats li b {
+  flex: 1;
+  font-weight: 600;
+}
+
+.nearby__seats li:not(.is-taken) b {
+  font-weight: 400;
+  color: var(--g-muted, rgba(245, 245, 247, 0.5));
+}
+
+.nearby__seat {
+  min-width: 88px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--g-accent, #ffd23f);
+}
+
+.nearby__leave {
+  align-self: flex-start;
+}
+
+.nearby-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--g-panel, rgba(20, 20, 26, 0.85));
+  color: var(--g-fg, #f5f5f7);
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 13px;
+}
+
+.nearby-bar__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3ad06a;
+  box-shadow: 0 0 0 3px rgba(58, 208, 106, 0.25);
+}
+
+.nearby-bar__who {
+  color: var(--g-muted, rgba(245, 245, 247, 0.72));
+}
+
+.nearby-bar__who.is-me {
+  color: var(--g-fg, #f5f5f7);
+  font-weight: 600;
+}
+
+.nearby-bar__button {
+  border: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.2);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

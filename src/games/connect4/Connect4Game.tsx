@@ -3,6 +3,8 @@ import { Segmented } from "../../components/Segmented";
 import { addToTally, countPlay, myBest } from "../../services/actions";
 import { useCurrentProfile } from "../../services/appStore";
 import { playSound } from "../../services/sound";
+import { nearby, useNearbyState } from "../../services/nearby";
+import { NearbyBar, NearbyLobby, useLeaveNearbyOnExit, useLockstep } from "../nearby";
 import { useKeys } from "../shared";
 import { COLS, ROWS, chooseColumn, drop, isFull, landingRow, newGame, type C4State, type Disc, type Level } from "./engine";
 import "./connect4.css";
@@ -13,12 +15,15 @@ import "./connect4.css";
  * rules and the computer opponent live in engine.ts.
  */
 
-type Opponent = "computer" | "human";
+type Opponent = "computer" | "human" | "nearby";
 
 const OPPONENTS: Array<{ value: Opponent; label: string }> = [
   { value: "computer", label: "vs Computer" },
   { value: "human", label: "Two players" },
+  { value: "nearby", label: "Nearby" },
 ];
+
+type NearbyMove = { type: "drop"; col: number } | { type: "restart" };
 const LEVELS: Array<{ value: Level; label: string }> = [
   { value: "easy", label: "Easy" },
   { value: "medium", label: "Medium" },
@@ -45,12 +50,20 @@ export function Connect4Game() {
   const [recorded, setRecorded] = useState(false);
   const [thinking, setThinking] = useState(false);
 
+  const link = useNearbyState();
+  useLeaveNearbyOnExit();
+  const online = opponent === "nearby" && link.phase === "playing" && link.game === "connect4";
+  const myDisc: Disc = link.mySeat === 0 ? 1 : 2;
+  const seatName = (seat: number) => link.seats.find((x) => x.seat === seat)?.name ?? `Player ${seat + 1}`;
   const over = game.winner !== null || isFull(game);
   const computersTurn = opponent === "computer" && game.turn === 2 && !over;
-  const names: Record<Disc, string> = opponent === "computer" ? { 1: profile?.name ?? "You", 2: "Computer" } : { 1: "Red", 2: "Yellow" };
+  const theirTurn = online && game.turn !== myDisc && !over;
+  const names: Record<Disc, string> =
+    opponent === "computer" ? { 1: profile?.name ?? "You", 2: "Computer" } : online ? { 1: seatName(0), 2: seatName(1) } : { 1: "Red", 2: "Yellow" };
 
-  const place = useCallback((col: number) => {
+  const place = useCallback((col: number, as?: Disc) => {
     setGame((current) => {
+      if (as !== undefined && current.turn !== as) return current;
       const next = drop(current, col);
       if (next === current) return current;
       if (current.moves === 0) countPlay("connect4");
@@ -82,12 +95,13 @@ export function Connect4Game() {
           addToTally("connect4", level);
           playSound("win");
         } else playSound("lose");
-      } else playSound("win");
+      } else if (opponent === "nearby") playSound(game.winner === myDisc ? "win" : "lose");
+      else playSound("win");
     } else {
       setTally((current) => ({ ...current, draws: current.draws + 1 }));
       playSound("draw");
     }
-  }, [game.winner, level, opponent, over, recorded]);
+  }, [game.winner, level, opponent, over, recorded, myDisc]);
 
   const restart = useCallback(
     (fresh = false) => {
@@ -103,20 +117,49 @@ export function Connect4Game() {
     [first],
   );
 
+  // Nearby: moves go through the host so both Macs drop the same discs.
+  const act = useLockstep<NearbyMove>(online, (move, seat) => {
+    if (move.type === "restart") restart();
+    else place(move.col, seat === 0 ? 1 : 2);
+  });
+  useEffect(() => {
+    if (!online) return;
+    setFirst(1);
+    setGame(newGame(1));
+    setRecorded(false);
+    setTally({ 1: 0, 2: 0, draws: 0 });
+  }, [online, link.seed]);
+
+  const playColumn = (col: number) => {
+    if (computersTurn || theirTurn || over) return;
+    if (online) act({ type: "drop", col });
+    else place(col);
+  };
+  const again = () => (online ? act({ type: "restart" }) : restart());
+
   useKeys((event) => {
     if (event.repeat) return;
-    if (/^[1-7]$/.test(event.key) && !computersTurn && !over) place(Number(event.key) - 1);
-    else if (event.key.toLowerCase() === "r" || ((event.key === " " || event.key === "Enter") && over)) restart();
+    if (/^[1-7]$/.test(event.key)) playColumn(Number(event.key) - 1);
+    else if (event.key.toLowerCase() === "r" || ((event.key === " " || event.key === "Enter") && over)) again();
   });
 
   let status: string;
-  if (game.winner) status = opponent === "computer" ? (game.winner === 1 ? "You win!" : "The computer wins.") : `${names[game.winner]} wins!`;
+  if (game.winner)
+    status =
+      opponent === "computer"
+        ? game.winner === 1
+          ? "You win!"
+          : "The computer wins."
+        : online && game.winner === myDisc
+          ? "You win!"
+          : `${names[game.winner]} wins!`;
   else if (over) status = "It's a draw.";
   else if (computersTurn) status = thinking ? "Computer is thinking…" : "Computer's turn";
+  else if (online) status = theirTurn ? `${names[game.turn]}'s turn` : "Your turn";
   else status = opponent === "computer" ? "Your turn" : `${names[game.turn]} to play`;
 
   const winning = new Set(game.line.map(([r, c]) => `${r},${c}`));
-  const canPlay = !computersTurn && !over;
+  const canPlay = !computersTurn && !theirTurn && !over;
   const previewRow = hover !== null && canPlay ? landingRow(game, hover) : -1;
 
   return (
@@ -127,6 +170,7 @@ export function Connect4Game() {
           value={opponent}
           options={OPPONENTS}
           onChange={(value) => {
+            if (opponent === "nearby") nearby.leave();
             setOpponent(value);
             setFirst(1);
             setGame(newGame(1));
@@ -150,6 +194,10 @@ export function Connect4Game() {
         )}
       </div>
 
+      {opponent === "nearby" && !online && <NearbyLobby game="connect4" max={2} seatNames={["Red", "Yellow"]} />}
+      {online && <NearbyBar state={link} seatNames={["Red", "Yellow"]} />}
+
+      {(opponent !== "nearby" || online) && (
       <div className="c4__table">
         <div className={`c4__player c4__player--1${game.turn === 1 && !over ? " c4__player--turn" : ""}`}>
           <span className="c4__swatch c4__swatch--1" />
@@ -236,13 +284,13 @@ export function Connect4Game() {
                   width={CELL}
                   height={TOP + ROWS * CELL}
                   onPointerEnter={() => setHover(col)}
-                  onClick={() => place(col)}
+                  onClick={() => playColumn(col)}
                   role="button"
                   aria-label={`Drop in column ${col + 1}`}
                 />
               ))}
           </svg>
-          <button type="button" className={`gbtn c4__again${over ? " gbtn--primary" : ""}`} onClick={() => restart()}>
+          <button type="button" className={`gbtn c4__again${over ? " gbtn--primary" : ""}`} onClick={again}>
             {over ? "Play again" : "Start over"} <kbd>R</kbd>
           </button>
         </div>
@@ -253,6 +301,7 @@ export function Connect4Game() {
           <span className="c4__player-score">{tally[2]}</span>
         </div>
       </div>
+      )}
 
       <p className="c4__record">
         {tally.draws > 0 ? `${tally.draws} ${tally.draws === 1 ? "draw" : "draws"}. ` : ""}

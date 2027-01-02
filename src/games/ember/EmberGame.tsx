@@ -1,8 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import "@fontsource/fredoka/latin-700.css";
 import { countPlay, myGameValue, saveGameValue, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { useAnimationLoop, useEscape, useKeys, useLookAway, useSharpCanvas, useSkin } from "../shared";
+import { nearby, useNearbyState } from "../../services/nearby";
+import { NearbyBar, NearbyLobby, useLeaveNearbyOnExit, useLockstep, useSnapshots } from "../nearby";
+import type { EmberEvent } from "./engine";
 import { HALF_W, HEIGHT, LEVELS, loadLevel, moverRect, result, slopeSurface, step, type Colour, type EmberState, type Hero, type Input, type Who } from "./engine";
 import { TREE, TREE_HEIGHT } from "./levels";
 import "./ember.css";
@@ -19,6 +22,10 @@ import "./ember.css";
 const TILE = 32;
 
 type Phase = "map" | "playing" | "won" | "lost";
+
+/** Nearby: Fireball on the host's Mac, Water Girl on the guest's. The host picks levels and runs the game. */
+type NearbyMove = { type: "open"; level: number; flip: boolean };
+type EmberSnap = Omit<EmberState, "grid" | "def" | "doors" | "width" | "height">;
 
 interface Look {
   wall: string;
@@ -119,8 +126,20 @@ export function EmberGame() {
     box.scrollTop = Math.max(0, y - box.clientHeight / 2);
   }, [phase, treePx > 0]);
 
-  const open = useCallback((index: number) => {
-    game.current = loadLevel(index, Math.random);
+  const link = useNearbyState();
+  useLeaveNearbyOnExit();
+  const [together, setTogether] = useState(false);
+  const online = together && link.phase === "playing" && link.game === "ember";
+  const hosting = online && link.isHost;
+  const guest = online && !link.isHost;
+  const net = useSnapshots<EmberSnap, Input>(online);
+  const sentKeys = useRef("");
+  /** On a nearby Mac, both key sets move this Mac's own hero. */
+  const mine: Who = link.mySeat === 0 ? "ember" : "tide";
+  const seatName = (seat: number) => link.seats.find((x) => x.seat === seat)?.name ?? (seat === 0 ? "Fireball" : "Water Girl");
+
+  const open = useCallback((index: number, flip?: boolean) => {
+    game.current = loadLevel(index, flip === undefined ? Math.random : () => (flip ? 0 : 1));
     background.current = null;
     sparks.current = [];
     setSummary(null);
@@ -133,8 +152,19 @@ export function EmberGame() {
     }
   }, []);
 
+  // Nearby: the host opens a level on both Macs at once.
+  const actNearby = useLockstep<NearbyMove>(online, (move) => open(move.level, move.flip));
+  const openLevel = (index: number) => {
+    if (!online) open(index);
+    else actNearby({ type: "open", level: index, flip: Math.random() < 0.5 });
+  };
+  useEffect(() => {
+    if (online) setPhase("map");
+  }, [online, link.seed]);
+
   useEscape(
     useCallback(() => {
+      if (phase === "playing" && together) return false;
       if (phase === "playing") {
         setPaused((value) => !value);
         return true;
@@ -146,7 +176,8 @@ export function EmberGame() {
       return false;
     }, [phase]),
   );
-  useLookAway(() => phase === "playing" && setPaused(true));
+  // A nearby game can't pause on one Mac only.
+  useLookAway(() => phase === "playing" && !together && setPaused(true));
 
   const nextLevel = () => {
     const here = game.current.level;
@@ -158,30 +189,45 @@ export function EmberGame() {
     (event) => {
       const key = event.key;
       const k = keys.current;
-      if (key === "ArrowLeft") k.ember.left = true;
+      if (online) {
+        // Either key set moves this Mac's own hero.
+        const h = k[mine];
+        if (key === "ArrowLeft" || key === "a" || key === "A") h.left = true;
+        else if (key === "ArrowRight" || key === "d" || key === "D") h.right = true;
+        else if (key === "ArrowUp" || key === "w" || key === "W") h.jump = true;
+      } else if (key === "ArrowLeft") k.ember.left = true;
       else if (key === "ArrowRight") k.ember.right = true;
       else if (key === "ArrowUp") k.ember.jump = true;
       else if (key === "a" || key === "A") k.tide.left = true;
       else if (key === "d" || key === "D") k.tide.right = true;
       else if (key === "w" || key === "W") k.tide.jump = true;
       if (event.repeat) return;
+      if (together && !online) return;
       if (key === "r" || key === "R") {
-        if (phase !== "map") open(game.current.level);
+        if (phase !== "map") openLevel(game.current.level);
       } else if (key === "Enter" || key === " ") {
         if (phase === "won") {
           const next = nextLevel();
-          if (next >= 0 && unlocked(next)) open(next);
+          if (next >= 0 && unlocked(next)) openLevel(next);
           else setPhase("map");
-        } else if (phase === "lost") open(game.current.level);
+        } else if (phase === "lost") openLevel(game.current.level);
         else if (phase === "map") {
+          if (online && !link.isHost) return;
           const first = LEVELS.findIndex((_, i) => starsFor(i) === 0 && unlocked(i));
-          open(first < 0 ? 0 : first);
+          openLevel(first < 0 ? 0 : first);
         } else if (phase === "playing" && paused) setPaused(false);
-      } else if ((key === "p" || key === "P") && phase === "playing") setPaused((value) => !value);
+      } else if ((key === "p" || key === "P") && phase === "playing" && !together) setPaused((value) => !value);
     },
     (event) => {
       const key = event.key;
       const k = keys.current;
+      if (online) {
+        const h = k[mine];
+        if (key === "ArrowLeft" || key === "a" || key === "A") h.left = false;
+        else if (key === "ArrowRight" || key === "d" || key === "D") h.right = false;
+        else if (key === "ArrowUp" || key === "w" || key === "W") h.jump = false;
+        return;
+      }
       if (key === "ArrowLeft") k.ember.left = false;
       else if (key === "ArrowRight") k.ember.right = false;
       else if (key === "ArrowUp") k.ember.jump = false;
@@ -201,8 +247,19 @@ export function EmberGame() {
 
   function tick(dt: number) {
     const state = game.current;
-    const inputs: Record<Who, Input> = { ember: { ...keys.current.ember }, tide: { ...keys.current.tide } };
-    for (const event of step(state, inputs, dt)) {
+    // Nearby host: Water Girl moves with the guest's keys.
+    const inputs: Record<Who, Input> = { ember: { ...keys.current.ember }, tide: hosting ? { ...(net.inputs.current[1] ?? { left: false, right: false, jump: false }) } : { ...keys.current.tide } };
+    const events = step(state, inputs, dt);
+    if (hosting) {
+      const { grid: _grid, def: _def, doors: _doors, width: _width, height: _height, ...dynamic } = state;
+      net.share(() => dynamic, events.filter((e) => e.kind !== "land"), false, 20);
+    }
+    handleEvents(state, events, dt);
+  }
+
+  /** Sounds, sparks, stars and the end of the level, for the host's own steps or a guest's snapshots. */
+  function handleEvents(state: EmberState, events: EmberEvent[], dt: number) {
+    for (const event of events) {
       if (event.kind === "jump") playSound("jump");
       else if (event.kind === "gem") {
         playSound("eat");
@@ -944,9 +1001,26 @@ export function EmberGame() {
     ctx.fillText(`${state.level + 1}. ${state.def.name}   ◆ ${taken}/${state.gems.length}`, 18, 18);
   }
 
+  /** Nearby guest: show the host's latest picture of the level, and send Water Girl's keys. */
+  function follow(dt: number) {
+    const snap = net.latest.current;
+    if (snap && snap.level === game.current.level) Object.assign(game.current, snap);
+    handleEvents(game.current, net.takeEvents() as EmberEvent[], dt);
+    const input = keys.current[mine];
+    const text = JSON.stringify(input);
+    if (text !== sentKeys.current) {
+      sentKeys.current = text;
+      net.sendInput({ ...input });
+    }
+  }
+
   useAnimationLoop((elapsed) => {
     clock.current += elapsed;
-    if (phase === "playing" && !paused) {
+    // The two-Mac test stand reads the heroes' positions from here.
+    if ((globalThis as { __arcadeNearbyDev?: boolean }).__arcadeNearbyDev) (globalThis as { __ember?: EmberState }).__ember = game.current;
+    if (guest && phase !== "map") {
+      follow(Math.min(0.05, elapsed / 1000));
+    } else if (phase === "playing" && !paused) {
       let left = Math.min(0.05, elapsed / 1000);
       while (left > 1e-6) {
         const slice = Math.min(1 / 120, left);
@@ -963,13 +1037,46 @@ export function EmberGame() {
     <div className="ember" data-phase={paused ? "paused" : phase}>
       <div className="ember__screen">
         <canvas ref={canvas} className="ember__canvas" aria-label="Fireball and Water Girl" />
-        {phase === "map" && (
+        {phase === "map" && together && !online && (
           <div className="ember__map">
             <div className="ember__map-head">
               <p className="ember__title">Fireball and Water Girl</p>
-              <p className="ember__lead">
-                Two players, one keyboard. Get both to their doors. <b className="ember__fire">Fireball</b> (← ↑ →) is safe in lava, <b className="ember__water">Water Girl</b> (A W D) is safe in water, and nobody survives the green goo.
-              </p>
+            </div>
+            <NearbyLobby game="ember" max={2} seatNames={["Fireball", "Water Girl"]} />
+            <button
+              type="button"
+              className="gbtn"
+              onClick={() => {
+                nearby.leave();
+                setTogether(false);
+              }}
+            >
+              One keyboard instead
+            </button>
+          </div>
+        )}
+        {phase === "map" && (!together || online) && (
+          <div className="ember__map">
+            <div className="ember__map-head">
+              <p className="ember__title">Fireball and Water Girl</p>
+              {online ? (
+                <>
+                  <NearbyBar state={link} seatNames={["Fireball", "Water Girl"]} />
+                  <p className="ember__lead">
+                    {link.isHost
+                      ? `You're Fireball and ${seatName(1)} is Water Girl. Pick a level.`
+                      : `You're Water Girl. ${seatName(0)} is Fireball and picks the level.`}{" "}
+                    Arrow keys or W A D move your hero.
+                  </p>
+                </>
+              ) : (
+                <p className="ember__lead">
+                  Two players, one keyboard. Get both to their doors. <b className="ember__fire">Fireball</b> (← ↑ →) is safe in lava, <b className="ember__water">Water Girl</b> (A W D) is safe in water, and nobody survives the green goo.{" "}
+                  <button type="button" className="ember__nearby-link" onClick={() => setTogether(true)}>
+                    Or play on two Macs nearby.
+                  </button>
+                </p>
+              )}
             </div>
             <div className="ember__tree" ref={treeBox}>
               <div className="ember__tree-inner" style={{ height: treePx || undefined }}>
@@ -990,9 +1097,9 @@ export function EmberGame() {
                     type="button"
                     className={`ember__node${open_ ? " ember__node--open" : ""}${stars ? " ember__node--done" : ""}`}
                     style={{ left: `${node.x}%`, top: `${(node.y / TREE_HEIGHT) * 100}%` }}
-                    disabled={!open_}
+                    disabled={!open_ || (online && !link.isHost)}
                     title={level.name}
-                    onClick={() => open(index)}
+                    onClick={() => openLevel(index)}
                   >
                     <b>{index + 1}</b>
                     <small>{open_ ? "★".repeat(stars) + "☆".repeat(3 - stars) : "🔒"}</small>
@@ -1027,7 +1134,7 @@ export function EmberGame() {
             <p className="ember__card-title">{lostWho.liquid === "G" ? `${NAMES[lostWho.who]} fell in the goo` : lostWho.who === "ember" ? "Fireball was put out" : "Water Girl boiled away"}</p>
             <p className="ember__card-note">Try the level again.</p>
             <div className="ember__buttons">
-              <button type="button" className="gbtn gbtn--primary" onClick={() => open(state.level)}>
+              <button type="button" className="gbtn gbtn--primary" onClick={() => openLevel(state.level)}>
                 Restart <kbd>R</kbd>
               </button>
               <button type="button" className="gbtn" onClick={() => setPhase("map")}>
@@ -1045,11 +1152,11 @@ export function EmberGame() {
             </p>
             <div className="ember__buttons">
               {nextLevel() >= 0 && (
-                <button type="button" className="gbtn gbtn--primary" onClick={() => open(nextLevel())}>
+                <button type="button" className="gbtn gbtn--primary" onClick={() => openLevel(nextLevel())}>
                   Next level <kbd>Enter</kbd>
                 </button>
               )}
-              <button type="button" className="gbtn" onClick={() => open(state.level)}>
+              <button type="button" className="gbtn" onClick={() => openLevel(state.level)}>
                 Play again
               </button>
               <button type="button" className="gbtn" onClick={() => setPhase("map")}>

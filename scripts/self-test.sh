@@ -126,6 +126,42 @@ echo "ok: closing the window and Command-Q leave the app running in the menu bar
 mkdir -p "${OUT}/games"
 run_once 2 "${OUT}/games"
 
+# Nearby play: two copies of the app at once, one hosting and one joining, linked the
+# way AirDrop links Macs. GitHub's build Macs may not allow this, so a failure here is
+# reported as a warning, not a failed build.
+run_nearby() {
+  local pids=() role
+  for role in host join; do
+    local dir
+    dir="$(mktemp -d)"
+    cp "${STORAGE}/storage.json" "${dir}/storage.json"
+    ARCADE_STORAGE_DIR="${dir}" \
+      ARCADE_SELF_TEST_OUTPUT="${OUT}/nearby-${role}.json" \
+      ARCADE_SELF_TEST_NEARBY="${role}" \
+      "${EXECUTABLE}" >"${OUT}/nearby-${role}.log" 2>&1 &
+    pids+=($!)
+  done
+  local waited=0
+  while kill -0 "${pids[0]}" 2>/dev/null || kill -0 "${pids[1]}" 2>/dev/null; do
+    if [ "${waited}" -ge 120 ]; then
+      kill -9 "${pids[@]}" 2>/dev/null || true
+      break
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  cat "${OUT}/nearby-host.log" "${OUT}/nearby-join.log" || true
+  local host join
+  host="$(field "${OUT}/nearby-host.json" nearby)"
+  join="$(field "${OUT}/nearby-join.json" nearby)"
+  if [ "${host}" = "ok" ] && [ "${join}" = "ok" ]; then
+    echo "ok: two copies of the app linked nearby and swapped messages"
+  else
+    echo "::warning::Nearby link not confirmed on this build machine (host: ${host}; join: ${join})"
+  fi
+}
+run_nearby
+
 echo
 echo "Saved data file after both launches:"
 cat "${STORAGE}/storage.json"

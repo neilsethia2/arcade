@@ -147,7 +147,12 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
 - [x] 0.15.3: closing the window or pressing Command-Q now only puts the arcade away (window and Dock icon go, the menu bar icon stays); only the icon's own Quit ends the app. The Mac self-test closes the window, tries Command-Q and checks the icon is still there.
 - [ ] 0.15.3 on Neil's Mac: close the window and press Command-Q, and the icon stays; pick a game from the icon; Quit from the icon really quits the menu bar icon (open, pick a game with the window closed, Open at Login); Fireball and Water Girl's new levels feel hard but fair; Rush Hour Cab's frame rate with 100 cars on Auto; Street Brawler's controls
 
-Every game on Neil's list is now built. Next: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
+- [x] **0.16.0: nearby play** (two to five Macs linked the way AirDrop links them, no Wi-Fi network needed), in the twelve games that are naturally for more than one player: Tic Tac Toe, Connect 4, Dots, Rock Paper Scissors, Hangman, Battleship, Pong, Street Brawler and Fireball and Water Girl for 2; Blackjack and Mini Golf for up to 4; Hold'em for up to 5. 0.15.3 stays as it was for one-Mac play.
+  - Mac side: MultipeerConnectivity (NearbyBridge.swift); permission texts for the local network and Bluetooth.
+  - Tested by playing every one of the twelve between two or three linked copies of the page (boards, scores, chips and hero positions compared on every copy). The Mac self-test starts two copies of the real app and tries to link them; reported, not required.
+- [ ] 0.16.0 on two Macs in one room: each of the twelve games, joining and leaving, walking out of range, a Mac with Wi-Fi off (it should say so)
+
+Every game on Neil's list is now built. Next: normal Wi-Fi play, then a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 
 ## Milestone 4: Survival Race (3D)
 

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Segmented } from "../../components/Segmented";
 import { addToTally, countPlay, myBest, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
+import { nearby, useNearbyState } from "../../services/nearby";
+import { NearbyBar, NearbyLobby, useLeaveNearbyOnExit, useLockstep } from "../nearby";
 import { useKeys } from "../shared";
 import {
   FLEET,
@@ -32,13 +34,16 @@ import "./battleship.css";
  * other's fleet.
  */
 
-type Opponent = "computer" | "human";
+type Opponent = "computer" | "human" | "nearby";
+/** Nearby: each Mac places its own fleet, then the two fire in turn. */
+type NearbyMove = { type: "fleet"; ships: Ship[] } | { type: "fire"; cell: number } | { type: "reset" };
 type Side = 0 | 1;
 type Phase = "placing" | "handover" | "battle" | "over";
 
 const OPPONENTS: Array<{ value: Opponent; label: string }> = [
   { value: "computer", label: "vs Computer" },
   { value: "human", label: "Two players" },
+  { value: "nearby", label: "Nearby" },
 ];
 const LEVELS: Array<{ value: Level; label: string }> = [
   { value: "easy", label: "Easy" },
@@ -71,6 +76,15 @@ export function BattleshipGame() {
   const [lastShot, setLastShot] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const link = useNearbyState();
+  useLeaveNearbyOnExit();
+  const online = opponent === "nearby" && link.phase === "playing" && link.game === "battleship";
+  const me: Side = link.mySeat === 0 ? 0 : 1;
+  const seatName = (seat: number) => link.seats.find((x) => x.seat === seat)?.name ?? `Player ${seat + 1}`;
+  /** Nearby: which seats have sent their finished fleet. */
+  const readySeats = useRef(new Set<number>());
+  const [waitingForFleet, setWaitingForFleet] = useState(false);
+
   const placingShips = fleets[active];
 
   const reset = useCallback(() => {
@@ -90,6 +104,17 @@ export function BattleshipGame() {
   useEffect(() => {
     reset();
   }, [opponent, reset]);
+
+  // A nearby battle starts with each Mac placing its own fleet.
+  const nearbyReset = useCallback(() => {
+    reset();
+    readySeats.current = new Set();
+    setWaitingForFleet(false);
+    setActive(me);
+  }, [reset, me]);
+  useEffect(() => {
+    if (online) nearbyReset();
+  }, [online, link.seed, nearbyReset]);
 
   // ---------- Placing ----------
 
@@ -137,6 +162,11 @@ export function BattleshipGame() {
 
   const ready = () => {
     if (placingShips.length !== FLEET.length) return;
+    if (online) {
+      setWaitingForFleet(true);
+      act({ type: "fleet", ships: placingShips });
+      return;
+    }
     if (opponent === "computer") {
       const enemy = randomFleet();
       setFleets([placingShips, enemy]);
@@ -190,13 +220,49 @@ export function BattleshipGame() {
           submitScore("battleship", "fewest", shotsFired + 1);
           window.setTimeout(() => playSound("win"), 500);
         } else window.setTimeout(() => playSound("lose"), 500);
-      } else window.setTimeout(() => playSound("win"), 500);
+      } else if (opponent === "nearby") window.setTimeout(() => playSound(won === me ? "win" : "lose"), 500);
+      else window.setTimeout(() => playSound("win"), 500);
     }
     return true;
   };
 
+  // Nearby: fleets and shots go through the host so both Macs play the same battle.
+  const act = useLockstep<NearbyMove>(online, (move, seat) => {
+    const side: Side = seat === 0 ? 0 : 1;
+    if (move.type === "reset") {
+      nearbyReset();
+    } else if (move.type === "fleet" && phase === "placing") {
+      const both = fleets.map((f, i) => (i === side ? move.ships : f)) as [Ship[], Ship[]];
+      setFleets(both);
+      readySeats.current.add(side);
+      if (readySeats.current.size === 2) {
+        setWaters([newWaters(both[0]), newWaters(both[1])]);
+        setActive(0);
+        setPhase("battle");
+        setWaitingForFleet(false);
+        countPlay("battleship");
+        setLog({ text: `Battle stations! ${me === 0 ? "You fire" : `${seatName(0)} fires`} first.`, tone: "info" });
+        playSound("levelUp");
+      }
+    } else if (move.type === "fire" && phase === "battle" && active === side) {
+      const target: Side = side === 0 ? 1 : 0;
+      if (shoot(target, move.cell, side === me ? "You" : seatName(side))) {
+        if (!allSunk(fire(waters[target], move.cell).waters)) setActive(target);
+        if (side === me) {
+          // A moment to see where the shot landed before the other Mac replies.
+          setBusy(true);
+          window.setTimeout(() => setBusy(false), 700);
+        }
+      }
+    }
+  });
+
   const playerFire = (cell: number) => {
     if (phase !== "battle" || busy) return;
+    if (online) {
+      if (active === me) act({ type: "fire", cell });
+      return;
+    }
     const target: Side = active === 0 ? 1 : 0;
     const shooter = opponent === "computer" ? "You" : `Player ${active + 1}`;
     if (!shoot(target, cell, shooter)) return;
@@ -230,8 +296,9 @@ export function BattleshipGame() {
     if (event.repeat) return;
     const key = event.key.toLowerCase();
     if (phase === "placing" && key === "r") setHorizontal((value) => !value);
+    else if (online && phase === "over" && (key === " " || key === "enter")) act({ type: "reset" });
     else if (phase === "handover" && (key === " " || key === "enter")) setPhase(fleets[active].length < FLEET.length ? "placing" : "battle");
-    else if (phase === "over" && (key === " " || key === "enter")) reset();
+    else if (!online && phase === "over" && (key === " " || key === "enter")) reset();
   });
 
   // ---------- Drawing ----------
@@ -239,9 +306,11 @@ export function BattleshipGame() {
   const ghost: Ship | null = phase === "placing" && selected && hover !== null ? { id: selected, row: Math.floor(hover / SIZE), col: hover % SIZE, horizontal } : null;
   const ghostOk = ghost ? canPlace(placingShips, ghost) : false;
 
-  const mySide: Side = active;
-  const theirSide: Side = active === 0 ? 1 : 0;
-  const shooterLabel = (side: Side) => (opponent === "computer" ? (side === 0 ? "Your" : "Enemy") : `Player ${side + 1}'s`);
+  // On a shared Mac the boards follow whose turn it is; on nearby Macs each sees its own waters on the left.
+  const mySide: Side = online ? me : active;
+  const theirSide: Side = mySide === 0 ? 1 : 0;
+  const shooterLabel = (side: Side) =>
+    opponent === "computer" ? (side === 0 ? "Your" : "Enemy") : online ? (side === me ? "Your" : `${seatName(side)}'s`) : `Player ${side + 1}'s`;
 
   const handoverText =
     phase === "handover"
@@ -255,7 +324,15 @@ export function BattleshipGame() {
   return (
     <div className="bs" data-phase={phase}>
       <div className="bs__options">
-        <Segmented label="Opponent" value={opponent} options={OPPONENTS} onChange={setOpponent} />
+        <Segmented
+          label="Opponent"
+          value={opponent}
+          options={OPPONENTS}
+          onChange={(value) => {
+            if (opponent === "nearby") nearby.leave();
+            setOpponent(value);
+          }}
+        />
         {opponent === "computer" && (
           <Segmented
             label="Difficulty"
@@ -269,17 +346,32 @@ export function BattleshipGame() {
         )}
       </div>
 
+      {opponent === "nearby" && !online && <NearbyLobby game="battleship" max={2} />}
+      {online && <NearbyBar state={link} />}
+
+      {(opponent !== "nearby" || online) && (
+      <>
       <p className={`bs__log bs__log--${log.tone}`} role="status" aria-live="polite" key={log.text}>
         {phase === "over"
-          ? opponent === "computer"
+          ? online
+            ? winner === me
+              ? `Victory! You sank ${seatName(theirSide)}'s whole fleet.`
+              : `Defeat. ${seatName(theirSide)} sank your whole fleet.`
+            : opponent === "computer"
             ? winner === 0
               ? `Victory! You sank the whole enemy fleet in ${shotsFired} shots.`
               : "Defeat. The computer sank your whole fleet."
             : `Player ${(winner ?? 0) + 1} wins!`
-          : log.text}
+          : online && phase === "battle"
+            ? `${log.text} ${active === me ? "Your turn." : `${seatName(active)}'s turn.`}`
+            : log.text}
       </p>
 
-      {phase === "handover" ? (
+      {online && waitingForFleet && phase === "placing" ? (
+        <div className="bs__cover">
+          <h2>Fleet ready. Waiting for {seatName(theirSide)} to place theirs…</h2>
+        </div>
+      ) : phase === "handover" ? (
         <div className="bs__cover">
           <h2>{handoverText}</h2>
           <button
@@ -293,7 +385,9 @@ export function BattleshipGame() {
       ) : (
         <div className="bs__boards">
           <section className="bs__board-block">
-            <h2 className="bs__board-title">{phase === "placing" ? (opponent === "computer" ? "Your fleet" : `Player ${active + 1}'s fleet`) : `${shooterLabel(mySide)} waters`}</h2>
+            <h2 className="bs__board-title">
+              {phase === "placing" ? (opponent === "computer" || online ? "Your fleet" : `Player ${active + 1}'s fleet`) : `${shooterLabel(mySide)} waters`}
+            </h2>
             <Grid
               ships={phase === "placing" ? placingShips : waters[mySide].ships}
               waters={phase === "placing" ? null : waters[mySide]}
@@ -335,20 +429,20 @@ export function BattleshipGame() {
                   Place for me
                 </button>
                 <button type="button" className="gbtn gbtn--primary" disabled={placingShips.length !== FLEET.length} onClick={ready}>
-                  {opponent === "computer" || active === 1 ? "Start the battle" : "Done, pass to Player 2"}
+                  {online ? "Fleet ready" : opponent === "computer" || active === 1 ? "Start the battle" : "Done, pass to Player 2"}
                 </button>
               </div>
             </section>
           ) : (
             <section className="bs__board-block">
-              <h2 className="bs__board-title">{opponent === "computer" ? "Enemy waters" : `Player ${theirSide + 1}'s waters`}</h2>
+              <h2 className="bs__board-title">{opponent === "computer" ? "Enemy waters" : online ? `${seatName(theirSide)}'s waters` : `Player ${theirSide + 1}'s waters`}</h2>
               <Grid
                 ships={waters[theirSide].ships.filter((ship) => isSunk(waters[theirSide], ship) || phase === "over")}
                 waters={waters[theirSide]}
                 showShips={false}
                 enemy
                 lastShot={lastShot && lastShot[0] === theirSide ? lastShot[1] : null}
-                onClick={phase === "battle" && !busy ? playerFire : undefined}
+                onClick={phase === "battle" && !busy && (!online || active === me) ? playerFire : undefined}
                 radar={phase === "battle"}
               />
               <FleetStatus waters={waters[theirSide]} />
@@ -358,9 +452,11 @@ export function BattleshipGame() {
       )}
 
       {phase === "over" && (
-        <button type="button" className="gbtn gbtn--primary" onClick={reset}>
+        <button type="button" className="gbtn gbtn--primary" onClick={() => (online ? act({ type: "reset" }) : reset())}>
           New battle <kbd>Space</kbd>
         </button>
+      )}
+      </>
       )}
       {opponent === "computer" && phase !== "over" && (
         <p className="bs__record">

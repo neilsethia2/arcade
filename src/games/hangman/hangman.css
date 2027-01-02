@@ -330,3 +330,7 @@
     opacity: 0;
   }
 }
+
+.hang__tally {
+  color: var(--g-muted, inherit);
+}

@@ -5,6 +5,9 @@ import { playSound } from "../../services/sound";
 import { useAnimationLoop, useEscape, useKeys, useSkin } from "../shared";
 import { cleanDesign, designProblem, designToHole, emptyDesign, type Design } from "./builder";
 import { CourseBuilder } from "./CourseBuilder";
+import { NearbyGolf } from "./NearbyGolf";
+import { nearby } from "../../services/nearby";
+import { useLeaveNearbyOnExit } from "../nearby";
 import { ADVENTURE, HOLES, newRound, nextHole, shoot, step, totals, type GolfState } from "./engine";
 import type { Hole } from "./holes";
 import { GolfScene, type GolfLook } from "./scene";
@@ -25,7 +28,7 @@ function scoreName(strokes: number, par: number): string {
   return NAMES[strokes - par] ?? `${strokes - par > 0 ? "+" : ""}${strokes - par}`;
 }
 
-type Mode = "menu" | "play" | "build";
+type Mode = "menu" | "play" | "build" | "nearby";
 type Course = "classic" | "adventure" | "mine" | "test";
 
 const COURSE_INFO: Record<"classic" | "adventure", { name: string; note: string; board: string; holes: Hole[] }> = {
@@ -58,9 +61,10 @@ export function GolfGame() {
   const keys = useRef({ left: false, right: false, up: false, down: false });
   const started = useRef(false);
   const holes = round.course;
+  useLeaveNearbyOnExit();
 
   useEffect(() => {
-    if (!canvas.current || mode === "build") return;
+    if (!canvas.current || mode === "build" || mode === "nearby") return;
     const element = canvas.current;
     const view = new GolfScene(element, look);
     view.setHole(round.course[round.hole]);
@@ -76,7 +80,7 @@ export function GolfGame() {
     };
     // The hole is set again separately when it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look, mode === "build"]);
+  }, [look, mode === "build" || mode === "nearby"]);
 
   const pointAim = useCallback(() => {
     const hole = round.course[round.hole];
@@ -164,6 +168,11 @@ export function GolfGame() {
         toMenu();
         return true;
       }
+      if (mode === "nearby") {
+        nearby.leave();
+        setMode("menu");
+        return true;
+      }
       return false;
     }, [card, done, mode, toMenu]),
   );
@@ -219,7 +228,7 @@ export function GolfGame() {
 
   useAnimationLoop((elapsed) => {
     const view = scene.current;
-    if (!view || mode === "build") return;
+    if (!view || mode === "build" || mode === "nearby") return;
     const dt = Math.min(0.05, elapsed / 1000);
     const k = keys.current;
     if (k.left) aim.current.angle += dt * 1.6;
@@ -252,6 +261,24 @@ export function GolfGame() {
     view.render(round, dt, mode === "play" && !round.moving && !round.sunk ? aim.current : null);
     if (canvas.current && canvas.current.dataset.drawn !== "yes") canvas.current.dataset.drawn = "yes";
   });
+
+  if (mode === "nearby") {
+    return (
+      <div className="golf golf--nearby">
+        <NearbyGolf look={look} />
+        <button
+          type="button"
+          className="gbtn golf__back"
+          onClick={() => {
+            nearby.leave();
+            setMode("menu");
+          }}
+        >
+          Back to courses
+        </button>
+      </div>
+    );
+  }
 
   if (mode === "build") {
     return (
@@ -310,6 +337,11 @@ export function GolfGame() {
                 <b>My holes</b>
                 <span>{playable.length ? `Play the ${playable.length} hole${playable.length === 1 ? "" : "s"} you've built.` : "Build a hole first, then play it here."}</span>
                 <small>{playable.length ? `Par ${playable.reduce((sum, d) => sum + d.par, 0)}` : " "}</small>
+              </button>
+              <button type="button" className="golf__course" onClick={() => setMode("nearby")}>
+                <b>Play nearby</b>
+                <span>Two to four players, each on their own Mac in the same room, taking turns on each hole.</span>
+                <small>Like AirDrop: no Wi‑Fi needed</small>
               </button>
               <button type="button" className="golf__course golf__course--build" onClick={openBuilder}>
                 <b>Course Builder</b>

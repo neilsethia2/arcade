@@ -1,9 +1,11 @@
-import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Segmented } from "../../components/Segmented";
 import { addToTally, countPlay, myBest } from "../../services/actions";
 import { useCurrentProfile } from "../../services/appStore";
 import { playSound } from "../../services/sound";
 import { PixelScreen, useFixedSteps, type PixelScreenHandle } from "../pixel/PixelScreen";
+import { nearby, useNearbyState } from "../../services/nearby";
+import { NearbyBar, NearbyLobby, useLeaveNearbyOnExit, useSnapshots } from "../nearby";
 import { Overlay, useEscape, useKeys, useLookAway, useSkin } from "../shared";
 import {
   BALL,
@@ -32,12 +34,25 @@ import "./pong.css";
  * share the keyboard.
  */
 
-type Opponent = "computer" | "friend";
+type Opponent = "computer" | "friend" | "nearby";
+/** Nearby: the host runs the match and sends it ~60 times a second; the guest sends its paddle keys. */
+interface PongSnap {
+  m: PongState;
+  phase: Phase;
+  final: { left: number; right: number; winner: Side } | null;
+}
+interface PongInput {
+  dir: number;
+  toward: number | null;
+  serve: number;
+}
+type PongEvent = "paddle" | "wall" | "point-left" | "point-right" | "win-left" | "win-right";
 type Phase = "ready" | "playing" | "over";
 
 const OPPONENTS: Array<{ value: Opponent; label: string }> = [
   { value: "computer", label: "vs Computer" },
   { value: "friend", label: "Two players" },
+  { value: "nearby", label: "Nearby" },
 ];
 const LEVELS: Array<{ value: Level; label: string }> = [
   { value: "easy", label: "Easy" },
@@ -108,9 +123,19 @@ export function PongGame() {
   const flash = useRef<{ side: Side; until: number } | null>(null);
   const clock = useRef(0);
 
+  const link = useNearbyState();
+  useLeaveNearbyOnExit();
+  const online = opponent === "nearby" && link.phase === "playing" && link.game === "pong";
+  const hosting = online && link.isHost;
+  const guest = online && !link.isHost;
+  const net = useSnapshots<PongSnap, PongInput>(online);
+  const sentInput = useRef("");
+  const lastServe = useRef(0);
+  const seatName = (seat: number) => link.seats.find((x) => x.seat === seat)?.name ?? `Player ${seat + 1}`;
+
   const names = {
-    left: opponent === "computer" ? (profile?.name ?? "You") : "Player 1",
-    right: opponent === "computer" ? "Computer" : "Player 2",
+    left: opponent === "computer" ? (profile?.name ?? "You") : online ? seatName(0) : "Player 1",
+    right: opponent === "computer" ? "Computer" : online ? seatName(1) : "Player 2",
   };
 
   const begin = useCallback(() => {
@@ -138,7 +163,13 @@ export function PongGame() {
     const keys = held.current;
     let left: PaddleInput;
     let right: PaddleInput;
-    if (opponent === "computer") {
+    if (hosting) {
+      // Nearby host: the left paddle is this Mac (any keys or the mouse), the right is the guest's.
+      const direction = (keys.s || keys.down ? 1 : 0) - (keys.w || keys.up ? 1 : 0);
+      left = direction !== 0 || pointer.current === null ? direction : { toward: pointer.current };
+      const theirs = net.inputs.current[1];
+      right = theirs ? (theirs.dir !== 0 || theirs.toward === null ? theirs.dir : { toward: theirs.toward }) : 0;
+    } else if (opponent === "computer") {
       // One player: either set of keys works, and so does the mouse.
       const direction = (keys.s || keys.down ? 1 : 0) - (keys.w || keys.up ? 1 : 0);
       left = direction !== 0 || pointer.current === null ? direction : { toward: pointer.current };
@@ -149,6 +180,15 @@ export function PongGame() {
     }
     const { state: next, events } = step(state, left, right);
     match.current = next;
+    const shared: PongEvent[] = [];
+    if (events.paddle) shared.push("paddle");
+    else if (events.wall) shared.push("wall");
+    if (events.point) shared.push(events.point === "left" ? "point-left" : "point-right");
+    if (next.winner) shared.push(next.winner === "left" ? "win-left" : "win-right");
+    if (hosting) {
+      const over = next.winner ? { ...next.score, winner: next.winner } : null;
+      net.share(() => ({ m: next, phase: over ? "over" : "playing", final: over }), shared, false, 16);
+    }
     if (events.paddle) playSound("pongPaddle");
     else if (events.wall) playSound("pongWall");
     if (events.point) {
@@ -168,14 +208,60 @@ export function PongGame() {
         } else {
           window.setTimeout(() => playSound("lose"), 350);
         }
+      } else if (hosting) {
+        window.setTimeout(() => playSound(next.winner === "left" ? "win" : "lose"), 350);
       } else {
         window.setTimeout(() => playSound("win"), 350);
       }
     }
   };
 
+  /** Nearby guest: show the host's latest picture of the match, and play its sounds. */
+  const follow = (now: number) => {
+    const snap = net.latest.current;
+    if (!snap) return;
+    const before = match.current;
+    match.current = snap.m;
+    if (snap.m.ball.x !== before.ball.x || snap.m.ball.y !== before.ball.y) {
+      trail.current.push({ x: snap.m.ball.x, y: snap.m.ball.y });
+      if (trail.current.length > 6) trail.current.shift();
+    }
+    if (snap.phase !== phase) setPhase(snap.phase);
+    if (snap.phase === "over" && snap.final && !final) setFinal(snap.final);
+    if (snap.phase !== "over" && final) setFinal(null);
+    for (const event of net.takeEvents() as PongEvent[]) {
+      if (event === "paddle") playSound("pongPaddle");
+      else if (event === "wall") playSound("pongWall");
+      else if (event === "point-left" || event === "point-right") {
+        playSound("pongScore");
+        flash.current = { side: event === "point-left" ? "left" : "right", until: now + 500 };
+        trail.current = [];
+      } else window.setTimeout(() => playSound(event === "win-right" ? "win" : "lose"), 350);
+    }
+  };
+
   const draw = (now: number) => {
     clock.current = now;
+    if (guest) follow(now);
+    // The guest tells the host when its keys change.
+    if (guest) {
+      const keys = held.current;
+      const input: PongInput = { dir: (keys.s || keys.down ? 1 : 0) - (keys.w || keys.up ? 1 : 0), toward: pointer.current === null ? null : Math.round(pointer.current), serve: lastServe.current };
+      const text = JSON.stringify(input);
+      if (text !== sentInput.current) {
+        sentInput.current = text;
+        net.sendInput(input);
+      }
+    }
+    // The host serves when the guest asks (Space on the guest's Mac).
+    if (hosting && phase !== "playing") {
+      const theirs = net.inputs.current[1];
+      if (theirs && theirs.serve > lastServe.current) {
+        lastServe.current = theirs.serve;
+        begin();
+      }
+      net.share(() => ({ m: match.current, phase, final }), [], false, 200);
+    }
     const ctx = screen.current?.context();
     if (!ctx) return;
     const look = LOOKS[skin] ?? LOOKS.classic;
@@ -225,20 +311,21 @@ export function PongGame() {
     ctx.shadowBlur = 0;
   };
 
-  useFixedSteps(phase === "playing" && !paused, tick, draw);
+  useFixedSteps(phase === "playing" && !paused && !guest, tick, draw);
 
+  // A nearby match can't pause on one Mac only.
   const pause = useCallback(() => {
-    if (phase === "playing") setPaused(true);
-  }, [phase]);
+    if (phase === "playing" && !online) setPaused(true);
+  }, [phase, online]);
   useLookAway(pause);
   useEscape(
     useCallback(() => {
-      if (phase === "playing" && !paused) {
+      if (phase === "playing" && !paused && !online) {
         setPaused(true);
         return true;
       }
       return false;
-    }, [phase, paused]),
+    }, [phase, paused, online]),
   );
 
   const setKey = (key: string, down: boolean) => {
@@ -261,9 +348,11 @@ export function PongGame() {
       if (event.repeat) return;
       if (event.key === " " || event.key === "Enter") {
         event.preventDefault();
-        if (phase !== "playing") begin();
-        else setPaused((value) => !value);
-      } else if (event.key === "p" || event.key === "P") {
+        if (guest) {
+          if (phase !== "playing") lastServe.current += 1;
+        } else if (phase !== "playing") begin();
+        else if (!online) setPaused((value) => !value);
+      } else if ((event.key === "p" || event.key === "P") && !online) {
         if (phase === "playing") setPaused((value) => !value);
       }
     },
@@ -273,14 +362,23 @@ export function PongGame() {
   );
 
   const followPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (opponent !== "computer") return;
+    if (opponent === "friend") return;
     const rect = event.currentTarget.getBoundingClientRect();
     pointer.current = ((event.clientY - rect.top) / rect.height) * HEIGHT;
   };
 
   const changeOpponent = (value: Opponent) => {
+    if (opponent === "nearby") nearby.leave();
     setOpponent(value);
     reset();
+  };
+  // A new nearby match starts at "press Space to serve".
+  useEffect(() => {
+    if (online) reset();
+  }, [online, link.seed, reset]);
+  const serveOrJoin = () => {
+    if (guest) lastServe.current += 1;
+    else begin();
   };
   const changeLevel = (value: Level) => {
     setLevel(value);
@@ -288,7 +386,8 @@ export function PongGame() {
   };
 
   const winnerName = final ? names[final.winner] : "";
-  const youWon = final?.winner === "left";
+  const mySide: Side = guest ? "right" : "left";
+  const youWon = final?.winner === mySide;
 
   return (
     <div className="pong" data-phase={phase}>
@@ -297,13 +396,18 @@ export function PongGame() {
         {opponent === "computer" && <Segmented label="Difficulty" value={level} options={LEVELS} onChange={changeLevel} />}
       </div>
 
+      {opponent === "nearby" && !online && <NearbyLobby game="pong" max={2} seatNames={["Left paddle", "Right paddle"]} />}
+      {online && <NearbyBar state={link} seatNames={["Left", "Right"]} />}
+
+      {(opponent !== "nearby" || online) && (
+      <>
       <div className="pong__names" aria-hidden="true">
         <span>{names.left}</span>
         <span>{names.right}</span>
       </div>
 
       <PixelScreen ref={screen} width={WIDTH} height={HEIGHT} step={0.5} reserveHeight={150} className="pong__screen">
-        <div className="pong__pad" onPointerMove={followPointer} onPointerLeave={() => (pointer.current = null)} onPointerDown={() => phase !== "playing" && begin()} />
+        <div className="pong__pad" onPointerMove={followPointer} onPointerLeave={() => (pointer.current = null)} onPointerDown={() => phase !== "playing" && serveOrJoin()} />
         {phase === "ready" && (
           <div className="pong__message">
             <p className="pong__title">PONG</p>
@@ -317,21 +421,27 @@ export function PongGame() {
         )}
         {phase === "over" && final && (
           <Overlay
-            title={opponent === "computer" ? (youWon ? "You win!" : "The computer wins") : `${winnerName} wins!`}
+            title={opponent === "computer" || online ? (youWon ? "You win!" : online ? `${winnerName} wins` : "The computer wins") : `${winnerName} wins!`}
             stats={[
               { label: names.left, value: final.left, highlight: final.winner === "left" },
               { label: names.right, value: final.right, highlight: final.winner === "right" },
             ]}
           >
-            <button type="button" className="gbtn gbtn--primary" onClick={begin}>
+            <button type="button" className="gbtn gbtn--primary" onClick={serveOrJoin}>
               Play again <kbd>Space</kbd>
             </button>
           </Overlay>
         )}
       </PixelScreen>
+      </>
+      )}
 
       <p className="pong__hint" role="status">
-        {opponent === "computer"
+        {online
+          ? `First to ${WINNING_SCORE}. You're the ${guest ? "right" : "left"} paddle: W and S, the arrow keys or the mouse.`
+          : opponent === "nearby"
+            ? ""
+            : opponent === "computer"
           ? `First to ${WINNING_SCORE}. Move with W and S, the arrow keys or the mouse. ${myBest("pong", level) ?? 0} wins against ${level} so far.`
           : `First to ${WINNING_SCORE}. Left paddle: W and S. Right paddle: ↑ and ↓.`}
       </p>

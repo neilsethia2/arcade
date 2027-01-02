@@ -16,7 +16,7 @@ The project is built in milestones. See [docs/CHECKLIST.md](docs/CHECKLIST.md) f
 | Chrome Dino | Jump cacti and duck birds as the run speeds up; the score flashes every hundred and the screen turns to night at 700 | Classic, Desert Dusk |
 | Minesweeper | Beginner, Intermediate and Expert boards, safe first click, flags, clicking numbers to clear around them, best times | Classic (grey squares, red counters, face button), Slate, Midnight |
 | Sudoku | New puzzles every time with exactly one answer, graded Easy to Expert by the techniques they need; pencil notes, undo, hints that explain the step, best times | Newspaper, Modern |
-| Tic Tac Toe | Against the computer (Easy, Medium, or Hard, which never loses) or two players on one Mac | Notebook, Chalkboard |
+| Tic Tac Toe | Against the computer (Easy, Medium, or Hard, which never loses), two players on one Mac, or two Macs nearby | Notebook, Chalkboard |
 | Dots and Boxes | 3x3, 5x5 or 7x7 boxes, against the computer (Hard counts chains and gives boxes away on purpose to keep control) or two players | Graph Paper, Whiteboard |
 | Blackjack | Six-deck shoe, blackjack pays 3 to 2, dealer stands on 17, insurance, doubling, splitting up to four hands, bets up to all in, and a How to play panel. Play chips, kept for each player | Vegas Green, Monte Carlo |
 | Pong | The arcade rules: first to 11, the paddle's eight parts set the angle, the ball speeds up after the 4th and 12th hits and every 8 after. Against the computer (Easy, Medium, Hard) with keys or the mouse, or two players on one keyboard | Classic (black and white with a tube glow), Neon |
@@ -68,6 +68,29 @@ If you prefer Terminal, this one command does the same as Open Anyway:
 ```
 xattr -dr com.apple.quarantine "/Applications/Safari Arcade.app"
 ```
+
+### Playing nearby (two to five Macs in the same room)
+
+Twelve games can be played between Macs in the same room, each person on their own Mac, linked the way AirDrop links them. No Wi-Fi network or internet is needed, so it works at school, at home or on a train. Keep Wi-Fi and Bluetooth switched on (Wi-Fi doesn't have to be connected to anything) and stay within AirDrop range. Both Macs need the same version of Safari Arcade.
+
+Pick the game's **Nearby** option. One Mac presses **Host a game**; the others press **Join a game** and pick it from the list. The host presses **Start** when everyone is in. The first time, macOS asks whether Safari Arcade may find devices on your local network: click Allow.
+
+| Game | Macs | How it works |
+|---|---|---|
+| Tic Tac Toe, Connect 4, Dots and Boxes | 2 | Take turns; the host goes first and picks the board size for Dots |
+| Rock Paper Scissors | 2 | Each picks in secret on their own Mac; the host picks the match length |
+| Hangman | 2 | One Mac types a word only it can see, the other guesses; then you swap |
+| Battleship | 2 | Each places their fleet in private on their own Mac, then you fire in turn |
+| Blackjack | 2 to 4 | One dealer and one shoe for the table; everyone starts with 1,000 table chips (separate from your own saved chips) |
+| Texas Hold'em | 2 to 5 | Your cards show only on your Mac; computer players fill any empty seats |
+| Mini Golf | 2 to 4 | Take turns on each hole and watch each other's putts; one scorecard for everyone |
+| Pong | 2 | Host is the left paddle, the other Mac the right |
+| Street Brawler | 2 | Each picks a fighter on their own Mac |
+| Fireball and Water Girl | 2 | Host is Fireball and picks the level; the other Mac is Water Girl. Stars are saved on both Macs |
+
+How it keeps the Macs in step: in the turn-based games every move goes through the host, which passes it to every Mac in one order, and all the Macs share a random seed, so they all play the same game. In Pong, Street Brawler and Fireball and Water Girl the host runs the game and sends it to the other Mac about 50 to 60 times a second, and the other Mac sends back its keys. If a Mac leaves or goes out of range, everyone goes back to the lobby.
+
+The games are tested on every build by playing them between two to three copies of the page linked by a stand-in for the Mac link. The Mac build also starts two copies of the real app and tries to link them; GitHub's build Macs may not allow that, so it is reported rather than required, and the real test is two Macs in a room.
 
 ### The menu bar icon
 

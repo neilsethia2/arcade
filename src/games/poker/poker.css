@@ -412,3 +412,17 @@
   gap: 8px 16px;
   justify-content: center;
 }
+
+/* Choosing between one shared Mac and a nearby table. */
+.poker-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.poker__where {
+  display: flex;
+  justify-content: center;
+}

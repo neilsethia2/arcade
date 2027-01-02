@@ -3,6 +3,8 @@ import { Segmented } from "../../components/Segmented";
 import { addToTally, countPlay, myBest } from "../../services/actions";
 import { useCurrentProfile } from "../../services/appStore";
 import { playSound } from "../../services/sound";
+import { nearby, useNearbyState } from "../../services/nearby";
+import { NearbyBar, NearbyLobby, useLeaveNearbyOnExit, useLockstep } from "../nearby";
 import { useKeys } from "../shared";
 import {
   chooseLine,
@@ -24,7 +26,8 @@ import "./dots.css";
  * player is always player 1 (blue) and the computer player 2 (red).
  */
 
-type Opponent = "computer" | "human";
+type Opponent = "computer" | "human" | "nearby";
+type NearbyMove = { type: "line"; line: number } | { type: "restart" };
 
 const SIZES = [
   { value: "3", label: "3 × 3" },
@@ -41,6 +44,7 @@ const LEVELS: Array<{ value: Level; label: string }> = [
 const OPPONENTS: Array<{ value: Opponent; label: string }> = [
   { value: "computer", label: "vs Computer" },
   { value: "human", label: "Two players" },
+  { value: "nearby", label: "Nearby" },
 ];
 
 /** Space between dots in the drawing. */
@@ -64,22 +68,33 @@ export function DotsGame() {
   const [tallied, setTallied] = useState(false);
   const [winsOnRecord, setWinsOnRecord] = useState(() => myBest("dots", "medium") ?? 0);
 
+  const link = useNearbyState();
+  useLeaveNearbyOnExit();
+  const online = opponent === "nearby" && link.phase === "playing" && link.game === "dots";
+  const me: Player = link.mySeat === 0 ? 1 : 2;
   const outcome = outcomeOf(game);
   const computersTurn = opponent === "computer" && game.turn === 2 && outcome === null;
+  const theirTurn = online && game.turn !== me && outcome === null;
 
-  const names = useMemo<Record<Player, string>>(
-    () => (opponent === "computer" ? { 1: profile?.name ?? "You", 2: "Computer" } : { 1: "Blue", 2: "Red" }),
-    [opponent, profile?.name],
-  );
+  const seatNames = link.seats.map((x) => x.name).join("|");
+  const names = useMemo<Record<Player, string>>(() => {
+    if (opponent === "computer") return { 1: profile?.name ?? "You", 2: "Computer" };
+    if (online) {
+      const [a = "Blue", b = "Red"] = seatNames.split("|");
+      return { 1: a, 2: b };
+    }
+    return { 1: "Blue", 2: "Red" };
+  }, [opponent, profile?.name, online, seatNames]);
   const initials: Record<Player, string> = {
     1: (names[1][0] ?? "B").toUpperCase(),
     2: opponent === "computer" ? "C" : names[2][0].toUpperCase(),
   };
 
   const draw = useCallback(
-    (line: number) => {
+    (line: number, as?: Player) => {
       setGame((current) => {
         if (current.lines[line] !== 0 || outcomeOf(current)) return current;
+        if (as !== undefined && current.turn !== as) return current;
         if (current.lines.every((owner) => owner === 0)) countPlay("dots");
         const next = play(current, line);
         const claimed = next.scores[0] + next.scores[1] - current.scores[0] - current.scores[1];
@@ -109,10 +124,12 @@ export function DotsGame() {
         playSound("win");
       } else if (outcome.kind === "win") playSound("lose");
       else playSound("draw");
+    } else if (opponent === "nearby") {
+      playSound(outcome.kind === "draw" ? "draw" : outcome.winner === me ? "win" : "lose");
     } else {
       playSound(outcome.kind === "draw" ? "draw" : "win");
     }
-  }, [level, opponent, outcome, tallied]);
+  }, [level, opponent, outcome, tallied, me]);
 
   const restart = useCallback(
     (nextSize = size, nextLevel = level, alternate = true) => {
@@ -129,8 +146,27 @@ export function DotsGame() {
     [first, level, outcome, size],
   );
 
+  // Nearby: every line goes through the host so both Macs draw the same ones. The host's board size is used.
+  const act = useLockstep<NearbyMove>(online, (move, seat) => {
+    if (move.type === "restart") restart();
+    else draw(move.line, seat === 0 ? 1 : 2);
+  });
+  useEffect(() => {
+    if (!online) return;
+    const chosen = Number(link.options.size) || 5;
+    setSize(chosen);
+    restart(chosen, level, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, link.seed]);
+  const drawLine = (line: number) => {
+    if (theirTurn) return;
+    if (online) act({ type: "line", line });
+    else draw(line);
+  };
+  const again = () => (online ? act({ type: "restart" }) : restart());
+
   useKeys((event) => {
-    if (!event.repeat && event.key.toLowerCase() === "r") restart();
+    if (!event.repeat && event.key.toLowerCase() === "r") again();
   });
 
   const width = game.cols * GAP + MARGIN * 2;
@@ -163,10 +199,12 @@ export function DotsGame() {
   else if (outcome?.kind === "win") {
     status =
       opponent === "computer" ? (outcome.winner === 1 ? "You win!" : "The computer wins.") : `${names[outcome.winner]} wins!`;
+    if (online) status = outcome.winner === me ? "You win!" : `${names[outcome.winner]} wins.`;
   } else if (opponent === "computer") status = game.turn === 1 ? "Your turn" : "Computer is thinking…";
+  else if (online) status = theirTurn ? `${names[game.turn]}'s turn` : "Your turn";
   else status = `${names[game.turn]} to play`;
 
-  const canPlay = !computersTurn && outcome === null;
+  const canPlay = !computersTurn && !theirTurn && outcome === null;
   const free = new Set(freeLines(game));
 
   return (
@@ -177,6 +215,7 @@ export function DotsGame() {
           value={opponent}
           options={OPPONENTS}
           onChange={(value) => {
+            if (opponent === "nearby") nearby.leave();
             setOpponent(value);
             restart(size, level, false);
           }}
@@ -192,6 +231,7 @@ export function DotsGame() {
             }}
           />
         )}
+        {opponent !== "nearby" && (
         <Segmented
           label="Board size"
           value={String(size)}
@@ -201,8 +241,21 @@ export function DotsGame() {
             restart(Number(value), level, false);
           }}
         />
+        )}
       </div>
 
+      {opponent === "nearby" && !online && (
+        <NearbyLobby
+          game="dots"
+          max={2}
+          seatNames={["Blue", "Red"]}
+          settings={<Segmented label="Board size" value={String(size)} options={SIZES} onChange={(value) => setSize(Number(value))} />}
+          options={() => ({ size })}
+        />
+      )}
+      {online && <NearbyBar state={link} seatNames={["Blue", "Red"]} />}
+
+      {(opponent !== "nearby" || online) && (
       <div className="dots__sheet">
         <div className="dots__header">
           <span className={`dots__player dots__player--1${game.turn === 1 && !outcome ? " dots__player--turn" : ""}`}>
@@ -281,16 +334,17 @@ export function DotsGame() {
                   role="button"
                   aria-label={`Draw the ${horizontal ? "line across" : "line down"} at dot ${lineGeometry(game, line).col + 1}, ${lineGeometry(game, line).row + 1}`}
                   onPointerEnter={() => setHover(line)}
-                  onClick={() => draw(line)}
+                  onClick={() => drawLine(line)}
                 />
               );
             })}
         </svg>
 
-        <button type="button" className={`gbtn dots__again${outcome ? " gbtn--primary" : ""}`} onClick={() => restart()}>
+        <button type="button" className={`gbtn dots__again${outcome ? " gbtn--primary" : ""}`} onClick={again}>
           {outcome ? "Play again" : "Start over"} <kbd>R</kbd>
         </button>
       </div>
+      )}
 
       {opponent === "computer" && (
         <p className="dots__record">

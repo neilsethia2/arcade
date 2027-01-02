@@ -5,7 +5,10 @@ import { useCurrentProfile } from "../../services/appStore";
 import { playSound } from "../../services/sound";
 import { Chip, PlayingCard, chipsFor } from "../blackjack/PlayingCard";
 import "../blackjack/blackjack.css";
+import { nearby } from "../../services/nearby";
+import { useLeaveNearbyOnExit } from "../nearby";
 import { Overlay, useEscape, useKeys } from "../shared";
+import { NearbyPoker } from "./NearbyPoker";
 import {
   HAND_NAMES,
   act,
@@ -55,7 +58,37 @@ const SEAT_SPOTS: Record<number, Array<[number, number]>> = {
   6: [[50, 92], [8, 66], [12, 18], [50, 4], [88, 18], [92, 66]],
 };
 
+type Where = "here" | "nearby";
+const WHERE: Array<{ value: Where; label: string }> = [
+  { value: "here", label: "At this Mac" },
+  { value: "nearby", label: "Nearby table" },
+];
+
 export function PokerGame() {
+  const [where, setWhere] = useState<Where>("here");
+  useLeaveNearbyOnExit();
+  const picker = (
+    <div className="poker__where">
+      <Segmented
+        label="Where everyone plays"
+        value={where}
+        options={WHERE}
+        onChange={(value) => {
+          if (where === "nearby") nearby.leave();
+          setWhere(value);
+        }}
+      />
+    </div>
+  );
+  return (
+    <div className="poker-wrap">
+      {picker}
+      {where === "nearby" ? <NearbyPoker /> : <LocalPoker />}
+    </div>
+  );
+}
+
+function LocalPoker() {
   const profile = useCurrentProfile();
   const [tableSize, setTableSize] = useState(5);
   const [people, setPeople] = useState(1);

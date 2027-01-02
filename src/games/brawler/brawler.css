@@ -219,3 +219,12 @@
   font-size: 13px;
   text-align: center;
 }
+
+/* Nearby play: the lobby sits on the menu backdrop; a small bar shows who's linked. */
+.brawler__nearby-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+}

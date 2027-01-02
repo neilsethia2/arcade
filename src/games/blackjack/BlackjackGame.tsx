@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog } from "../../components/Dialog";
 import { countPlay, myGameValue, saveGameValue, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
+import { Segmented } from "../../components/Segmented";
+import { nearby } from "../../services/nearby";
+import { useLeaveNearbyOnExit } from "../nearby";
 import { useKeys } from "../shared";
+import { NearbyBlackjack } from "./NearbyBlackjack";
 import {
   CHIP_VALUES,
   MIN_BET,
@@ -50,7 +54,44 @@ function loadBankroll(): number {
   return typeof saved === "number" && saved >= 0 ? Math.floor(saved) : STARTING_CHIPS;
 }
 
+type Mode = "solo" | "nearby";
+const MODES: Array<{ value: Mode; label: string }> = [
+  { value: "solo", label: "Just me" },
+  { value: "nearby", label: "Nearby table" },
+];
+
 export function BlackjackGame() {
+  const [mode, setMode] = useState<Mode>("solo");
+  useLeaveNearbyOnExit();
+  const picker = (
+    <div className="bj__mode">
+      <Segmented
+        label="Table"
+        value={mode}
+        options={MODES}
+        onChange={(value) => {
+          if (mode === "nearby") nearby.leave();
+          setMode(value);
+        }}
+      />
+    </div>
+  );
+  if (mode === "nearby")
+    return (
+      <div className="bj-wrap">
+        {picker}
+        <NearbyBlackjack />
+      </div>
+    );
+  return (
+    <div className="bj-wrap">
+      {picker}
+      <SoloBlackjack />
+    </div>
+  );
+}
+
+function SoloBlackjack() {
   const [table, setTable] = useState<BlackjackState>(() => newTable(loadBankroll()));
   const [bet, setBet] = useState(0);
   const [lastBet, setLastBet] = useState(25);

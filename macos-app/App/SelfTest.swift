@@ -81,7 +81,39 @@ final class SelfTest {
         var probe: Probe?
         /// Games that opened and drew during the tour, if a tour was run.
         var toured: [String]
+        /// The nearby link check, if one was run: "ok", or what happened instead.
+        var nearby: String?
     }
+
+    /// Nearby check: two copies of the app, one hosting and one joining, link the way
+    /// nearby games do (NearbyBridge.swift) and swap a "ping" and a "pong".
+    private static let nearbyScript = """
+    (function (role) {
+      var h = window.webkit.messageHandlers.arcadeNearby;
+      window.__nearbyLog = [];
+      window.__nearbyResult = null;
+      var connected = false;
+      window.__arcadeNearby = function (e) {
+        window.__nearbyLog.push(e.kind + (e.status ? ':' + e.status : '') + (e.detail ? ':' + e.detail : '') + (e.data ? ':' + e.data : ''));
+        if (role === 'host') {
+          if (e.kind === 'message' && e.data === 'ping') {
+            h.postMessage({ op: 'send', to: 'all', data: 'pong', reliable: true });
+            window.__nearbyResult = 'ok';
+          }
+        } else {
+          if (e.kind === 'found' && !window.__joined) { window.__joined = true; h.postMessage({ op: 'join', peer: e.peer }); }
+          if (e.kind === 'connected') connected = true;
+          if (e.kind === 'message' && e.data === 'pong') window.__nearbyResult = 'ok';
+        }
+      };
+      if (role === 'host') h.postMessage({ op: 'host', game: 'selftest', name: 'Self-test host', max: 2 });
+      else {
+        h.postMessage({ op: 'browse', game: 'selftest', name: 'Self-test guest' });
+        setInterval(function () { if (connected && !window.__nearbyResult) h.postMessage({ op: 'send', to: 'host', data: 'ping', reliable: true }); }, 1000);
+      }
+      return true;
+    })
+    """
 
     /// The tour opens every game and photographs it, which takes a while with two dozen games.
     private static let timeout: TimeInterval = 240
@@ -89,6 +121,7 @@ final class SelfTest {
     private let started = Date()
     private var lastProbe: Probe?
     private var toured: [String] = []
+    private var nearbyResult: String?
     private var finished = false
     private var running = false
 
@@ -156,6 +189,10 @@ final class SelfTest {
             if let problem = await tour(webView, folder: folder) {
                 problems.append(problem)
             }
+        }
+
+        if problems.isEmpty, let role = Self.environment["ARCADE_SELF_TEST_NEARBY"], !role.isEmpty {
+            nearbyResult = await checkNearby(webView, role: role)
         }
 
         // Last, because it closes the window: closing it and pressing Command-Q must both leave
@@ -235,6 +272,24 @@ final class SelfTest {
         return nil
     }
 
+    /// Runs the nearby link check for up to 50 seconds. It never fails the test by itself:
+    /// the build machine may not allow two apps to link, so the result is reported either way.
+    private func checkNearby(_ webView: WKWebView, role: String) async -> String {
+        _ = await evaluate("\(Self.nearbyScript)('\(role == "host" ? "host" : "join")')", in: webView)
+        for _ in 0..<100 {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if let result = await evaluate("window.__nearbyResult", in: webView) as? String, result == "ok" {
+                // Give the other copy a moment to hear back before this one quits.
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                print("Safari Arcade self-test: nearby link worked (\(role)).")
+                return "ok"
+            }
+        }
+        let log = await evaluate("(window.__nearbyLog || []).join(', ')", in: webView) as? String ?? ""
+        print("Safari Arcade self-test: nearby link did not complete (\(role)): \(log)")
+        return "no link: \(log.isEmpty ? "nothing happened" : log)"
+    }
+
     /// Closes the arcade window, then asks the app to quit the way Command-Q does. If either really
     /// ended the app, this process would stop here without writing a result, and the test fails.
     private func checkStaysInMenuBar(_ webView: WKWebView) async -> String? {
@@ -297,7 +352,7 @@ final class SelfTest {
         guard !finished else { return }
         finished = true
 
-        let report = Report(ok: ok, failure: failure, probe: lastProbe, toured: toured)
+        let report = Report(ok: ok, failure: failure, probe: lastProbe, toured: toured, nearby: nearbyResult)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 

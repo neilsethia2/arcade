@@ -134,6 +134,15 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
   - Tests for all five (rules, randomness), play-test and window-size checks.
 - [ ] 0.14.0 on Neil's Mac: all five new games; Rush Hour Cab's smoothness (it drops to a cheaper quality by itself if frames are slow); Street Brawler's specials (↓↘→ + punch and so on) feel fair
 
+- [x] **0.15.0: Neil's changes after trying 0.14.0**:
+  - Ember and Tide renamed Fireball and Water Girl, with a new engine (slopes, levers, barriers, chain planks, pulleys, stone balls, fans) and 50 levels on a scrolling level map. Levels 12 to 50 are built by `tools/ember-levels` from tested pieces; every level is finished by a scripted player on each test run, normal and mirrored.
+  - Swarm Strike renamed Galaga; holding Space keeps firing.
+  - Street Brawler: three-button controls (punch, kick, special; hold towards for heavy) and new cel-shaded fighters and stages.
+  - Rush Hour Cab: over 100 cars that stop at traffic lights, 70 people on the pavements, four cars to choose from, districts (glass towers, shops with awnings, houses, car parks), day to night, rain, and Low to Ultra graphics.
+  - Menu bar icon for Safari Arcade (open it, jump into any game, quit, Open at Login). Closing the window now leaves the app in the menu bar.
+  - Fixed: only 20 saved numbers per game were kept when the app reopened, so Fireball and Water Girl forgot stars beyond the first ten levels. Now 240.
+- [ ] 0.15.0 on Neil's Mac: the menu bar icon (open, pick a game with the window closed, Open at Login); Fireball and Water Girl's new levels feel hard but fair; Rush Hour Cab's frame rate with 100 cars on Auto; Street Brawler's controls
+
 Every game on Neil's list is now built. Next: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 
 ## Milestone 4: Survival Race (3D)

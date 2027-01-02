@@ -4,23 +4,39 @@ import { addToTally, countPlay, myBest, submitScore } from "../../services/actio
 import { playSound } from "../../services/sound";
 import { useAnimationLoop, useEscape, useKeys, useLookAway, useSharpCanvas, useSkin } from "../shared";
 import { newBrain, think, type Brain } from "./ai";
-import { blend, drawFighter, drawPortrait, drawProjectile, drawStage, poseFor, type Pose } from "./draw";
-import { FIGHTERS, NO_INPUT, ROUND_TIME, STAGE, newMatch, step, type BrawlState, type Input } from "./engine";
+import { blend, drawFighter, drawPortrait, drawProjectile, drawStage, drawSwing, poseFor, type Pose } from "./draw";
+import { FIGHTERS, NO_INPUT, ROUND_TIME, STAGE, hitBox, newMatch, step, type BrawlState, type Input } from "./engine";
 import { STAGES, type FighterDef } from "./fighters";
 import "./brawler.css";
 
 /**
  * Street Brawler: pick a fighter and take on the other five in Arcade
  * (each tougher than the last), or fight a friend on the same keyboard in
- * Versus. Player 1: A D move, W jump, S crouch, F G punch, V B kick.
- * Player 2: arrow keys, K L punch, comma and full stop kick.
+ * Versus. Three buttons: punch, kick and special. Hold towards the other
+ * fighter for the heavy version of a punch or kick; press special alone for
+ * a fighter's first special move, or with up or down for the second.
+ * Arcade: W A S D or the arrow keys, with J K L (or F G H).
+ * Versus: player 1 uses W A S D with C V B; player 2 the arrow keys with , . /
  */
 
 type Screen = "menu" | "select" | "fight" | "between" | "champion";
 type Mode = "arcade" | "versus";
 
-const P1_KEYS: Record<string, keyof Input> = { a: "left", d: "right", w: "up", s: "down", f: "lp", g: "hp", v: "lk", b: "hk" };
-const P2_KEYS: Record<string, keyof Input> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", k: "lp", l: "hp", ",": "lk", ".": "hk" };
+type Key = "left" | "right" | "up" | "down" | "punch" | "kick" | "special";
+interface Held {
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+  punch: boolean;
+  kick: boolean;
+  special: boolean;
+  /** A special button press waits a few frames in case the fighter is still busy. */
+  queued: number;
+}
+const P1_KEYS: Record<string, Key> = { a: "left", d: "right", w: "up", s: "down", c: "punch", v: "kick", b: "special", f: "punch", g: "kick", h: "special" };
+const P2_KEYS: Record<string, Key> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", ",": "punch", ".": "kick", "/": "special", j: "punch", k: "kick", l: "special" };
+const emptyHeld = (): Held => ({ left: false, right: false, up: false, down: false, punch: false, kick: false, special: false, queued: 0 });
 const LADDER_LEVELS = [2, 3, 5, 6, 8];
 
 export function BrawlerGame() {
@@ -34,7 +50,10 @@ export function BrawlerGame() {
   const [result, setResult] = useState<{ won: boolean; winner: string } | null>(null);
   const game = useRef<BrawlState>(newMatch());
   const brain = useRef<Brain>(newBrain(3));
-  const held = useRef<[Input, Input]>([{ ...NO_INPUT }, { ...NO_INPUT }]);
+  const held = useRef<[Held, Held]>([emptyHeld(), emptyHeld()]);
+  const combo = useRef<[{ count: number; life: number }, { count: number; life: number }]>([{ count: 0, life: 0 }, { count: 0, life: 0 }]);
+  const flash = useRef<[number, number]>([0, 0]);
+  const cheer = useRef(0);
   const poses = useRef<[Pose | null, Pose | null]>([null, null]);
   const health = useRef<[number, number]>([1, 1]);
   const announce = useRef<{ text: string; sub?: string; life: number } | null>(null);
@@ -48,7 +67,7 @@ export function BrawlerGame() {
   const beginMatch = useCallback((a: FighterDef, b: FighterDef, level: number) => {
     game.current = newMatch(a, b);
     brain.current = newBrain(level);
-    held.current = [{ ...NO_INPUT }, { ...NO_INPUT }];
+    held.current = [emptyHeld(), emptyHeld()];
     poses.current = [null, null];
     health.current = [1, 1];
     announce.current = null;
@@ -128,9 +147,14 @@ export function BrawlerGame() {
       if (screen === "fight" && !paused) {
         const p1 = P1_KEYS[key];
         const p2 = P2_KEYS[key];
-        if (p1) held.current[0][p1] = true as never;
-        // In Arcade, both sets of keys work for player 1.
-        if (p2) held.current[mode === "versus" ? 1 : 0][p2] = true as never;
+        // In Arcade, every key works for player 1.
+        const press = (who: 0 | 1, k: Key) => {
+          const h = held.current[who];
+          if (k === "special" && !h.special) h.queued = 8;
+          h[k] = true;
+        };
+        if (p1) press(0, p1);
+        if (p2) press(mode === "versus" ? 1 : 0, p2);
         return;
       }
       if (event.repeat) return;
@@ -148,8 +172,8 @@ export function BrawlerGame() {
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
       const p1 = P1_KEYS[key];
       const p2 = P2_KEYS[key];
-      if (p1) held.current[0][p1] = false as never;
-      if (p2) held.current[mode === "versus" ? 1 : 0][p2] = false as never;
+      if (p1) held.current[0][p1] = false;
+      if (p2) held.current[mode === "versus" ? 1 : 0][p2] = false;
     },
   );
 
@@ -164,13 +188,30 @@ export function BrawlerGame() {
 
   function tick() {
     const state = game.current;
-    const inputs: [Input, Input] = [{ ...held.current[0] }, mode === "versus" ? { ...held.current[1] } : think(state, 1, brain.current, Math.random)];
+    const toInput = (who: 0 | 1): Input => {
+      const h = held.current[who];
+      const f = state.fighters[who];
+      const toward = f.facing > 0 ? h.right : h.left;
+      const input: Input = { ...NO_INPUT, left: h.left, right: h.right, up: h.up, down: h.down, lp: h.punch && !toward, hp: h.punch && toward, lk: h.kick && !toward, hk: h.kick && toward };
+      if (h.queued > 0) {
+        h.queued -= 1;
+        input.special = f.def.specials[h.up || h.down ? 1 : 0];
+        if (f.state === "attack" && f.move === input.special) h.queued = 0;
+      }
+      return input;
+    };
+    const inputs: [Input, Input] = [toInput(0), mode === "versus" ? toInput(1) : think(state, 1, brain.current, Math.random)];
     for (const event of step(state, inputs)) {
       switch (event.kind) {
-        case "hit":
+        case "hit": {
           playSound(event.big ? "boom" : "crash");
           shake.current = event.big ? 10 : 4;
+          const c = combo.current[event.by];
+          c.count = c.life > 0 ? c.count + 1 : 1;
+          c.life = 70;
+          flash.current[event.by === 0 ? 1 : 0] = 6;
           break;
+        }
         case "block":
           playSound("pbRubber");
           break;
@@ -189,6 +230,7 @@ export function BrawlerGame() {
           playSound("arcadeStart");
           break;
         case "ko":
+          cheer.current = 1;
           announce.current = { text: "K.O.", sub: state.perfect ? "PERFECT" : undefined, life: 150 };
           playSound("pbJackpot");
           shake.current = 14;
@@ -216,6 +258,9 @@ export function BrawlerGame() {
     }
     if (announce.current && --announce.current.life <= 0) announce.current = null;
     shake.current *= 0.85;
+    for (const c of combo.current) if (c.life > 0) c.life -= 1;
+    flash.current = [Math.max(0, flash.current[0] - 1), Math.max(0, flash.current[1] - 1)];
+    cheer.current *= 0.995;
   }
 
   function draw() {
@@ -232,7 +277,7 @@ export function BrawlerGame() {
     const camX = Math.max(310, Math.min(STAGE - 310, (a.x + b.x) / 2));
     const jolt = shake.current * (w / 960);
     ctx.setTransform(1, 0, 0, 1, (Math.random() - 0.5) * jolt, (Math.random() - 0.5) * jolt);
-    drawStage(ctx, stage.current, w, h, floor, (camX - STAGE / 2) * scale * 0.6, t);
+    drawStage(ctx, stage.current, w, h, floor, (camX - STAGE / 2) * scale * 0.6, t, cheer.current);
     const toScreen = (x: number, y: number) => ({ x: w / 2 + (x - camX) * scale, y: floor - y * scale });
 
     // The one who attacked last is drawn in front.
@@ -242,8 +287,22 @@ export function BrawlerGame() {
       const target = poseFor(f, t);
       poses.current[i] = poses.current[i] ? blend(poses.current[i]!, target, f.state === "attack" ? 0.55 : 0.3) : target;
       const at = toScreen(f.x, f.y);
-      // Flash white briefly when hit.
-      drawFighter(ctx, f, poses.current[i]!, at.x, at.y, scale, t + i);
+      if (stage.current === "street") {
+        // A faint reflection in the wet road.
+        ctx.save();
+        ctx.globalAlpha = 0.18;
+        ctx.translate(0, floor * 2 + 4 * (w / 960));
+        ctx.scale(1, -1);
+        drawFighter(ctx, f, poses.current[i]!, at.x, floor - f.y * scale, scale, t + i);
+        ctx.restore();
+      }
+      drawFighter(ctx, f, poses.current[i]!, at.x, at.y, scale, t + i, flash.current[i] > 0);
+      const box = hitBox(f);
+      if (box) {
+        const a = toScreen(box.x0, box.y0);
+        const b = toScreen(box.x1, box.y1);
+        drawSwing(ctx, a.x, b.y, b.x, a.y, f.facing);
+      }
       if (f.spark && f.spark.t < 12) {
         const s = toScreen(f.spark.x, f.spark.y);
         const size = (f.spark.big ? 40 : 24) * (1 - f.spark.t / 12) * (w / 960);
@@ -274,17 +333,60 @@ export function BrawlerGame() {
       const share = f.health / f.def.health;
       health.current[i] += (share - health.current[i]) * 0.06;
       const x = i === 0 ? 30 * unit : w - 30 * unit - barW;
-      ctx.fillStyle = "rgba(0,0,0,0.6)";
-      ctx.fillRect(x - 3 * unit, top - 3 * unit, barW + 6 * unit, barH + 6 * unit);
+      // A slanted frame, red where health was just lost, gold for what is left.
+      const slant = 14 * unit;
+      const bar = (from: number, width: number) => {
+        ctx.beginPath();
+        if (i === 0) {
+          ctx.moveTo(from + slant, top);
+          ctx.lineTo(from + width, top);
+          ctx.lineTo(from + width - slant, top + barH);
+          ctx.lineTo(from, top + barH);
+        } else {
+          ctx.moveTo(from, top);
+          ctx.lineTo(from + width - slant, top);
+          ctx.lineTo(from + width, top + barH);
+          ctx.lineTo(from + slant, top + barH);
+        }
+        ctx.closePath();
+      };
+      ctx.fillStyle = "rgba(10,6,12,0.75)";
+      bar(x - 4 * unit, barW + 8 * unit);
+      ctx.fill();
+      ctx.strokeStyle = "#e8c860";
+      ctx.lineWidth = 2 * unit;
+      ctx.stroke();
+      ctx.save();
+      bar(x, barW);
+      ctx.clip();
       ctx.fillStyle = "#c8262e";
       const lag = barW * Math.max(share, health.current[i]);
       ctx.fillRect(i === 0 ? x + barW - lag : x, top, lag, barH);
       const gradient = ctx.createLinearGradient(0, top, 0, top + barH);
-      gradient.addColorStop(0, "#fff27a");
-      gradient.addColorStop(1, "#e8b020");
+      gradient.addColorStop(0, share < 0.25 ? "#ff8a6a" : "#fff8a0");
+      gradient.addColorStop(0.5, share < 0.25 ? "#ff3a2a" : "#ffd23f");
+      gradient.addColorStop(1, share < 0.25 ? "#a0100a" : "#c88a10");
       ctx.fillStyle = gradient;
       const fill = barW * share;
       ctx.fillRect(i === 0 ? x + barW - fill : x, top, fill, barH);
+      ctx.fillStyle = "rgba(255,255,255,0.35)";
+      ctx.fillRect(x, top + 2 * unit, barW, 4 * unit);
+      ctx.restore();
+      // Combo counter under the bar.
+      const c = combo.current[i];
+      if (c.life > 0 && c.count >= 2) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, c.life / 20);
+        ctx.font = `700 ${30 * unit}px Fredoka, sans-serif`;
+        ctx.textAlign = i === 0 ? "left" : "right";
+        ctx.lineWidth = 5 * unit;
+        ctx.strokeStyle = "#1a0a00";
+        ctx.fillStyle = "#ff8a2a";
+        const cx = i === 0 ? 30 * unit : w - 30 * unit;
+        ctx.strokeText(`${c.count} HITS`, cx, top + barH + 64 * unit);
+        ctx.fillText(`${c.count} HITS`, cx, top + barH + 64 * unit);
+        ctx.restore();
+      }
       ctx.font = `700 ${18 * unit}px Fredoka, sans-serif`;
       ctx.fillStyle = "#ffffff";
       ctx.textAlign = i === 0 ? "left" : "right";
@@ -362,7 +464,7 @@ export function BrawlerGame() {
               <button type="button" className="brawler__mode" onClick={() => openSelect("versus")}>
                 <b>Versus</b>
                 <span>Two players on one keyboard.</span>
-                <small>P1 WASD + F G V B · P2 arrows + K L , .</small>
+                <small>P1: W A S D + C V B · P2: arrows + , . /</small>
               </button>
             </div>
           </div>
@@ -432,19 +534,17 @@ export function BrawlerGame() {
         )}
       </div>
       <p className="brawler__hint">
-        {mode === "versus" ? "P1: A D move, W jump, S crouch, F G punch, V B kick. P2: arrows, K L punch, , . kick." : "Move with A D or ← →, jump W/↑, crouch S/↓. Punch F G (or K L), kick V B (or , .). Hold back to block."} Round time {ROUND_TIME}s.
+        {mode === "versus"
+          ? "Player 1: W A S D to move, C punch, V kick, B special. Player 2: arrows, , punch, . kick, / special."
+          : "Move with W A S D or the arrows. J punch, K kick, L special (or F G H)."}{" "}
+        Hold towards them for heavy hits, hold back to block, special with ↑ or ↓ for the second special. Round time {ROUND_TIME}s.
       </p>
     </div>
   );
 }
 
-const MOTIONS: Record<string, string> = {
-  blast: "↓ ↘ → + punch",
-  rising: "→ ↓ ↘ + punch",
-  cyclone: "↓ ↙ ← + kick",
-  rush: "hold ←, then → + punch",
-  shock: "punch 3 times fast",
-};
+/** How to do each fighter's two specials with the special button. */
+const HOW = ["special", "↑ or ↓ + special"];
 const NAMES: Record<string, string> = { blast: "Energy Blast", rising: "Rising Strike", cyclone: "Cyclone Kick", rush: "Shoulder Rush", shock: "Lightning" };
 
 function FighterCard({ fighter }: { fighter: FighterDef }) {
@@ -461,9 +561,9 @@ function FighterCard({ fighter }: { fighter: FighterDef }) {
       {bar(fighter.power, "Power")}
       {bar(fighter.health / 1000, "Toughness")}
       <p>
-        {fighter.specials.map((special) => (
+        {fighter.specials.map((special, i) => (
           <span key={special}>
-            <strong>{NAMES[special]}</strong> {MOTIONS[special]}
+            <strong>{NAMES[special]}</strong> {HOW[i]}
           </span>
         ))}
       </p>

@@ -550,7 +550,7 @@ export const GAMES: Record<GameId, GameMeta> = {
   },
   ember: {
     id: "ember",
-    name: "Ember and Tide",
+    name: "Fireball and Water Girl",
     tagline: "Two players, fire and water, one temple to escape.",
     shelf: "arcade",
     boards: [
@@ -561,15 +561,15 @@ export const GAMES: Record<GameId, GameMeta> = {
       { id: "crystal", label: "Crystal" },
     ],
     controls: [
-      { keys: ["←", "→", "↑"], action: "Ember: move and jump" },
-      { keys: ["A", "D", "W"], action: "Tide: move and jump" },
-      { keys: ["R"], action: "Restart the room" },
+      { keys: ["←", "→", "↑"], action: "Fireball: move and jump" },
+      { keys: ["A", "D", "W"], action: "Water Girl: move and jump" },
+      { keys: ["R"], action: "Restart the level" },
       { keys: ["Esc", "P"], action: "Pause" },
     ],
   },
   swarm: {
     id: "swarm",
-    name: "Swarm Strike",
+    name: "Galaga",
     tagline: "Diving alien formations, tractor beams and a dual fighter.",
     shelf: "arcade",
     boards: [
@@ -618,13 +618,13 @@ export const GAMES: Record<GameId, GameMeta> = {
       { id: "night", label: "Night" },
     ],
     controls: [
-      { keys: ["A", "D", "W", "S"], action: "Player 1: move, jump, crouch (hold back to block)" },
-      { keys: ["F", "G", "V", "B"], action: "Player 1: light and heavy punch, light and heavy kick" },
-      { keys: ["←", "→", "↑", "↓"], action: "Player 2 (or player 1 in Arcade): move" },
-      { keys: ["K", "L", ",", "."], action: "Player 2 (or player 1 in Arcade): punches and kicks" },
-      { keys: ["↓↘→ + punch"], action: "Energy blast (Kai, Zara, Tenzin)" },
-      { keys: ["→↓↘ + punch"], action: "Rising strike (Kai, Volt)" },
-      { keys: ["↓↙← + kick"], action: "Cyclone kick (Rosa, Zara)" },
+      { keys: ["W", "A", "S", "D"], action: "Move, jump and crouch (hold back to block). Arrows also work in Arcade" },
+      { keys: ["J", "K", "L"], action: "Arcade: punch, kick, special (F G H also work)" },
+      { keys: ["C", "V", "B"], action: "Versus, player 1: punch, kick, special" },
+      { keys: ["←", "→", "↑", "↓"], action: "Versus, player 2: move" },
+      { keys: [",", ".", "/"], action: "Versus, player 2: punch, kick, special" },
+      { keys: ["→ + punch"], action: "Hold towards the other fighter for a heavy punch or kick" },
+      { keys: ["↑/↓ + special"], action: "Each fighter's second special move" },
       { keys: ["Esc"], action: "Pause" },
     ],
   },
@@ -638,8 +638,8 @@ export const GAMES: Record<GameId, GameMeta> = {
       { key: "fares", label: "Most passengers in a day", order: "high", unit: "points" },
     ],
     skins: [
-      { id: "day", label: "Day" },
-      { id: "dusk", label: "Dusk" },
+      { id: "bright", label: "Bright colours" },
+      { id: "film", label: "Film look" },
     ],
     controls: [
       { keys: ["↑", "W"], action: "Accelerate" },

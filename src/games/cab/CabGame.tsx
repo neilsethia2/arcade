@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import "@fontsource/fredoka/latin-700.css";
-import { countPlay, myBest, submitScore } from "../../services/actions";
+import { countPlay, myBest, myGameValue, saveGameValue, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { useAnimationLoop, useEscape, useKeys, useLookAway, useSkin } from "../shared";
-import { BLOCK, CITY, GRID, STEP, TIER_COLOURS, gradeFor, newGame, rescue, speedOf, step, type CabEvent, type CabState, type DriveInput } from "./engine";
-import { CabScene, type LookId } from "./scene";
+import { BLOCK, CABS, STEP, TIER_COLOURS, gradeFor, newGame, rescue, speedOf, step, type CabEvent, type CabState, type DriveInput, type GameOptions, type TimeChoice, type WeatherChoice } from "./engine";
+import { CabScene, QUALITY_NAMES, type Quality } from "./scene";
 import "./cab.css";
 
 /**
@@ -28,15 +28,82 @@ interface Popup {
 const TIP_NAMES = { air: "BIG AIR", miss: "NEAR MISS", drift: "DRIFT" };
 const RATING = { speedy: ["SPEEDY!", "#3dff6a"], normal: ["NICE", "#ffe23f"], slow: ["MADE IT", "#ff9a2a"] } as const;
 
+const TIMES: TimeChoice[] = ["auto", "day", "sunset", "night"];
+const TIME_NAMES = ["Changes", "Day", "Sunset", "Night"];
+const WEATHERS: WeatherChoice[] = ["auto", "clear", "rain"];
+const WEATHER_NAMES = ["Surprise me", "Clear", "Rain"];
+const GFX_NAMES = [...QUALITY_NAMES, "Auto"];
+
+interface Settings {
+  car: number;
+  gfx: number;
+  tod: number;
+  wx: number;
+}
+
+function loadSettings(): Settings {
+  const read = (key: string, max: number, fallback: number) => {
+    const value = myGameValue("cab", key);
+    return value != null && value >= 0 && value <= max ? Math.round(value) : fallback;
+  };
+  return { car: read("car", CABS.length - 1, 0), gfx: read("gfx", 4, 4), tod: read("tod", 3, 0), wx: read("wx", 2, 0) };
+}
+
+function optionsFor(settings: Settings): GameOptions {
+  return { cab: CABS[settings.car], time: TIMES[settings.tod], weather: WEATHERS[settings.wx] };
+}
+
+/** Time of day and weather can change mid-shift without a new city. */
+function applyLook(state: CabState, settings: Settings) {
+  const time = TIMES[settings.tod];
+  state.dayMoves = time === "auto";
+  if (time === "day") state.dayTime = 0.45;
+  if (time === "sunset") state.dayTime = 0.735;
+  if (time === "night") state.dayTime = 0.95;
+  const weather = WEATHERS[settings.wx];
+  if (weather !== "auto") state.rain = weather === "rain";
+}
+
+/** A row of choices, like a segmented switch. */
+function Choice({ label, names, value, onPick }: { label: string; names: string[]; value: number; onPick: (index: number) => void }) {
+  return (
+    <div className="cab__choice">
+      <span>{label}</span>
+      <div role="radiogroup" aria-label={label}>
+        {names.map((name, index) => (
+          <button key={name} type="button" role="radio" aria-checked={value === index} className={value === index ? "is-on" : ""} onClick={() => onPick(index)}>
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, low, high }: { label: string; value: number; low: number; high: number }) {
+  const share = Math.max(0.08, Math.min(1, (value - low) / (high - low)));
+  return (
+    <div className="cab__stat">
+      <span>{label}</span>
+      <i style={{ width: `${share * 100}%` }} />
+    </div>
+  );
+}
+
 export function CabGame() {
-  const skin = useSkin("cab") as LookId;
+  const skin = useSkin("cab");
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const [phase, setPhase] = useState<Phase>("menu");
+  const phaseRef = useRef<Phase>("menu");
+  phaseRef.current = phase;
   const [paused, setPaused] = useState(false);
   const [count, setCount] = useState(3);
   const [popups, setPopups] = useState<Popup[]>([]);
   const [result, setResult] = useState<CabState | null>(null);
   const [build, setBuild] = useState(0);
-  const game = useRef<CabState>(newGame());
+  const game = useRef<CabState>(newGame(Math.random, optionsFor(settings)));
   const scene = useRef<CabScene | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -61,7 +128,8 @@ export function CabGame() {
     if (!element) return undefined;
     let created: CabScene | null = null;
     try {
-      created = new CabScene(element, skin, game.current);
+      const gfx = settingsRef.current.gfx;
+      created = new CabScene(element, game.current, (gfx === 4 ? 2 : gfx) as Quality, gfx === 4);
     } catch {
       created = null;
     }
@@ -73,16 +141,28 @@ export function CabGame() {
     fit();
     const observer = new ResizeObserver(fit);
     if (screen.current) observer.observe(screen.current);
-    created?.update(game.current, 1, []);
+    created?.update(game.current, 1, [], phaseRef.current === "menu");
     return () => {
       observer.disconnect();
       created?.dispose();
       scene.current = null;
     };
-  }, [build, skin]);
+  }, [build, settings.gfx, settings.wx]);
+
+  const change = useCallback((key: keyof Settings, value: number) => {
+    const next = { ...settingsRef.current, [key]: value };
+    setSettings(next);
+    saveGameValue("cab", key, value);
+    if (key === "car") {
+      game.current.cab = CABS[value];
+      scene.current?.setTaxi(CABS[value]);
+      playSound("tap");
+    }
+    if (key === "tod" || key === "wx") applyLook(game.current, next);
+  }, []);
 
   const start = useCallback(() => {
-    game.current = newGame();
+    game.current = newGame(Math.random, optionsFor(settingsRef.current));
     held.current = { up: false, down: false, left: false, right: false, brake: false };
     setBuild((b) => b + 1);
     setPopups([]);
@@ -209,7 +289,7 @@ export function CabGame() {
     ctx.scale(scale, scale);
     ctx.translate(-taxi.x, -taxi.z);
     for (const block of state.blocks) {
-      ctx.fillStyle = block.kind === "park" ? "#3a6a3a" : block.kind === "plaza" ? "#6a6050" : "#3a3e4a";
+      ctx.fillStyle = block.kind === "park" ? "#3a6a3a" : block.kind === "plaza" ? "#6a6050" : block.kind === "houses" ? "#4a5a3e" : block.kind === "parking" ? "#4a4c52" : "#3a3e4a";
       ctx.fillRect(block.i * BLOCK + 8, block.j * BLOCK + 8, BLOCK - 16, BLOCK - 16);
     }
     state.landmarks.forEach((landmark, index) => {
@@ -227,9 +307,15 @@ export function CabGame() {
         ctx.fill();
       }
     }
+    // Traffic as small dots, so the map shows how busy the streets are.
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    for (const car of state.traffic) {
+      if (Math.abs(car.x - taxi.x) > span || Math.abs(car.z - taxi.z) > span) continue;
+      ctx.fillRect(car.x - 2, car.z - 2, 4, 4);
+    }
     ctx.restore();
     // The taxi in the middle.
-    ctx.fillStyle = "#ffd23f";
+    ctx.fillStyle = state.cab.colour === "#2a2a30" ? "#ffd23f" : state.cab.colour;
     ctx.strokeStyle = "#1a1a1a";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -252,8 +338,6 @@ export function CabGame() {
         ctx.fill();
       }
     }
-    void CITY;
-    void GRID;
   }
 
   useAnimationLoop((elapsed) => {
@@ -282,7 +366,7 @@ export function CabGame() {
       }
       if (events.length) handle(events);
     }
-    scene.current?.update(state, paused ? 0 : dt, events);
+    scene.current?.update(state, paused ? 0 : dt, events, phase === "menu");
     scene.current?.render(elapsed / 1000);
     if (phase === "driving" || phase === "countdown") {
       if (hud.money.current) hud.money.current.textContent = `$${state.money}`;
@@ -303,7 +387,7 @@ export function CabGame() {
   const best = myBest("cab", "money");
 
   return (
-    <div className="cab" data-phase={phase}>
+    <div className="cab" data-phase={phase} data-look={skin}>
       <div className="cab__screen" ref={screen}>
         <canvas ref={canvas} className="cab__canvas" aria-label="Rush Hour Cab" />
         {(phase === "driving" || phase === "countdown") && (
@@ -343,27 +427,46 @@ export function CabGame() {
           </div>
         )}
         {phase === "menu" && (
-          <div className="cab__card cab__card--menu">
-            <p className="cab__title">RUSH HOUR CAB</p>
-            <p className="cab__lead">A new city every shift. Pick people up, race them to their stop, and earn tips for showing off.</p>
-            <ul className="cab__how">
-              <li>
-                <b>Drive</b> ↑ ↓ ← → or W A S D. <b>Space</b> handbrake for drifts. <b>R</b> if you get stuck.
-              </li>
-              <li>
-                <b>Pick up:</b> stop inside someone's ring. <span style={{ color: TIER_COLOURS[0] }}>Green</span> is a short trip, <span style={{ color: TIER_COLOURS[3] }}>red</span> is across town.
-              </li>
-              <li>
-                <b>Drop off:</b> follow the green arrow and stop in the column of light before their time runs out.
-              </li>
-              <li>
-                <b>Tips:</b> ramps, near misses and drifts with a passenger aboard. Fast drop-offs add time.
-              </li>
-            </ul>
-            <button type="button" className="gbtn gbtn--primary" onClick={start}>
-              Start shift <kbd>Enter</kbd>
-            </button>
-            {best != null && <p className="cab__best">Best day: ${best}</p>}
+          <div className="cab__menu">
+            <div className="cab__menu-side">
+              <p className="cab__title">RUSH HOUR CAB</p>
+              <p className="cab__lead">A new city every shift. Pick people up, race them to their stop, and earn tips for showing off.</p>
+              <ul className="cab__how">
+                <li>
+                  <b>Drive</b> ↑ ↓ ← → or W A S D. <b>Space</b> handbrake for drifts. <b>R</b> if you get stuck.
+                </li>
+                <li>
+                  <b>Pick up:</b> stop inside someone's ring. <span style={{ color: TIER_COLOURS[0] }}>Green</span> is a short trip, <span style={{ color: TIER_COLOURS[3] }}>red</span> is across town.
+                </li>
+                <li>
+                  <b>Drop off:</b> follow the green arrow and stop in the column of light before their time runs out.
+                </li>
+                <li>
+                  <b>Watch out:</b> traffic stops at red lights, and people step out of the way only just in time.
+                </li>
+              </ul>
+              <div className="cab__settings">
+                <Choice label="Time of day" names={TIME_NAMES} value={settings.tod} onPick={(v) => change("tod", v)} />
+                <Choice label="Weather" names={WEATHER_NAMES} value={settings.wx} onPick={(v) => change("wx", v)} />
+                <Choice label="Graphics" names={GFX_NAMES} value={settings.gfx} onPick={(v) => change("gfx", v)} />
+              </div>
+              <button type="button" className="gbtn gbtn--primary" onClick={start}>
+                Start shift <kbd>Enter</kbd>
+              </button>
+              {best != null && <p className="cab__best">Best day: ${best}</p>}
+            </div>
+            <div className="cab__garage" role="radiogroup" aria-label="Choose your car">
+              {CABS.map((cab, index) => (
+                <button key={cab.id} type="button" role="radio" aria-checked={settings.car === index} className={`cab__car${settings.car === index ? " is-on" : ""}`} onClick={() => change("car", index)}>
+                  <span className="cab__swatch" style={{ background: cab.colour }} />
+                  <b>{cab.name}</b>
+                  <small>{cab.blurb}</small>
+                  <Stat label="Speed" value={cab.speed} low={28} high={40} />
+                  <Stat label="Pickup" value={cab.accel} low={16} high={34} />
+                  <Stat label="Grip" value={cab.grip} low={7} high={13} />
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {paused && (phase === "driving" || phase === "countdown") && (
@@ -376,6 +479,11 @@ export function CabGame() {
               <button type="button" className="gbtn" onClick={() => setPhase("menu")}>
                 Quit
               </button>
+            </div>
+            <div className="cab__settings">
+              <Choice label="Time of day" names={TIME_NAMES} value={settings.tod} onPick={(v) => change("tod", v)} />
+              <Choice label="Weather" names={WEATHER_NAMES} value={settings.wx} onPick={(v) => change("wx", v)} />
+              <Choice label="Graphics" names={GFX_NAMES} value={settings.gfx} onPick={(v) => change("gfx", v)} />
             </div>
           </div>
         )}

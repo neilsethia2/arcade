@@ -118,122 +118,299 @@ interface V {
   y: number;
 }
 
+const INK = "#1a1016";
+
+/** A tapered limb from a (radius ra) to b (radius rb), shaded on its far side and outlined. */
+function limb(ctx: CanvasRenderingContext2D, a: V, b: V, ra: number, rb: number, colour: string, lineWidth: number) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const angle = Math.atan2(ny, nx);
+  const shape = () => {
+    ctx.beginPath();
+    ctx.moveTo(a.x + nx * ra, a.y + ny * ra);
+    ctx.lineTo(b.x + nx * rb, b.y + ny * rb);
+    ctx.arc(b.x, b.y, rb, angle, angle + Math.PI, true);
+    ctx.lineTo(a.x - nx * ra, a.y - ny * ra);
+    ctx.arc(a.x, a.y, ra, angle + Math.PI, angle, true);
+    ctx.closePath();
+  };
+  shape();
+  ctx.fillStyle = colour;
+  ctx.fill();
+  // Shadow on one side, a highlight on the other: cel shading.
+  ctx.save();
+  shape();
+  ctx.clip();
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.beginPath();
+  ctx.moveTo(a.x - nx * ra * 0.2, a.y - ny * ra * 0.2);
+  ctx.lineTo(b.x - nx * rb * 0.2, b.y - ny * rb * 0.2);
+  ctx.lineTo(b.x - nx * rb * 2, b.y - ny * rb * 2);
+  ctx.lineTo(a.x - nx * ra * 2, a.y - ny * ra * 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.28)";
+  ctx.lineWidth = Math.max(1, ra * 0.35);
+  ctx.beginPath();
+  ctx.moveTo(a.x + nx * ra * 0.55, a.y + ny * ra * 0.55);
+  ctx.lineTo(b.x + nx * rb * 0.55, b.y + ny * rb * 0.55);
+  ctx.stroke();
+  ctx.restore();
+  shape();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+}
+
+function blob(ctx: CanvasRenderingContext2D, c: V, r: number, colour: string, lineWidth: number) {
+  const g = ctx.createRadialGradient(c.x - r * 0.35, c.y - r * 0.35, r * 0.1, c.x, c.y, r);
+  g.addColorStop(0, shade(colour, 0.25));
+  g.addColorStop(1, shade(colour, -0.15));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+}
+
 /** Draws a fighter with its feet at (sx, sy) on screen, `scale` screen pixels per unit. */
-export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, pose: Pose, sx: number, sy: number, scale: number, time: number) {
+export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, pose: Pose, sx: number, sy: number, scale: number, time: number, flash = false) {
   const def = f.def;
   const look = def.look;
   const H = 150 * def.height * scale;
   const face = f.facing;
-  const thigh = H * 0.27;
-  const shin = H * 0.27;
+  const lw = Math.max(1.5, H * 0.018);
+  const thigh = H * 0.26;
+  const shin = H * 0.26;
   const torsoLen = H * 0.3;
   const upper = H * 0.17;
   const lower = H * 0.16;
-  const headR = H * 0.075;
+  const headR = H * 0.082;
   const lying = f.state === "knockdown" || f.state === "ko";
   const hip: V = { x: sx, y: sy - (lying ? H * 0.1 : (thigh + shin) * pose.hip * 0.98) };
-  // Limbs: angle 0 points straight down, positive swings forward.
   const down = (from: V, angle: number, length: number): V => ({ x: from.x + Math.sin(angle) * length * face, y: from.y + Math.cos(angle) * length });
   const up = (from: V, angle: number, length: number): V => ({ x: from.x + Math.sin(angle) * length * face, y: from.y - Math.cos(angle) * length });
   let neck: V;
   let shoulder: V;
   if (lying) {
-    // Lying on the floor: the body stretches back along the ground.
     neck = { x: hip.x - face * torsoLen, y: hip.y + H * 0.02 };
-    shoulder = { x: hip.x - face * torsoLen * 0.88, y: hip.y };
+    shoulder = { x: hip.x - face * torsoLen * 0.86, y: hip.y };
   } else {
     neck = up(hip, pose.torso, torsoLen);
-    shoulder = up(hip, pose.torso, torsoLen * 0.88);
+    shoulder = up(hip, pose.torso, torsoLen * 0.86);
   }
-  const headC = lying ? { x: neck.x - face * headR * 1.3, y: neck.y - headR * 0.2 } : up(neck, pose.torso + pose.head, headR * 1.25);
-  const limb = (from: V, angles: [number, number], a: number, b: number) => {
+  const headC = lying ? { x: neck.x - face * headR * 1.3, y: neck.y - headR * 0.2 } : up(neck, pose.torso + pose.head, headR * 1.2);
+  const chain = (from: V, angles: [number, number], a: number, b: number) => {
     const mid = down(from, angles[0], a);
-    const end = down(mid, angles[0] + (lying ? angles[1] - angles[0] : angles[1] - angles[0]) * 1, b);
+    const end = down(mid, angles[1], b);
     return [from, mid, end] as const;
   };
-  const legB = limb({ x: hip.x - face * H * 0.03, y: hip.y }, pose.legB, thigh, shin);
-  const legF = limb({ x: hip.x + face * H * 0.03, y: hip.y }, pose.legF, thigh, shin);
-  const armB = limb({ x: shoulder.x - face * H * 0.02, y: shoulder.y }, pose.armB, upper, lower);
-  const armF = limb({ x: shoulder.x + face * H * 0.03, y: shoulder.y }, pose.armF, upper, lower);
-
-  const line = (points: readonly V[], width: number, colour: string) => {
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = width;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (const p of points.slice(1)) ctx.lineTo(p.x, p.y);
-    ctx.stroke();
-  };
-  const dark = (colour: string) => shade(colour, -0.25);
+  const legB = chain({ x: hip.x - face * H * 0.03, y: hip.y }, pose.legB, thigh, shin);
+  const legF = chain({ x: hip.x + face * H * 0.03, y: hip.y }, pose.legF, thigh, shin);
+  const armB = chain({ x: shoulder.x - face * H * 0.03, y: shoulder.y }, pose.armB, upper, lower);
+  const armF = chain({ x: shoulder.x + face * H * 0.03, y: shoulder.y }, pose.armF, upper, lower);
+  const sleeve = look.bare ? look.skin : look.top;
+  const shin_ = look.bare ? look.pants : look.pants;
+  const dark = (c: string) => shade(c, -0.28);
 
   // Shadow on the floor.
   ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.beginPath();
-  ctx.ellipse(sx, sy + 2, H * (lying ? 0.5 : 0.24), H * 0.04, 0, 0, Math.PI * 2);
+  ctx.ellipse(sx, sy + 2, H * (lying ? 0.5 : 0.26), H * 0.045, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Back limbs (a little darker), body, then front limbs.
-  line(legB, H * 0.11, dark(look.pants));
-  line([legB[2], down(legB[2], pose.legB[1] + 1.4, H * 0.06)], H * 0.07, "#2a1e18");
-  line(armB, H * 0.075, dark(look.bare ? look.skin : look.top));
-  line([armB[1], armB[2]], H * 0.07, dark(look.skin));
-  ctx.fillStyle = dark(look.gloves);
-  ctx.beginPath();
-  ctx.arc(armB[2].x, armB[2].y, H * 0.045, 0, Math.PI * 2);
-  ctx.fill();
+  const foot = (ankle: V, angle: number, colour: string) => {
+    const toe = down(ankle, angle + 1.45, H * 0.1);
+    limb(ctx, ankle, toe, H * 0.035, H * 0.028, colour, lw);
+  };
+  const fist = (wrist: V, colour: string) => {
+    blob(ctx, wrist, H * 0.048, colour, lw);
+    ctx.strokeStyle = "rgba(0,0,0,0.35)";
+    ctx.lineWidth = lw * 0.6;
+    ctx.beginPath();
+    ctx.arc(wrist.x, wrist.y, H * 0.03, -0.6, 0.6);
+    ctx.stroke();
+  };
 
-  // Torso: a tapered shape from hips to shoulders.
-  const across = (from: V, width: number) => ({ a: { x: from.x - face * 0 + width, y: from.y }, b: { x: from.x - width, y: from.y } });
-  void across;
-  line([hip, shoulder], H * 0.2, look.bare ? look.skin : look.top);
+  // Back limbs, darker.
+  limb(ctx, legB[0], legB[1], H * 0.062, H * 0.05, dark(look.pants), lw);
+  limb(ctx, legB[1], legB[2], H * 0.05, H * 0.038, dark(shin_), lw);
+  foot(legB[2], pose.legB[1], "#2a1e18");
+  limb(ctx, armB[0], armB[1], H * 0.045, H * 0.038, dark(sleeve), lw);
+  limb(ctx, armB[1], armB[2], H * 0.038, H * 0.032, dark(look.skin), lw);
+  fist(armB[2], dark(look.gloves));
+
+  // Torso: broad shoulders tapering to the waist.
+  const sx_ = shoulder.x - hip.x;
+  const sy_ = shoulder.y - hip.y;
+  const slen = Math.hypot(sx_, sy_) || 1;
+  const nx = -sy_ / slen;
+  const ny = sx_ / slen;
+  const waist = H * 0.085;
+  const chest = H * 0.125;
+  const t0 = { x: hip.x + nx * waist, y: hip.y + ny * waist };
+  const t1 = { x: hip.x - nx * waist, y: hip.y - ny * waist };
+  const t2 = { x: shoulder.x - nx * chest, y: shoulder.y - ny * chest };
+  const t3 = { x: shoulder.x + nx * chest, y: shoulder.y + ny * chest };
+  const torso = () => {
+    ctx.beginPath();
+    ctx.moveTo(t0.x, t0.y);
+    ctx.lineTo(t1.x, t1.y);
+    ctx.quadraticCurveTo(t1.x + (t2.x - t1.x) * 0.5 - nx * H * 0.03, t1.y + (t2.y - t1.y) * 0.5 - ny * H * 0.03, t2.x, t2.y);
+    ctx.quadraticCurveTo(shoulder.x + (up(shoulder, pose.torso, 1).x - shoulder.x) * H * 0.06, shoulder.y - H * 0.05, t3.x, t3.y);
+    ctx.quadraticCurveTo(t3.x + (t0.x - t3.x) * 0.5 + nx * H * 0.03, t3.y + (t0.y - t3.y) * 0.5 + ny * H * 0.03, t0.x, t0.y);
+    ctx.closePath();
+  };
+  torso();
+  const g = ctx.createLinearGradient(t3.x, t3.y, t2.x, t2.y);
+  g.addColorStop(0, shade(look.bare ? look.skin : look.top, 0.12));
+  g.addColorStop(1, shade(look.bare ? look.skin : look.top, -0.22));
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.save();
+  torso();
+  ctx.clip();
   if (look.bare) {
-    // Muscles and a vest opening.
-    line([{ x: (hip.x * 2 + shoulder.x) / 3, y: (hip.y * 2 + shoulder.y) / 3 }, shoulder], H * 0.05, dark(look.skin));
-    line([hip, { x: (hip.x + shoulder.x) / 2, y: (hip.y + shoulder.y) / 2 }], H * 0.2, look.top);
+    // Chest and stomach lines, and a vest.
+    ctx.strokeStyle = "rgba(0,0,0,0.3)";
+    ctx.lineWidth = lw * 0.8;
+    const mid = (k: number): V => ({ x: hip.x + sx_ * k, y: hip.y + sy_ * k });
+    ctx.beginPath();
+    ctx.moveTo(mid(0.68).x, mid(0.68).y);
+    ctx.lineTo(mid(0.25).x, mid(0.25).y);
+    for (const k of [0.36, 0.5]) {
+      const m = mid(k);
+      ctx.moveTo(m.x + nx * H * 0.04, m.y + ny * H * 0.04);
+      ctx.lineTo(m.x - nx * H * 0.04, m.y - ny * H * 0.04);
+    }
+    ctx.stroke();
+    ctx.fillStyle = look.top;
+    ctx.beginPath();
+    ctx.moveTo(t2.x, t2.y);
+    ctx.lineTo(mid(0.9).x - nx * H * 0.04, mid(0.9).y - ny * H * 0.04);
+    ctx.lineTo(t1.x, t1.y);
+    ctx.lineTo(t1.x - nx * H, t1.y - ny * H);
+    ctx.lineTo(t2.x - nx * H, t2.y - ny * H);
+    ctx.closePath();
+    ctx.fill();
   } else {
     // The gi's crossed collar.
-    const chest = { x: (hip.x + shoulder.x * 2) / 3, y: (hip.y + shoulder.y * 2) / 3 };
-    line([shoulder, chest], H * 0.03, look.trim);
+    const v = { x: hip.x + sx_ * 0.45, y: hip.y + sy_ * 0.45 };
+    ctx.strokeStyle = look.trim;
+    ctx.lineWidth = H * 0.028;
+    ctx.beginPath();
+    ctx.moveTo(t3.x + (t2.x - t3.x) * 0.3, t3.y + (t2.y - t3.y) * 0.3);
+    ctx.lineTo(v.x, v.y);
+    ctx.lineTo(t3.x + (t2.x - t3.x) * 0.75, t3.y + (t2.y - t3.y) * 0.75);
+    ctx.stroke();
+    ctx.fillStyle = shade(look.skin, -0.05);
+    ctx.beginPath();
+    ctx.moveTo(t3.x + (t2.x - t3.x) * 0.34, t3.y + (t2.y - t3.y) * 0.34);
+    ctx.lineTo(v.x + (shoulder.x - v.x) * 0.15, v.y + (shoulder.y - v.y) * 0.15);
+    ctx.lineTo(t3.x + (t2.x - t3.x) * 0.7, t3.y + (t2.y - t3.y) * 0.7);
+    ctx.closePath();
+    ctx.fill();
   }
-  // Belt.
-  const belt = { x: hip.x + (shoulder.x - hip.x) * 0.12, y: hip.y + (shoulder.y - hip.y) * 0.12 };
-  line([{ x: belt.x - face * H * 0.1, y: belt.y }, { x: belt.x + face * H * 0.1, y: belt.y }], H * 0.045, look.trim);
-  line([belt, { x: belt.x - face * H * 0.06, y: belt.y + H * 0.1 }], H * 0.025, look.trim);
+  ctx.restore();
+  torso();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  // Belt with a knot and hanging ends.
+  const belt = { x: hip.x + sx_ * 0.1, y: hip.y + sy_ * 0.1 };
+  limb(ctx, { x: belt.x + nx * waist * 1.05, y: belt.y + ny * waist * 1.05 }, { x: belt.x - nx * waist * 1.05, y: belt.y - ny * waist * 1.05 }, H * 0.022, H * 0.022, look.trim, lw * 0.8);
+  const tail = Math.sin(time * 9) * H * 0.01;
+  limb(ctx, belt, { x: belt.x - face * H * 0.05 + tail, y: belt.y + H * 0.1 }, H * 0.014, H * 0.012, look.trim, lw * 0.7);
 
-  line(legF, H * 0.115, look.pants);
-  line([legF[2], down(legF[2], pose.legF[1] + 1.4, H * 0.06)], H * 0.07, "#3a2a20");
+  // Front leg and foot.
+  limb(ctx, legF[0], legF[1], H * 0.064, H * 0.052, look.pants, lw);
+  limb(ctx, legF[1], legF[2], H * 0.052, H * 0.04, shin_, lw);
+  foot(legF[2], pose.legF[1], "#3a2a20");
 
-  // Head and hair.
+  // Neck and head.
+  limb(ctx, shoulder, neck, H * 0.035, H * 0.032, look.skin, lw);
+  blob(ctx, headC, headR, look.skin, lw);
+  // Jaw towards the way they face.
   ctx.fillStyle = look.skin;
   ctx.beginPath();
-  ctx.arc(headC.x, headC.y, headR, 0, Math.PI * 2);
+  ctx.ellipse(headC.x + face * headR * 0.35, headC.y + headR * 0.45, headR * 0.55, headR * 0.42, 0, 0, Math.PI * 2);
   ctx.fill();
   drawHair(ctx, look, headC, headR, face, time, lying);
-  // Eyes and a headband line for the karate look.
   if (!lying) {
-    ctx.fillStyle = "#1a1a1a";
-    ctx.fillRect(headC.x + face * headR * 0.35 - 1.5, headC.y - headR * 0.15, 3, headR * 0.28);
-    if (look.hairStyle === "spiky") line([{ x: headC.x - headR, y: headC.y - headR * 0.45 }, { x: headC.x + headR, y: headC.y - headR * 0.45 }, { x: headC.x - face * headR * 1.6, y: headC.y - headR * 0.2 + Math.sin(time * 10) * 3 }], H * 0.025, look.gloves);
+    const ex = headC.x + face * headR * 0.42;
+    const ey = headC.y - headR * 0.05;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, headR * 0.2, headR * 0.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(ex + face * headR * 0.07, ey, headR * 0.09, 0, Math.PI * 2);
+    ctx.fill();
+    // A fierce brow, and a mouth that opens when they are hit.
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = lw * 1.1;
+    ctx.beginPath();
+    ctx.moveTo(ex - face * headR * 0.3, ey - headR * 0.32);
+    ctx.lineTo(ex + face * headR * 0.28, ey - headR * 0.18);
+    ctx.stroke();
+    ctx.lineWidth = lw * 0.8;
+    ctx.beginPath();
+    if (f.state === "hitstun") ctx.ellipse(headC.x + face * headR * 0.55, headC.y + headR * 0.5, headR * 0.12, headR * 0.16, 0, 0, Math.PI * 2);
+    else {
+      ctx.moveTo(headC.x + face * headR * 0.3, headC.y + headR * 0.55);
+      ctx.lineTo(headC.x + face * headR * 0.75, headC.y + headR * 0.48);
+    }
+    ctx.stroke();
+    if (look.hairStyle === "spiky") {
+      // A headband with flying tails.
+      ctx.strokeStyle = look.gloves;
+      ctx.lineWidth = H * 0.022;
+      ctx.beginPath();
+      ctx.moveTo(headC.x - headR, headC.y - headR * 0.4);
+      ctx.lineTo(headC.x + headR * 0.95, headC.y - headR * 0.52);
+      ctx.moveTo(headC.x - face * headR, headC.y - headR * 0.4);
+      ctx.quadraticCurveTo(headC.x - face * headR * 1.8, headC.y - headR * 0.6 + Math.sin(time * 10) * 4, headC.x - face * headR * 2.3, headC.y - headR * 0.1 + Math.sin(time * 12) * 5);
+      ctx.stroke();
+    }
+    // Ear.
+    ctx.fillStyle = shade(look.skin, -0.1);
+    ctx.beginPath();
+    ctx.ellipse(headC.x - face * headR * 0.15, headC.y + headR * 0.05, headR * 0.14, headR * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  line(armF, H * 0.08, look.bare ? look.skin : look.top);
-  line([armF[1], armF[2]], H * 0.075, look.skin);
-  ctx.fillStyle = look.gloves;
-  ctx.beginPath();
-  ctx.arc(armF[2].x, armF[2].y, H * 0.05, 0, Math.PI * 2);
-  ctx.fill();
+  // Front arm and fist.
+  limb(ctx, armF[0], armF[1], H * 0.047, H * 0.04, sleeve, lw);
+  limb(ctx, armF[1], armF[2], H * 0.04, H * 0.034, look.skin, lw);
+  fist(armF[2], look.gloves);
+
+  // A white flash when freshly hit.
+  if (flash) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.beginPath();
+    ctx.arc(shoulder.x, shoulder.y, H * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Energy effects for specials.
-  if (f.state === "attack" && (f.move === "shock" || f.move === "rising" || f.move === "rush")) {
+  if (f.state === "attack" && (f.move === "shock" || f.move === "rising" || f.move === "rush" || f.move === "cyclone")) {
+    ctx.save();
     ctx.strokeStyle = def.energy;
     ctx.lineWidth = 3;
     ctx.shadowColor = def.energy;
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = 16;
     if (f.move === "shock") {
-      for (let i = 0; i < 7; i += 1) {
-        const a = time * 20 + i * 0.9;
+      for (let i = 0; i < 8; i += 1) {
+        const a = time * 20 + i * 0.8;
         ctx.beginPath();
         let x = shoulder.x;
         let y = shoulder.y;
@@ -246,68 +423,93 @@ export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, pose: Pos
         ctx.stroke();
       }
     } else {
-      ctx.globalAlpha = 0.5;
-      ctx.beginPath();
-      ctx.ellipse(hip.x, hip.y - H * 0.2, H * 0.3, H * 0.55, pose.torso * face, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      // Speed streaks behind the fighter.
+      ctx.globalAlpha = 0.55;
+      for (let i = 0; i < 5; i += 1) {
+        const y = hip.y - H * (0.1 + i * 0.13);
+        ctx.beginPath();
+        ctx.moveTo(hip.x - face * H * 0.25, y);
+        ctx.lineTo(hip.x - face * H * (0.55 + (i % 2) * 0.2), y + (f.move === "rising" ? H * 0.2 : 0));
+        ctx.stroke();
+      }
     }
-    ctx.shadowBlur = 0;
+    ctx.restore();
   }
+}
+
+/** A white whoosh where an attack is landing (drawn over the fighter). */
+export function drawSwing(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, facing: number) {
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const r = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 0.6;
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,0.75)";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(cx - facing * r * 0.4, cy, r, facing > 0 ? -0.9 : Math.PI - 0.9, facing > 0 ? 0.9 : Math.PI + 0.9);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 9;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawHair(ctx: CanvasRenderingContext2D, look: FighterDef["look"], c: V, r: number, face: number, time: number, lying: boolean) {
   ctx.fillStyle = look.hair;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = Math.max(1.2, r * 0.12);
+  ctx.beginPath();
   switch (look.hairStyle) {
     case "spiky":
-      ctx.beginPath();
-      ctx.moveTo(c.x - r * 1.05, c.y - r * 0.1);
-      for (let i = 0; i <= 6; i += 1) {
-        const a = Math.PI + (i / 6) * Math.PI;
-        const out = i % 2 ? 1.05 : 1.55;
-        ctx.lineTo(c.x + Math.cos(a) * r * out - face * r * 0.2, c.y + Math.sin(a) * r * out);
+      ctx.moveTo(c.x - r * 1.05, c.y - r * 0.05);
+      for (let i = 0; i <= 7; i += 1) {
+        const a = Math.PI + (i / 7) * Math.PI;
+        const out = i % 2 ? 1.05 : 1.6;
+        ctx.lineTo(c.x + Math.cos(a) * r * out - face * r * 0.25, c.y + Math.sin(a) * r * out);
       }
       ctx.closePath();
-      ctx.fill();
       break;
     case "ponytail":
-      ctx.beginPath();
-      ctx.arc(c.x, c.y - r * 0.15, r * 1.05, Math.PI, 0);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(c.x - face * r * 1.5, c.y + r * 0.2 + Math.sin(time * 8) * 2, r * 0.9, r * 0.35, face * 0.6, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    case "bun":
-      ctx.beginPath();
-      ctx.arc(c.x, c.y - r * 0.15, r * 1.05, Math.PI, 0);
-      ctx.fill();
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.arc(c.x + side * r * 0.85, c.y - r * 0.75, r * 0.45, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    case "mohawk":
-      ctx.beginPath();
-      ctx.moveTo(c.x - face * r * 0.9, c.y - r * 0.6);
-      ctx.quadraticCurveTo(c.x, c.y - r * 2.1, c.x + face * r * 0.6, c.y - r * 0.8);
+      ctx.arc(c.x, c.y - r * 0.12, r * 1.06, Math.PI * 0.95, Math.PI * 2.05);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(c.x - face * r * 1.55, c.y + r * 0.25 + Math.sin(time * 8) * 2, r * 0.95, r * 0.36, face * 0.6, 0, Math.PI * 2);
+      break;
+    case "bun":
+      ctx.arc(c.x, c.y - r * 0.12, r * 1.06, Math.PI * 0.95, Math.PI * 2.05);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x - r * 0.8, c.y - r * 0.8, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x + r * 0.8, c.y - r * 0.8, r * 0.45, 0, Math.PI * 2);
+      break;
+    case "mohawk":
+      ctx.moveTo(c.x - face * r * 0.9, c.y - r * 0.55);
+      ctx.quadraticCurveTo(c.x - face * r * 0.2, c.y - r * 2.2, c.x + face * r * 0.7, c.y - r * 0.75);
+      ctx.closePath();
       break;
     case "long":
-      ctx.beginPath();
-      ctx.arc(c.x, c.y - r * 0.1, r * 1.1, Math.PI * 0.9, Math.PI * 2.1);
-      ctx.fill();
-      ctx.fillRect(c.x - face * r * 1.1 - (face > 0 ? 0 : r * 0.8), c.y - r * 0.2, r * 0.8, lying ? r : r * 2.2);
+      ctx.arc(c.x, c.y - r * 0.08, r * 1.1, Math.PI * 0.9, Math.PI * 2.1);
+      ctx.lineTo(c.x - face * r * 0.3, c.y + (lying ? r * 0.8 : r * 2.2));
+      ctx.lineTo(c.x - face * r * 1.2, c.y + (lying ? r * 0.8 : r * 2));
+      ctx.closePath();
       break;
     default:
       // Bald: a shine.
-      ctx.fillStyle = "rgba(255,255,255,0.25)";
-      ctx.beginPath();
-      ctx.arc(c.x - face * r * 0.3, c.y - r * 0.45, r * 0.3, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.3)";
+      ctx.ellipse(c.x - face * r * 0.3, c.y - r * 0.5, r * 0.32, r * 0.18, -0.4 * face, 0, Math.PI * 2);
       ctx.fill();
+      return;
   }
+  ctx.fill();
+  ctx.stroke();
 }
 
 export function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, sx: number, sy: number, scale: number, time: number) {
@@ -333,142 +535,310 @@ export function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, sx:
   ctx.shadowBlur = 0;
 }
 
-/** The painted stage behind the fight: sky, scenery, crowd and floor. `pan` moves the scenery with the camera. */
-export function drawStage(ctx: CanvasRenderingContext2D, stage: string, w: number, h: number, floor: number, pan: number, time: number) {
+/** The painted stage behind the fight: sky, scenery in layers, a crowd and the floor. `pan` moves the scenery with the camera. `cheer` (0 to 1) gets the crowd jumping. */
+export function drawStage(ctx: CanvasRenderingContext2D, stage: string, w: number, h: number, floor: number, pan: number, time: number, cheer = 0) {
+  const u = w / 960;
+  const far = -pan * 0.25;
+  const mid = -pan * 0.5;
+  const near = -pan * 0.8;
   const sky = ctx.createLinearGradient(0, 0, 0, floor);
   if (stage === "harbour") {
-    sky.addColorStop(0, "#2a1a4a");
-    sky.addColorStop(0.55, "#d8583a");
-    sky.addColorStop(1, "#ffb347");
+    sky.addColorStop(0, "#1e1440");
+    sky.addColorStop(0.45, "#8a2a5a");
+    sky.addColorStop(0.75, "#e8603a");
+    sky.addColorStop(1, "#ffc05a");
   } else if (stage === "rooftop") {
-    sky.addColorStop(0, "#050a20");
-    sky.addColorStop(1, "#2a3a6a");
+    sky.addColorStop(0, "#04081c");
+    sky.addColorStop(0.7, "#1a2a5a");
+    sky.addColorStop(1, "#3a4a7a");
   } else {
-    sky.addColorStop(0, "#0a0818");
-    sky.addColorStop(1, "#2a1040");
+    sky.addColorStop(0, "#07051a");
+    sky.addColorStop(1, "#2a0e3a");
   }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, floor);
-  const far = -pan * 0.3;
-  const near = -pan * 0.7;
+
   if (stage === "harbour") {
-    // Setting sun, sea, cranes and boats.
-    ctx.fillStyle = "#ffe0a0";
+    // A big setting sun with bands, clouds, the sea and its shimmer.
+    const sunX = w * 0.68 + far;
+    const sunY = floor * 0.6;
+    const glow = ctx.createRadialGradient(sunX, sunY, 10 * u, sunX, sunY, 220 * u);
+    glow.addColorStop(0, "rgba(255,230,150,0.9)");
+    glow.addColorStop(1, "rgba(255,120,60,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, floor);
+    ctx.fillStyle = "#ffe8a8";
     ctx.beginPath();
-    ctx.arc(w * 0.7 + far, floor * 0.62, 60, 0, Math.PI * 2);
+    ctx.arc(sunX, sunY, 64 * u, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#3a2a5a";
-    ctx.fillRect(0, floor * 0.7, w, floor * 0.3);
-    ctx.fillStyle = "rgba(255,200,120,0.35)";
-    for (let i = 0; i < 12; i += 1) ctx.fillRect(w * 0.7 + far - 50 + Math.sin(time + i) * 20, floor * 0.72 + i * 8, 100 - i * 6, 2);
-    ctx.fillStyle = "#1a0e24";
-    for (const x of [80, 420, 980]) {
-      ctx.fillRect(x + near, floor * 0.25, 14, floor * 0.5);
-      ctx.fillRect(x + near - 60, floor * 0.25, 160, 10);
-      ctx.fillRect(x + near + 90, floor * 0.25, 4, 80);
-    }
-    for (const x of [260, 700]) {
+    ctx.fillStyle = "rgba(140,40,80,0.45)";
+    for (let i = 0; i < 4; i += 1) ctx.fillRect(sunX - 70 * u, sunY + (8 + i * 12) * u, 140 * u, 4 * u);
+    ctx.fillStyle = "rgba(255,170,140,0.35)";
+    for (let i = 0; i < 5; i += 1) {
+      const cx = ((i * 260 + time * 8) % (w + 300)) - 150 + far * 0.5;
       ctx.beginPath();
-      ctx.moveTo(x + near, floor * 0.76);
-      ctx.lineTo(x + near + 120, floor * 0.76);
-      ctx.lineTo(x + near + 100, floor * 0.82);
-      ctx.lineTo(x + near + 16, floor * 0.82);
+      ctx.ellipse(cx, floor * (0.18 + (i % 3) * 0.08), 110 * u, 14 * u, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillRect(x + near + 50, floor * 0.6, 4, floor * 0.16);
+    }
+    const sea = ctx.createLinearGradient(0, floor * 0.68, 0, floor);
+    sea.addColorStop(0, "#5a2a5a");
+    sea.addColorStop(1, "#2a1434");
+    ctx.fillStyle = sea;
+    ctx.fillRect(0, floor * 0.68, w, floor * 0.32);
+    for (let i = 0; i < 16; i += 1) {
+      ctx.fillStyle = `rgba(255,200,120,${0.45 - i * 0.025})`;
+      const wob = Math.sin(time * 2 + i) * 14 * u;
+      ctx.fillRect(sunX - (60 - i * 3) * u + wob, floor * 0.7 + i * 7 * u, (120 - i * 6) * u, 2 * u);
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 1.5 * u;
+    for (let r = 0; r < 6; r += 1) {
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 20 * u) ctx.lineTo(x, floor * 0.72 + r * 10 * u + Math.sin(x * 0.02 + time * 2 + r) * 2 * u);
+      ctx.stroke();
+    }
+    // Cranes, a lighthouse, and boats bobbing.
+    ctx.fillStyle = "#1a0c22";
+    for (const x of [60, 420, 1040]) {
+      const bx = x * u + mid;
+      ctx.fillRect(bx, floor * 0.22, 14 * u, floor * 0.5);
+      ctx.fillRect(bx - 70 * u, floor * 0.22, 180 * u, 10 * u);
+      ctx.fillRect(bx + 100 * u, floor * 0.22, 3 * u, 70 * u + Math.sin(time + x) * 8 * u);
+      ctx.beginPath();
+      ctx.moveTo(bx, floor * 0.22);
+      ctx.lineTo(bx + 7 * u, floor * 0.1);
+      ctx.lineTo(bx + 14 * u, floor * 0.22);
+      ctx.fill();
+    }
+    const lx = 760 * u + mid;
+    ctx.fillRect(lx, floor * 0.4, 18 * u, floor * 0.3);
+    ctx.fillStyle = Math.sin(time * 3) > 0 ? "#fff2a0" : "#8a6a40";
+    ctx.fillRect(lx - 2 * u, floor * 0.36, 22 * u, 14 * u);
+    ctx.fillStyle = "#1a0c22";
+    for (const x of [230, 640, 900]) {
+      const bx = x * u + mid;
+      const bob = Math.sin(time * 1.5 + x) * 3 * u;
+      ctx.beginPath();
+      ctx.moveTo(bx, floor * 0.76 + bob);
+      ctx.lineTo(bx + 130 * u, floor * 0.76 + bob);
+      ctx.lineTo(bx + 108 * u, floor * 0.83 + bob);
+      ctx.lineTo(bx + 18 * u, floor * 0.83 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(bx + 60 * u, floor * 0.56 + bob, 4 * u, floor * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(bx + 64 * u, floor * 0.57 + bob);
+      ctx.lineTo(bx + 110 * u, floor * 0.73 + bob);
+      ctx.lineTo(bx + 64 * u, floor * 0.73 + bob);
+      ctx.fill();
+    }
+    // Gulls.
+    ctx.strokeStyle = "#2a1020";
+    ctx.lineWidth = 2 * u;
+    for (let i = 0; i < 3; i += 1) {
+      const gx = ((time * 30 + i * 300) % (w + 100)) - 50;
+      const gy = floor * (0.2 + i * 0.07) + Math.sin(time * 2 + i) * 6 * u;
+      const flap = Math.sin(time * 8 + i) * 4 * u;
+      ctx.beginPath();
+      ctx.moveTo(gx - 10 * u, gy - flap);
+      ctx.quadraticCurveTo(gx - 4 * u, gy - 6 * u, gx, gy);
+      ctx.quadraticCurveTo(gx + 4 * u, gy - 6 * u, gx + 10 * u, gy - flap);
+      ctx.stroke();
     }
   } else if (stage === "rooftop") {
+    // Moon, stars, layered temple roofs with swaying lanterns, drifting blossom.
+    for (let i = 0; i < 90; i += 1) {
+      const a = 0.4 + 0.6 * Math.abs(Math.sin(time * 1.5 + i * 1.7));
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.fillRect(((i * 97) % w), ((i * 53) % (floor * 0.6)), 2 * u, 2 * u);
+    }
+    const mx = w * 0.2 + far;
+    const mg = ctx.createRadialGradient(mx, floor * 0.22, 30 * u, mx, floor * 0.22, 160 * u);
+    mg.addColorStop(0, "rgba(220,230,255,0.35)");
+    mg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = mg;
+    ctx.fillRect(0, 0, w, floor);
     ctx.fillStyle = "#f4ecd0";
     ctx.beginPath();
-    ctx.arc(w * 0.22 + far, floor * 0.25, 40, 0, Math.PI * 2);
+    ctx.arc(mx, floor * 0.22, 44 * u, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    for (let i = 0; i < 60; i += 1) ctx.fillRect((i * 97) % w, (i * 53) % (floor * 0.6), 2, 2);
-    // Layered temple roofs with lanterns.
-    for (const [x, y, s] of [[120, 0.62, 1], [520, 0.55, 1.3], [900, 0.64, 0.9]] as Array<[number, number, number]>) {
-      const bx = x + near;
-      ctx.fillStyle = "#140c1e";
-      ctx.fillRect(bx - 40 * s, floor * y, 80 * s, floor);
+    ctx.fillStyle = "rgba(180,170,140,0.5)";
+    ctx.beginPath();
+    ctx.arc(mx - 12 * u, floor * 0.2, 9 * u, 0, Math.PI * 2);
+    ctx.arc(mx + 14 * u, floor * 0.26, 6 * u, 0, Math.PI * 2);
+    ctx.fill();
+    // Far city lights.
+    ctx.fillStyle = "#0c1230";
+    for (let i = 0; i < 14; i += 1) ctx.fillRect(i * 80 * u + far * 0.8 - 40 * u, floor * (0.55 + ((i * 17) % 10) / 100), 70 * u, floor);
+    ctx.fillStyle = "rgba(255,220,140,0.6)";
+    for (let i = 0; i < 80; i += 1) ctx.fillRect(((i * 53) % (w + 80)) + far * 0.8 - 40 * u, floor * (0.62 + ((i * 13) % 30) / 100), 3 * u, 4 * u);
+    for (const [x, y, sc] of [[130, 0.6, 1], [520, 0.52, 1.35], [880, 0.62, 0.95]] as Array<[number, number, number]>) {
+      const bx = x * u + mid;
+      const s = sc * u;
+      ctx.fillStyle = "#120a1e";
+      ctx.fillRect(bx - 44 * s, floor * y, 88 * s, floor);
       for (let k = 0; k < 3; k += 1) {
+        const ry = floor * y - k * 42 * s;
         ctx.beginPath();
-        ctx.moveTo(bx - (80 - k * 18) * s, floor * y - k * 40 * s);
-        ctx.quadraticCurveTo(bx, floor * y - (k * 40 + 30) * s, bx + (80 - k * 18) * s, floor * y - k * 40 * s);
-        ctx.lineTo(bx + (60 - k * 18) * s, floor * y - k * 40 * s - 8);
-        ctx.lineTo(bx - (60 - k * 18) * s, floor * y - k * 40 * s - 8);
+        ctx.moveTo(bx - (90 - k * 20) * s, ry);
+        ctx.quadraticCurveTo(bx, ry - 34 * s, bx + (90 - k * 20) * s, ry);
+        ctx.lineTo(bx + (66 - k * 20) * s, ry - 9 * s);
+        ctx.lineTo(bx - (66 - k * 20) * s, ry - 9 * s);
         ctx.fill();
+        ctx.fillStyle = "rgba(255,200,120,0.5)";
+        ctx.fillRect(bx - 20 * s, ry + 6 * s, 10 * s, 14 * s);
+        ctx.fillRect(bx + 10 * s, ry + 6 * s, 10 * s, 14 * s);
+        ctx.fillStyle = "#120a1e";
       }
-      ctx.fillStyle = "#ff5a3a";
-      ctx.shadowColor = "#ff5a3a";
-      ctx.shadowBlur = 16;
+      for (const side of [-1, 1]) {
+        const sway = Math.sin(time * 2 + x + side) * 0.15;
+        const ax = bx + side * 62 * s;
+        const ay = floor * y + 4 * s;
+        const lx = ax + Math.sin(sway) * 22 * s;
+        const ly = ay + Math.cos(sway) * 22 * s;
+        ctx.strokeStyle = "#2a1a1a";
+        ctx.lineWidth = 1.5 * u;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(lx, ly);
+        ctx.stroke();
+        ctx.fillStyle = "#ff5a3a";
+        ctx.shadowColor = "#ff7a3a";
+        ctx.shadowBlur = 22 * u;
+        ctx.beginPath();
+        ctx.ellipse(lx, ly + 10 * s, 9 * s, 13 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#120a1e";
+      }
+    }
+    ctx.fillStyle = "rgba(255,180,200,0.8)";
+    for (let i = 0; i < 24; i += 1) {
+      const px = ((i * 137 + time * 40) % (w + 40)) - 20;
+      const py = ((i * 71 + time * 30) % floor);
       ctx.beginPath();
-      ctx.ellipse(bx - 60 * s, floor * y + 14 + Math.sin(time * 2 + x) * 3, 8, 11, 0, 0, Math.PI * 2);
-      ctx.ellipse(bx + 60 * s, floor * y + 14 + Math.sin(time * 2 + x + 1) * 3, 8, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(px + Math.sin(time * 2 + i) * 8 * u, py, 3 * u, 2 * u, time + i, 0, Math.PI * 2);
       ctx.fill();
-      ctx.shadowBlur = 0;
     }
   } else {
-    // Neon street: buildings with lit windows and glowing signs.
-    for (let i = 0; i < 9; i += 1) {
-      const bx = i * 150 + far - 60;
+    // Neon street at night in the rain.
+    for (let i = 0; i < 10; i += 1) {
+      const bx = i * 140 * u + far - 60 * u;
       const bh = floor * (0.5 + ((i * 37) % 30) / 100);
-      ctx.fillStyle = i % 2 ? "#140c2a" : "#1c1236";
-      ctx.fillRect(bx, floor - bh, 130, bh);
-      for (let wy = floor - bh + 16; wy < floor - 20; wy += 22) {
-        for (let wx = bx + 12; wx < bx + 118; wx += 20) {
-          ctx.fillStyle = (wx * 7 + wy * 3) % 5 < 2 ? "#ffd880" : "#2a2050";
-          ctx.fillRect(wx, wy, 10, 12);
+      ctx.fillStyle = i % 2 ? "#120a26" : "#1a1034";
+      ctx.fillRect(bx, floor - bh, 124 * u, bh);
+      for (let wy = floor - bh + 16 * u; wy < floor - 20 * u; wy += 22 * u) {
+        for (let wx = bx + 12 * u; wx < bx + 112 * u; wx += 20 * u) {
+          const on = (Math.floor(wx / u) * 7 + Math.floor(wy / u) * 3) % 5 < 2;
+          ctx.fillStyle = on ? "#ffd880" : "#261c48";
+          ctx.fillRect(wx, wy, 10 * u, 12 * u);
         }
       }
     }
-    const signs: Array<[number, string, string]> = [[160, "#ff3bd0", "NOODLES"], [560, "#35f2ff", "ARCADE"], [920, "#ffe23f", "HOTEL"]];
-    ctx.font = "700 26px Fredoka, sans-serif";
+    const signs: Array<[number, string, string]> = [[150, "#ff3bd0", "NOODLES"], [470, "#35f2ff", "ARCADE"], [800, "#ffe23f", "HOTEL"], [1080, "#7dff5a", "KARAOKE"]];
+    ctx.font = `700 ${26 * u}px Fredoka, sans-serif`;
     ctx.textAlign = "center";
     for (const [x, colour, text] of signs) {
-      const flicker = Math.sin(time * 13 + x) > -0.9 ? 1 : 0.3;
+      const flicker = Math.sin(time * 13 + x) > -0.92 ? 1 : 0.25;
       ctx.globalAlpha = flicker;
       ctx.shadowColor = colour;
-      ctx.shadowBlur = 20;
+      ctx.shadowBlur = 24 * u;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 3 * u;
+      ctx.strokeRect(x * u + mid - 70 * u, floor * 0.33, 140 * u, 44 * u);
       ctx.fillStyle = colour;
-      ctx.fillText(text, x + near, floor * 0.42);
+      ctx.fillText(text, x * u + mid, floor * 0.33 + 31 * u);
       ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     }
+    // Steam from a vent.
+    ctx.fillStyle = "rgba(200,200,230,0.08)";
+    for (let i = 0; i < 6; i += 1) {
+      const t = (time * 0.6 + i / 6) % 1;
+      ctx.beginPath();
+      ctx.arc(700 * u + mid + Math.sin(t * 6) * 10 * u, floor - t * floor * 0.5, (20 + t * 40) * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
-  // The crowd: silhouettes bobbing along the back of the floor.
-  ctx.fillStyle = stage === "harbour" ? "#2a1424" : stage === "rooftop" ? "#0a0614" : "#0e0820";
-  for (let i = 0; i < 26; i += 1) {
-    const x = i * 46 + near * 0.9 - 40;
-    const bob = Math.abs(Math.sin(time * (3 + (i % 4)) + i)) * 6;
-    const tall = 46 + ((i * 13) % 18);
+
+  // The crowd: colourful people bobbing (and jumping when someone is knocked out).
+  const crowdColours = stage === "harbour" ? ["#3a1a30", "#4a2030", "#2a1a3a"] : stage === "rooftop" ? ["#140a24", "#1a1030", "#0e0a1c"] : ["#1a0e30", "#221040", "#140a28"];
+  const shirts = ["#c8262e", "#2f6fd8", "#e8a020", "#3ac86a", "#b03ad8", "#e8e8e8"];
+  for (let i = 0; i < 28; i += 1) {
+    const x = i * 44 * u + near * 0.9 - 40 * u;
+    const speed = 3 + (i % 4);
+    const bob = Math.abs(Math.sin(time * speed + i)) * (5 + cheer * 14) * u;
+    const tall = (44 + ((i * 13) % 18)) * u;
+    const body = floor - tall - bob;
+    ctx.fillStyle = crowdColours[i % 3];
     ctx.beginPath();
-    ctx.arc(x, floor - tall - bob, 11, 0, Math.PI * 2);
+    ctx.arc(x, body, 11 * u, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillRect(x - 15, floor - tall + 8 - bob, 30, tall);
-    if (i % 3 === 0) ctx.fillRect(x + 8, floor - tall - 22 - bob, 6, 22);
+    ctx.fillStyle = shade(shirts[i % shirts.length], -0.55);
+    ctx.beginPath();
+    ctx.roundRect(x - 15 * u, body + 9 * u, 30 * u, tall, 6 * u);
+    ctx.fill();
+    if (i % 3 === 0 || cheer > 0.3) {
+      ctx.strokeStyle = crowdColours[i % 3];
+      ctx.lineWidth = 6 * u;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x + 10 * u, body + 14 * u);
+      ctx.lineTo(x + 16 * u + Math.sin(time * 6 + i) * 4 * u, body - 14 * u);
+      ctx.stroke();
+    }
   }
-  // The floor: planks, stone or wet tarmac.
+
+  // The floor: dock planks, roof tiles, or wet tarmac.
   const ground = ctx.createLinearGradient(0, floor, 0, h);
-  ground.addColorStop(0, stage === "harbour" ? "#7a5a3a" : stage === "rooftop" ? "#4a4a5a" : "#2a2438");
-  ground.addColorStop(1, stage === "harbour" ? "#3a2818" : stage === "rooftop" ? "#1a1a24" : "#0a0810");
+  ground.addColorStop(0, stage === "harbour" ? "#8a6240" : stage === "rooftop" ? "#4a4a62" : "#1e1a2e");
+  ground.addColorStop(1, stage === "harbour" ? "#3a2614" : stage === "rooftop" ? "#16161f" : "#07060c");
   ctx.fillStyle = ground;
   ctx.fillRect(0, floor, w, h - floor);
-  ctx.strokeStyle = "rgba(0,0,0,0.25)";
-  ctx.lineWidth = 2;
-  for (let i = -6; i < 20; i += 1) {
-    const x = i * 90 + near * 1.4;
+  ctx.strokeStyle = "rgba(0,0,0,0.3)";
+  ctx.lineWidth = 2 * u;
+  for (let i = -8; i < 22; i += 1) {
+    const x = i * 80 * u + near * 1.4;
     ctx.beginPath();
     ctx.moveTo(x, floor);
-    ctx.lineTo(x + (x - w / 2) * 0.8, h);
+    ctx.lineTo(x + (x - w / 2) * 0.9, h);
     ctx.stroke();
   }
-  if (stage === "street") {
-    // Neon reflections in puddles.
-    ctx.globalAlpha = 0.25;
-    ctx.fillStyle = "#ff3bd0";
-    ctx.fillRect(120 + near, floor + 30, 90, 6);
-    ctx.fillStyle = "#35f2ff";
-    ctx.fillRect(520 + near, floor + 50, 110, 6);
-    ctx.globalAlpha = 1;
+  for (let r = 1; r < 5; r += 1) {
+    const y = floor + (h - floor) * (r / 5) ** 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
   }
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.fillRect(0, floor, w, 3 * u);
+  if (stage === "street") {
+    // Neon reflections in puddles, and rain.
+    ctx.globalAlpha = 0.3;
+    for (const [x, colour] of [[150, "#ff3bd0"], [470, "#35f2ff"], [800, "#ffe23f"]] as Array<[number, string]>) {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x * u + near - 60 * u, floor + 24 * u, 120 * u, 5 * u);
+      ctx.fillRect(x * u + near - 40 * u, floor + 40 * u, 80 * u, 3 * u);
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(180,200,255,0.25)";
+    ctx.lineWidth = 1.2 * u;
+    ctx.beginPath();
+    for (let i = 0; i < 90; i += 1) {
+      const rx = (i * 113 + time * 60) % w;
+      const ry = (i * 71 + time * 900) % h;
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 4 * u, ry + 16 * u);
+    }
+    ctx.stroke();
+  }
+  // A soft vignette.
+  const v = ctx.createRadialGradient(w / 2, h * 0.55, h * 0.3, w / 2, h * 0.55, w * 0.7);
+  v.addColorStop(0, "rgba(0,0,0,0)");
+  v.addColorStop(1, "rgba(0,0,0,0.45)");
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, w, h);
 }
 
 function shade(hex: string, amount: number): string {

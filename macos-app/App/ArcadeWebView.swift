@@ -109,6 +109,8 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
             selfTest = test
         }
 
+        ArcadeNavigator.shared.webView = webView
+        ArcadeNavigator.shared.pageReady = false
         webView.load(URLRequest(url: Self.startURL))
         return webView
     }
@@ -140,6 +142,9 @@ final class ArcadeController: NSObject, WKNavigationDelegate {
         // without the player having to click first.
         webView.window?.makeFirstResponder(webView)
         selfTest?.pageDidLoad(in: webView)
+        // A game picked from the menu bar icon while the window was closed.
+        ArcadeNavigator.shared.pageReady = true
+        ArcadeNavigator.shared.goToPendingRoute()
     }
 
     func webView(

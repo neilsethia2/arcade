@@ -18,12 +18,19 @@ struct SafariArcadeApp: App {
                 .frame(minWidth: 940, minHeight: 640)
         }
         .defaultSize(width: 1200, height: 800)
+
+        // The controller icon in the menu bar along the top of the screen.
+        MenuBarExtra("Safari Arcade", systemImage: "gamecontroller.fill") {
+            ArcadeMenu()
+        }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Closing the window quits the app, as people expect from a game.
+    /// Closing the window keeps the app running in the menu bar (the icon
+    /// at the top of the screen), so the arcade is one click away. Quit from
+    /// that icon, or with Command-Q.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        false
     }
 }

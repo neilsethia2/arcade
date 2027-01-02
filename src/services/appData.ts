@@ -335,6 +335,9 @@ export function suspendGame(data: AppData, profileId: string, game: GameId, snap
   });
 }
 
+/** How many numbers one game may keep for a player (level stars, best times, settings). */
+export const MAX_SAVED_VALUES = 240;
+
 /** The largest a game's saved creations may be, so one player's designs can't fill the storage. */
 export const CREATIONS_LIMIT = 200_000;
 
@@ -454,7 +457,8 @@ function sanitizeProfileData(raw: unknown): ProfileData {
       }
       if (isRecord(stored.saved)) {
         const saved: Record<string, number> = {};
-        for (const [key, value] of Object.entries(stored.saved).slice(0, 20)) {
+        // Room for every level's stars and best time in Fireball and Water Girl (50 levels x 2), with spare.
+        for (const [key, value] of Object.entries(stored.saved).slice(0, MAX_SAVED_VALUES)) {
           if (typeof value === "number" && Number.isFinite(value)) saved[key] = value;
         }
         if (Object.keys(saved).length > 0) stats.saved = saved;

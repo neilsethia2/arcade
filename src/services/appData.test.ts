@@ -17,6 +17,7 @@ import {
   renameProfile,
   resetScores,
   sanitizeAppData,
+  saveGameValue,
   saveCreations,
   setSkin,
   skinFor,
@@ -206,6 +207,17 @@ describe("loading saved data", () => {
     data = toggleFavourite(data, "p2", "snake");
     data = updateSettings(data, "p2", { theme: "dark" });
     expect(sanitizeAppData(JSON.parse(JSON.stringify(data)))).toEqual(data);
+  });
+
+  it("keeps every level's stars and time for a 50-level game after a restart", () => {
+    let data = twoPlayers();
+    for (let i = 0; i < 50; i += 1) {
+      data = saveGameValue(data, "p1", "ember", `lv${i}`, 3);
+      data = saveGameValue(data, "p1", "ember", `lt${i}`, 40 + i);
+    }
+    const loaded = sanitizeAppData(JSON.parse(JSON.stringify(data)));
+    expect(Object.keys(gameStats(loaded, "p1", "ember").saved ?? {})).toHaveLength(100);
+    expect(gameStats(loaded, "p1", "ember").saved?.lt49).toBe(89);
   });
 
   it("starts empty when there is nothing saved or the file is nonsense", () => {

@@ -21,13 +21,46 @@ export const START_TIME = 60;
 export const MAX_SPEED = 34;
 export const GRAVITY = 26;
 export const WAITING = 12;
+/** Cars on the streets and people on the pavements: enough that the city feels busy. */
+export const TRAFFIC = 110;
+export const WALKERS = 70;
 const WHEELBASE = 2.7;
 const CAR_CIRCLE = 1.15;
 const CAR_OFFSET = 1.3;
 
-export type BlockKind = "city" | "park" | "plaza";
-export type RoofKind = "flat" | "tank" | "spire" | "garden" | "dome";
-export type TrafficKind = "sedan" | "hatch" | "van" | "bus";
+export type BlockKind = "city" | "park" | "plaza" | "houses" | "parking";
+export type RoofKind = "flat" | "tank" | "spire" | "garden" | "dome" | "pitched";
+export type BuildingStyle = "tower" | "office" | "shop" | "house" | "landmark";
+export type TrafficKind = "sedan" | "hatch" | "van" | "bus" | "suv" | "pickup" | "sports";
+export type CabKind = "taxi" | "sports" | "suv" | "hatch";
+
+/** The cabs you can choose from. Speed is in tiles a second; grip is how hard the tyres hold. */
+export interface CabChoice {
+  id: string;
+  name: string;
+  kind: CabKind;
+  colour: string;
+  speed: number;
+  accel: number;
+  grip: number;
+  blurb: string;
+}
+
+export const CABS: CabChoice[] = [
+  { id: "classic", name: "Classic Cab", kind: "taxi", colour: "#f5c400", speed: 34, accel: 24, grip: 11, blurb: "The all-rounder." },
+  { id: "sports", name: "Sports Cab", kind: "sports", colour: "#ff6a1a", speed: 40, accel: 29, grip: 8.5, blurb: "Fastest, but it slides." },
+  { id: "big", name: "Big Cab", kind: "suv", colour: "#2a2a30", speed: 31, accel: 20, grip: 13, blurb: "Grips hard, barges traffic." },
+  { id: "electric", name: "Electric Cab", kind: "hatch", colour: "#3ac8a0", speed: 33, accel: 34, grip: 11.5, blurb: "Instant pickup." },
+];
+
+export type TimeChoice = "auto" | "day" | "sunset" | "night";
+export type WeatherChoice = "auto" | "clear" | "rain";
+
+export interface GameOptions {
+  cab?: CabChoice;
+  time?: TimeChoice;
+  weather?: WeatherChoice;
+}
 
 export interface Rect {
   x0: number;
@@ -40,7 +73,36 @@ export interface Building extends Rect {
   height: number;
   colour: string;
   roof: RoofKind;
+  style: BuildingStyle;
   landmark?: number;
+}
+
+export interface Parked {
+  x: number;
+  z: number;
+  heading: number;
+  kind: TrafficKind;
+  colour: string;
+}
+
+/** Someone walking round a block's pavement; they jump out of the way of the taxi. */
+export interface Walker {
+  id: number;
+  block: number;
+  /** Position round the block: 0-1 north side, 1-2 east, 2-3 south, 3-4 west. */
+  s: number;
+  dir: 1 | -1;
+  speed: number;
+  x: number;
+  z: number;
+  facing: number;
+  dodge: number;
+  dodgeX: number;
+  dodgeZ: number;
+  shirt: string;
+  skin: string;
+  hair: string;
+  pants: string;
 }
 
 export interface Circle {
@@ -56,6 +118,7 @@ export interface Block {
   buildings: Building[];
   trees: Array<Circle & { size: number }>;
   fountain?: Circle;
+  parked: Parked[];
 }
 
 export interface Landmark {
@@ -158,6 +221,12 @@ export type CabEvent =
   | { kind: "over" };
 
 export interface CabState {
+  cab: CabChoice;
+  /** Time of day, 0 to 1 (0 midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset), and whether it moves on. */
+  dayTime: number;
+  dayMoves: boolean;
+  rain: boolean;
+  walkers: Walker[];
   blocks: Block[];
   landmarks: Landmark[];
   ramps: Ramp[];
@@ -206,6 +275,8 @@ export const LANDMARK_NAMES = [
 ];
 
 const LANDMARK_COLOURS = ["#e84a3c", "#3aa0e8", "#f2b233", "#46b96a", "#a45ad8", "#ff7a3a", "#2cc4b8", "#e85aa0", "#6a7ae8", "#c8a070"];
+const GLASS = ["#7a9ab8", "#8aa8c0", "#6a88a8", "#9ab4c8", "#5a7a98", "#a8bcc8"];
+const HOUSES = ["#e8d8c0", "#d8c0a0", "#c8d0c8", "#e0c8b0", "#b8c8d8", "#e8e0c8", "#d0a890"];
 const FACADES = ["#c9b8a0", "#a8b4c0", "#d8cdb8", "#8e9aa8", "#b89a80", "#c0c8cc", "#9aa890", "#d4b090", "#7a8898", "#e0d8c8", "#a08878", "#bfc6b0"];
 const TRAFFIC_COLOURS = ["#c8ccd0", "#2a2e34", "#f4f4f2", "#b02a2a", "#2a4ea0", "#3a6a4a", "#8a8e94", "#d87a2a", "#5a2a6a", "#e8d8b0"];
 const SHIRTS = ["#e84a3c", "#3a7ae8", "#46b96a", "#f2b233", "#a45ad8", "#ffffff", "#2a2a2a", "#ff7a9a", "#2cc4b8"];
@@ -246,20 +317,25 @@ function buildCity(random: () => number) {
   const centre = CITY / 2;
   for (let i = 0; i < GRID; i += 1) {
     for (let j = 0; j < GRID; j += 1) {
+      const cx = (i + 0.5) * BLOCK;
+      const cz = (j + 0.5) * BLOCK;
+      const distance = Math.hypot(cx - centre, cz - centre) / CITY;
       const roll = random();
-      const kind: BlockKind = roll < 0.11 ? "park" : roll < 0.18 ? "plaza" : "city";
-      blocks.push({ i, j, kind, buildings: [], trees: [] });
+      // Downtown in the middle, offices and shops round it, houses at the edges; parks and plazas anywhere.
+      const kind: BlockKind = roll < 0.1 ? "park" : roll < 0.16 ? "plaza" : distance > 0.4 && roll < 0.75 ? "houses" : "city";
+      blocks.push({ i, j, kind, buildings: [], trees: [], parked: [] });
     }
   }
-  // At least two parks and one plaza.
   const cityBlocks = () => blocks.filter((b) => b.kind === "city");
   while (blocks.filter((b) => b.kind === "park").length < 2) pick(cityBlocks(), random).kind = "park";
   if (!blocks.some((b) => b.kind === "plaza")) pick(cityBlocks(), random).kind = "plaza";
+  for (let n = 0; n < 2; n += 1) pick(cityBlocks(), random).kind = "parking";
 
   for (const block of blocks) {
     const inner = innerRect(block.i, block.j);
     const cx = (inner.x0 + inner.x1) / 2;
     const cz = (inner.z0 + inner.z1) / 2;
+    const distance = Math.hypot(cx - centre, cz - centre);
     if (block.kind === "park") {
       for (let tries = 0; tries < 80 && block.trees.length < 14; tries += 1) {
         const x = inner.x0 + 2 + random() * (inner.x1 - inner.x0 - 4);
@@ -272,14 +348,43 @@ function buildCity(random: () => number) {
       block.fountain = { x: cx, z: cz, r: 5 };
       continue;
     }
-    // Downtown (the middle) is taller.
-    const distance = Math.hypot(cx - centre, cz - centre);
-    const tall = Math.exp(-(distance * distance) / (2 * (CITY * 0.27) ** 2));
+    if (block.kind === "parking") {
+      // Two rows of parked cars with a lane between them.
+      for (const row of [inner.z0 + 4, inner.z1 - 4]) {
+        for (let x = inner.x0 + 3; x < inner.x1 - 2; x += 3.2) {
+          if (random() < 0.25) continue;
+          block.parked.push({ x, z: row, heading: row < cz ? 0 : Math.PI, kind: pick(["sedan", "hatch", "suv", "pickup", "van"] as TrafficKind[], random), colour: pick(TRAFFIC_COLOURS, random) });
+        }
+      }
+      continue;
+    }
+    if (block.kind === "houses") {
+      // Detached houses with gardens round them.
+      const size = (inner.x1 - inner.x0 - 6) / 2;
+      for (const [qx, qz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        if (random() < 0.12) continue;
+        const x0 = inner.x0 + 2 + qx * (size + 2) + random() * 2;
+        const z0 = inner.z0 + 2 + qz * (size + 2) + random() * 2;
+        const w = size * (0.6 + random() * 0.25);
+        const d = size * (0.55 + random() * 0.25);
+        block.buildings.push({ x0, z0, x1: x0 + w, z1: z0 + d, height: 4.5 + random() * 3.5, colour: pick(HOUSES, random), roof: "pitched", style: "house" });
+      }
+      for (let tries = 0; tries < 30 && block.trees.length < 4; tries += 1) {
+        const x = inner.x0 + 1.5 + random() * (inner.x1 - inner.x0 - 3);
+        const z = inner.z0 + 1.5 + random() * (inner.z1 - inner.z0 - 3);
+        const clear = block.buildings.every((b) => x < b.x0 - 2 || x > b.x1 + 2 || z < b.z0 - 2 || z > b.z1 + 2) && block.trees.every((t) => Math.hypot(t.x - x, t.z - z) > 5);
+        if (clear) block.trees.push({ x, z, r: 0.7, size: 0.6 + random() * 0.35 });
+      }
+      continue;
+    }
+    const tall = Math.exp(-(distance * distance) / (2 * (CITY * 0.22) ** 2));
+    const downtown = distance < CITY * 0.22;
     const lots = splitLots(inner, random);
     for (const lot of lots) {
-      const height = 8 + tall * 48 * (0.55 + random() * 0.7) + random() * 8;
-      const roof: RoofKind = height > 40 && random() < 0.4 ? "spire" : random() < 0.3 ? "tank" : random() < 0.15 ? "garden" : "flat";
-      block.buildings.push({ ...lot, height, colour: pick(FACADES, random), roof });
+      const height = downtown ? 30 + tall * 50 * (0.6 + random() * 0.6) : 9 + tall * 26 * (0.55 + random() * 0.7) + random() * 6;
+      const style: BuildingStyle = downtown ? (random() < 0.75 ? "tower" : "office") : random() < 0.45 ? "shop" : "office";
+      const roof: RoofKind = style === "tower" && random() < 0.45 ? "spire" : random() < 0.3 ? "tank" : random() < 0.15 ? "garden" : "flat";
+      block.buildings.push({ ...lot, height: style === "shop" ? Math.min(height, 16) : height, colour: pick(style === "tower" ? GLASS : FACADES, random), roof, style });
     }
   }
   return blocks;
@@ -321,7 +426,7 @@ function splitLots(r: Rect, random: () => number): Rect[] {
 
 function placeLandmarks(blocks: Block[], random: () => number): Landmark[] {
   const names = [...LANDMARK_NAMES].sort(() => random() - 0.5).slice(0, 10);
-  const candidates = blocks.filter((b) => b.kind === "city").sort(() => random() - 0.5);
+  const candidates = blocks.filter((b) => b.kind === "city" || b.kind === "houses").sort(() => random() - 0.5);
   const chosen: Block[] = [];
   // Spread them out: no two landmarks in neighbouring blocks if it can be helped.
   for (const block of candidates) {
@@ -336,7 +441,10 @@ function placeLandmarks(blocks: Block[], random: () => number): Landmark[] {
     // The landmark takes the whole block as one building.
     const inner = innerRect(block.i, block.j);
     const height = 14 + random() * 22;
-    block.buildings = [{ ...inner, height, colour: LANDMARK_COLOURS[index % LANDMARK_COLOURS.length], roof: random() < 0.5 ? "dome" : "flat", landmark: index }];
+    block.kind = "city";
+    block.parked = [];
+    block.trees = [];
+    block.buildings = [{ ...inner, height, colour: LANDMARK_COLOURS[index % LANDMARK_COLOURS.length], roof: random() < 0.5 ? "dome" : "flat", style: "landmark", landmark: index }];
     const side = Math.floor(random() * 4);
     const spot = pavementPoint(block.i, block.j, side, 0.5, WALK / 2);
     return { name: names[index], colour: LANDMARK_COLOURS[index % LANDMARK_COLOURS.length], block: { i: block.i, j: block.j }, spot: { x: spot.x, z: spot.z }, facing: spot.facing };
@@ -378,6 +486,9 @@ function indexSolids(blocks: Block[], lamps: Circle[]) {
     entry.rects.push(...block.buildings);
     entry.circles.push(...block.trees);
     if (block.fountain) entry.circles.push(block.fountain);
+    for (const car of block.parked) {
+      for (const offset of [-1.2, 1.2]) entry.circles.push({ x: car.x + Math.sin(car.heading) * offset, z: car.z + Math.cos(car.heading) * offset, r: 1.05 });
+    }
   }
   for (const lamp of lamps) cell(lamp.x, lamp.z).circles.push(lamp);
   return solids;
@@ -410,7 +521,7 @@ function newTraffic(id: number, random: () => number): Traffic {
   const heading = Math.atan2(dx, dz);
   const lane = ROAD / 4;
   const roll = random();
-  const kind: TrafficKind = roll < 0.45 ? "sedan" : roll < 0.75 ? "hatch" : roll < 0.92 ? "van" : "bus";
+  const kind: TrafficKind = roll < 0.3 ? "sedan" : roll < 0.5 ? "hatch" : roll < 0.62 ? "suv" : roll < 0.72 ? "pickup" : roll < 0.8 ? "sports" : roll < 0.92 ? "van" : "bus";
   const cruise = kind === "bus" ? 9 : 10 + random() * 5;
   return {
     id,
@@ -430,14 +541,47 @@ function newTraffic(id: number, random: () => number): Traffic {
 }
 
 export function trafficRadius(kind: TrafficKind): number {
-  return kind === "bus" ? 2.6 : kind === "van" ? 2.2 : 1.9;
+  return kind === "bus" ? 2.6 : kind === "van" || kind === "pickup" || kind === "suv" ? 2.2 : 1.9;
 }
 
-export function newGame(random: () => number = Math.random): CabState {
+const SHIRTS_ALL = ["#e84a3c", "#3a7ae8", "#46b96a", "#f2b233", "#a45ad8", "#ffffff", "#2a2a2a", "#ff7a9a", "#2cc4b8", "#8a5a3a"];
+const PANTS = ["#2a2e3a", "#3a4a6a", "#5a4a3a", "#1a1a1a", "#6a6a70", "#2a4a3a"];
+
+/** Where a point round a block's pavement is (s from 0 to 4), a little in from the kerb. */
+export function walkerSpot(block: { i: number; j: number }, s: number): { x: number; z: number; facing: number } {
+  const r = blockRect(block.i, block.j);
+  const inset = 2.6;
+  const x0 = r.x0 + inset;
+  const x1 = r.x1 - inset;
+  const z0 = r.z0 + inset;
+  const z1 = r.z1 - inset;
+  const side = Math.floor(((s % 4) + 4) % 4);
+  const t = (((s % 4) + 4) % 4) - side;
+  if (side === 0) return { x: x0 + (x1 - x0) * t, z: z0, facing: Math.PI / 2 };
+  if (side === 1) return { x: x1, z: z0 + (z1 - z0) * t, facing: 0 };
+  if (side === 2) return { x: x1 - (x1 - x0) * t, z: z1, facing: -Math.PI / 2 };
+  return { x: x0, z: z1 - (z1 - z0) * t, facing: Math.PI };
+}
+
+/** The traffic light at a crossroads: which way is green. It cycles north-south, all red, east-west, all red. */
+export function lightAt(state: { time: number }, i: number, j: number): "ns" | "ew" | "red" {
+  const offset = (((i * 7 + j * 13) % 14) + 14) % 14;
+  const phase = (state.time + offset) % 14;
+  return phase < 6 ? "ns" : phase < 7 ? "red" : phase < 13 ? "ew" : "red";
+}
+
+export function newGame(random: () => number = Math.random, options: GameOptions = {}): CabState {
   const blocks = buildCity(random);
   const landmarks = placeLandmarks(blocks, random);
   const lamps = placeLamps(blocks);
+  const time = options.time ?? "auto";
+  const weather = options.weather ?? "auto";
   const state: CabState = {
+    cab: options.cab ?? CABS[0],
+    dayTime: time === "day" ? 0.45 : time === "sunset" ? 0.735 : time === "night" ? 0.95 : pick([0.35, 0.5, 0.62, 0.7, 0.9], random),
+    dayMoves: time === "auto",
+    rain: weather === "rain" || (weather === "auto" && random() < 0.3),
+    walkers: [],
     blocks,
     landmarks,
     ramps: placeRamps(random),
@@ -491,9 +635,34 @@ export function newGame(random: () => number = Math.random): CabState {
     state.taxi.z = a * BLOCK + (facing === 0 ? ROAD / 4 : -ROAD / 4);
     state.taxi.heading = facing + Math.PI / 2;
   }
-  for (let i = 0; i < 18; i += 1) {
+  for (let i = 0; i < 400 && state.traffic.length < TRAFFIC; i += 1) {
     const car = newTraffic(state.nextId++, random);
-    if (Math.hypot(car.x - state.taxi.x, car.z - state.taxi.z) > 30) state.traffic.push(car);
+    const clear = state.traffic.every((other) => Math.hypot(other.x - car.x, other.z - car.z) > 9);
+    if (clear && Math.hypot(car.x - state.taxi.x, car.z - state.taxi.z) > 18) state.traffic.push(car);
+  }
+  // People out walking.
+  const walkable = blocks.map((b, index) => ({ b, index })).filter(({ b }) => b.kind !== "plaza");
+  for (let n = 0; n < WALKERS; n += 1) {
+    const { index } = pick(walkable, random);
+    const s = random() * 4;
+    const spot = walkerSpot(blocks[index], s);
+    state.walkers.push({
+      id: state.nextId++,
+      block: index,
+      s,
+      dir: random() < 0.5 ? 1 : -1,
+      speed: 1.1 + random() * 0.7,
+      x: spot.x,
+      z: spot.z,
+      facing: spot.facing,
+      dodge: 0,
+      dodgeX: 0,
+      dodgeZ: 0,
+      shirt: pick(SHIRTS_ALL, random),
+      skin: pick(SKINS, random),
+      hair: pick(HAIRS, random),
+      pants: pick(PANTS, random),
+    });
   }
   for (let i = 0; i < WAITING; i += 1) spawnPassenger(state, random, true);
   return state;
@@ -651,7 +820,8 @@ function driveTaxi(state: CabState, input: DriveInput, events: CabEvent[]) {
 
   if (!taxi.air) {
     if (input.throttle > 0) {
-      const push = forward < MAX_SPEED ? 24 * (1 - Math.max(0, forward) / (MAX_SPEED * 1.15)) + 4 : 0;
+      const top = state.cab.speed;
+      const push = forward < top ? state.cab.accel * (1 - Math.max(0, forward) / (top * 1.15)) + 4 : 0;
       forward += push * input.throttle * dt;
     } else if (input.throttle < 0) {
       if (forward > 0.5) forward = Math.max(0, forward - 42 * dt);
@@ -664,7 +834,8 @@ function driveTaxi(state: CabState, input: DriveInput, events: CabEvent[]) {
     const yaw = (forward / WHEELBASE) * Math.tan(taxi.steer) * (input.handbrake ? 1.55 : 1);
     taxi.heading -= yaw * dt;
     // Grip pulls sideways sliding back in line; the handbrake lets it slide.
-    const grip = input.handbrake ? 1.6 : speed > 24 && Math.abs(taxi.steer) > 0.2 ? 6 : 11;
+    const wet = state.rain ? 0.85 : 1;
+    const grip = (input.handbrake ? 1.6 : speed > 24 && Math.abs(taxi.steer) > 0.2 ? state.cab.grip * 0.55 : state.cab.grip) * wet;
     side *= Math.exp(-grip * dt);
     // A drift keeps some speed going the old way.
     const nfx = Math.sin(taxi.heading);
@@ -849,6 +1020,15 @@ function driveTraffic(state: CabState, random: () => number, events: CabEvent[])
       };
       if (taxi.y < 2 && ahead(taxi.x, taxi.z, 8 + trafficRadius(car.kind))) blocked = true;
       for (const other of state.traffic) if (other !== car && ahead(other.x, other.z, 6 + trafficRadius(car.kind) + trafficRadius(other.kind))) blocked = true;
+      // Stop at the line when the light ahead is red for this direction.
+      const nx = car.to[0] * BLOCK;
+      const nz = car.to[1] * BLOCK;
+      const toCorner = Math.hypot(nx - car.x, nz - car.z);
+      const vertical = car.to[0] === car.from[0];
+      const light = lightAt(state, car.to[0], car.to[1]);
+      const green = vertical ? light === "ns" : light === "ew";
+      const edge = car.to[0] === 0 || car.to[1] === 0 || car.to[0] === GRID || car.to[1] === GRID;
+      if (!green && !edge && toCorner > ROAD / 2 + 0.5 && toCorner < ROAD / 2 + 3 + trafficRadius(car.kind)) blocked = true;
       const want = blocked ? 0 : car.cruise;
       car.speed += Math.sign(want - car.speed) * Math.min(Math.abs(want - car.speed), (blocked ? 22 : 6) * STEP);
     }
@@ -949,6 +1129,37 @@ function serve(state: CabState, random: () => number, events: CabEvent[]) {
   }
 }
 
+function moveWalkers(state: CabState) {
+  const taxi = state.taxi;
+  const fast = speedOf(taxi) > 3 && taxi.y < 2;
+  for (const w of state.walkers) {
+    const block = state.blocks[w.block];
+    const r = blockRect(block.i, block.j);
+    const sideLength = r.x1 - r.x0 - 5.2;
+    if (w.dodge > 0) {
+      w.dodge -= STEP;
+    } else {
+      w.s = (w.s + (w.dir * w.speed * STEP) / sideLength + 4) % 4;
+      w.dodgeX *= 0.96;
+      w.dodgeZ *= 0.96;
+    }
+    const spot = walkerSpot(block, w.s);
+    w.facing = w.dir > 0 ? spot.facing : spot.facing + Math.PI;
+    // Jump out of the way of a taxi coming at them.
+    const ax = spot.x + w.dodgeX - taxi.x;
+    const az = spot.z + w.dodgeZ - taxi.z;
+    const d = Math.hypot(ax, az);
+    if (fast && d < 5 && w.dodge <= 0) {
+      w.dodge = 0.9;
+      const away = d > 0.01 ? { x: ax / d, z: az / d } : { x: 1, z: 0 };
+      w.dodgeX = Math.max(-2.2, Math.min(2.2, w.dodgeX + away.x * 2.2));
+      w.dodgeZ = Math.max(-2.2, Math.min(2.2, w.dodgeZ + away.z * 2.2));
+    }
+    w.x = Math.max(r.x0 + 0.4, Math.min(r.x1 - 0.4, spot.x + w.dodgeX));
+    w.z = Math.max(r.z0 + 0.4, Math.min(r.z1 - 0.4, spot.z + w.dodgeZ));
+  }
+}
+
 /** Runs one sixtieth of a second. */
 export function step(state: CabState, input: DriveInput, random: () => number = Math.random): CabEvent[] {
   const events: CabEvent[] = [];
@@ -959,6 +1170,8 @@ export function step(state: CabState, input: DriveInput, random: () => number = 
   if (state.clock <= 10 && Math.ceil(state.clock) < before && state.clock > 0) events.push({ kind: "hurry" });
   driveTaxi(state, input, events);
   driveTraffic(state, random, events);
+  moveWalkers(state);
+  if (state.dayMoves) state.dayTime = (state.dayTime + STEP / 300) % 1;
   serve(state, random, events);
   if (state.passengers.length < WAITING) {
     state.spawnIn -= STEP;

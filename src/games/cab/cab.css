@@ -319,3 +319,159 @@
   font-size: 13px;
   color: var(--g-muted);
 }
+
+/* Film look: softer, warmer colours with dark corners. */
+.cab[data-look="film"] .cab__canvas {
+  filter: saturate(0.82) contrast(1.08) sepia(0.12);
+}
+
+.cab[data-look="film"] .cab__screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45) 100%);
+}
+
+/* The showroom menu: words on the left, the car turning in the middle, the garage along the bottom. */
+.cab__menu {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 40%) 1fr;
+  grid-template-rows: 1fr auto;
+  background: linear-gradient(90deg, rgba(8, 8, 14, 0.86) 0%, rgba(8, 8, 14, 0.55) 38%, rgba(8, 8, 14, 0) 60%);
+}
+
+.cab__menu-side {
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px 24px;
+  overflow: auto;
+}
+
+.cab__menu .cab__title {
+  font-size: clamp(30px, 4.2vw, 58px);
+}
+
+.cab__menu .cab__how {
+  font-size: 13px;
+  padding: 10px 14px;
+}
+
+.cab__settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-ui);
+}
+
+.cab__choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cab__choice > span {
+  width: 92px;
+  font-size: 13px;
+  color: var(--g-muted);
+  text-align: left;
+}
+
+.cab__choice div {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.cab__choice button {
+  border: 0;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--g-fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cab__choice button.is-on {
+  background: #ffd23f;
+  color: #1a1400;
+  font-weight: 600;
+}
+
+.cab__garage {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  gap: 10px;
+  padding: 0 16px 16px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.cab__car {
+  width: 150px;
+  padding: 10px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(10, 12, 18, 0.78);
+  color: var(--g-fg);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.cab__car.is-on {
+  border-color: #ffd23f;
+  box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.25);
+}
+
+.cab__car b {
+  font-size: 16px;
+}
+
+.cab__car small {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--g-muted);
+  min-height: 28px;
+}
+
+.cab__swatch {
+  width: 28px;
+  height: 8px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+.cab__stat {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--g-muted);
+}
+
+.cab__stat i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: #ffd23f;
+}
+
+.cab__card .cab__settings {
+  margin-top: 8px;
+}

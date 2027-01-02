@@ -1,170 +1,155 @@
 import { describe, expect, it } from "vitest";
-import { HALF_W, LEVELS, liftBox, loadLevel, result, step, tileAt, type EmberEvent, type EmberState, type Input, type Who } from "./engine";
+import { LEVELS, loadLevel, mirrorLevel, moverRect, step, type EmberState, type Input, type Who } from "./engine";
+import { TREE } from "./levels";
+import { playLevel } from "./play";
+import { SOLUTIONS } from "./solutions";
 
-const DT = 1 / 60;
+const DT = 1 / 120;
 const idle: Input = { left: false, right: false, jump: false };
-
-function inputs(who: Who | null, input: Input): Record<Who, Input> {
-  return { ember: who === "ember" ? input : idle, tide: who === "tide" ? input : idle };
-}
-
 const hero = (state: EmberState, who: Who) => state.heroes.find((entry) => entry.who === who)!;
 
-/** Whether the floor just ahead is a pool that would kill this hero (and no lift covers it). */
-function dangerAhead(state: EmberState, who: Who, direction: number): boolean {
-  const h = hero(state, who);
-  for (const reach of [0.45, 0.9, 1.3]) {
-    const x = h.x + direction * (HALF_W + reach);
-    const row = Math.floor(h.y + 0.05);
-    const char = tileAt(state, Math.floor(x), row);
-    const bad = char === "G" || (who === "ember" ? char === "W" : char === "L");
-    const covered = state.lifts.some((lift) => {
-      const box = liftBox(lift);
-      return x > box.x && x < box.x + box.w && Math.abs(box.y - h.y) < 0.3;
-    });
-    if (bad && !covered) return true;
-  }
-  // A drop ahead: jump it rather than walk off.
-  const edge = h.x + direction * (HALF_W + 0.35);
-  const below = tileAt(state, Math.floor(edge), Math.floor(h.y + 0.05));
-  const held = state.lifts.some((lift) => {
-    const box = liftBox(lift);
-    return edge > box.x && edge < box.x + box.w && Math.abs(box.y - h.y) < 0.3;
-  });
-  return below === "." && !held && Math.floor(h.y + 0.05) < state.height - 2 && tileAt(state, Math.floor(edge), Math.floor(h.y + 1.05)) !== "#";
+function hold(state: EmberState, seconds: number, ember: Input = idle, tide: Input = idle) {
+  const events = [];
+  for (let t = 0; t < seconds; t += DT) events.push(...step(state, { ember, tide }, DT));
+  return events;
 }
 
-/** A simple player: walks to x, jumping when blocked or when deadly liquid is ahead. */
-function walkTo(state: EmberState, who: Who, target: number, events: EmberEvent[], limit = 20) {
-  let stuck = 0;
-  let lastX = hero(state, who).x;
-  for (let t = 0; t < limit && !state.lost && !state.won; t += DT) {
-    const h = hero(state, who);
-    const gap = target - h.x;
-    if (Math.abs(gap) < 0.1 && h.grounded) return;
-    const direction = Math.sign(gap);
-    const blocked = Math.abs(h.x - lastX) < 0.002 && stuck++ > 3;
-    const jump = h.grounded && (blocked || dangerAhead(state, who, direction));
-    if (jump) stuck = 0;
-    lastX = h.x;
-    events.push(...step(state, inputs(who, { left: direction < 0, right: direction > 0, jump }), DT));
+/** A tiny test room: a floor with whatever is drawn on it. */
+function room(rows: string[], objects: (typeof LEVELS)[number]["objects"] = []): EmberState {
+  const saved = LEVELS[0];
+  LEVELS[0] = { name: "Test", parTime: 10, map: rows, objects };
+  try {
+    return loadLevel(0);
+  } finally {
+    LEVELS[0] = saved;
   }
 }
 
-function wait(state: EmberState, seconds: number, events: EmberEvent[]) {
-  for (let t = 0; t < seconds; t += DT) events.push(...step(state, inputs(null, idle), DT));
-}
-
-type Move = [Who, number] | ["wait", number];
-
-/** How a person would play each room. */
-const SOLUTIONS: Move[][] = [
-  [["ember", 24.5], ["tide", 25.5]],
-  [["ember", 23.5], ["tide", 25.5]],
-  [["tide", 10.5], ["wait", 1.3], ["ember", 18.5], ["tide", 24.5], ["ember", 23.5]],
-  [["ember", 23.5], ["tide", 25.5]],
-  [["ember", 2.2], ["wait", 2.6], ["ember", 23.5], ["tide", 24.5]],
-  [["ember", 23.5], ["tide", 10.5], ["wait", 3.6], ["ember", 15], ["tide", 12], ["wait", 3.6], ["tide", 23.5], ["ember", 18.5], ["wait", 3.6], ["tide", 5.5], ["ember", 3.5]],
-];
-
-function play(index: number) {
-  const state = loadLevel(index);
-  const events: EmberEvent[] = [];
-  for (const [who, value] of SOLUTIONS[index]) {
-    if (who === "wait") wait(state, value, events);
-    else walkTo(state, who, value, events);
-  }
-  wait(state, 0.5, events);
-  return { state, events };
-}
-
-describe("Ember and Tide", () => {
-  it("every room is 28 by 18 with both heroes, both doors, and a wall all round", () => {
-    LEVELS.forEach((level, index) => {
-      expect(level.map, level.name).toHaveLength(18);
-      for (const row of level.map) expect(row, level.name).toHaveLength(28);
-      const state = loadLevel(index);
-      expect(state.heroes.map((h) => h.who)).toEqual(["ember", "tide"]);
-      expect(state.doors.ember.x).toBeGreaterThan(0);
-      expect(state.doors.tide.x).toBeGreaterThan(0);
-    });
-  });
-
-  for (let index = 0; index < LEVELS.length; index += 1) {
-    it(`room ${index + 1}, ${LEVELS[index].name}, can be finished`, () => {
-      const { state } = play(index);
-      expect(state.lost, `${state.lost} died`).toBe(null);
-      expect(state.won).toBe(true);
-    });
-  }
-
-  it("Ember dies in water, Tide dies in lava, and goo gets both", () => {
-    const state = loadLevel(0);
-    const events: EmberEvent[] = [];
-    const ember = hero(state, "ember");
-    ember.x = 13.5;
-    ember.y = 15;
-    wait(state, 1, events);
-    expect(events.find((e) => e.kind === "die")).toMatchObject({ who: "ember", liquid: "W" });
-
-    const two = loadLevel(0);
-    const tide = hero(two, "tide");
-    tide.x = 8.5;
-    tide.y = 15;
-    const more: EmberEvent[] = [];
-    wait(two, 1, more);
-    expect(more.find((e) => e.kind === "die")).toMatchObject({ who: "tide", liquid: "L" });
-  });
-
-  it("each hero wades through their own element safely", () => {
-    const state = loadLevel(0);
-    const events: EmberEvent[] = [];
-    const ember = hero(state, "ember");
-    ember.x = 8.5;
-    ember.y = 15;
-    wait(state, 1, events);
-    expect(state.lost).toBe(null);
-    walkTo(state, "ember", 11, events);
-    expect(state.lost).toBe(null);
-    expect(hero(state, "ember").x).toBeGreaterThan(10.5);
-  });
-
-  it("only collects its own gems, and rates the run", () => {
-    const { state, events } = play(0);
-    const gems = events.filter((e) => e.kind === "gem");
-    expect(gems.length).toBeGreaterThan(0);
-    for (const gem of state.gems.filter((g) => g.taken)) expect(["ember", "tide"]).toContain(gem.who);
-    const rating = result(state);
-    expect(rating.stars).toBeGreaterThanOrEqual(1);
-    expect(rating.total).toBe(4);
-  });
-
-  it("a gate stays shut until a plate is pressed", () => {
-    const state = loadLevel(2);
-    const events: EmberEvent[] = [];
-    walkTo(state, "ember", 18.5, events, 4);
-    expect(hero(state, "ember").x).toBeLessThan(14);
-  });
-
-  it("a box can be pushed along the floor", () => {
-    const state = loadLevel(3);
-    const before = state.boxes[0].x;
-    walkTo(state, "tide", 12, []);
-    expect(state.boxes[0].x).toBeGreaterThan(before + 1);
-  });
-
-  it("a mirrored room can be finished the same way, the other way round", () => {
-    for (let index = 0; index < LEVELS.length; index += 1) {
-      const state = loadLevel(index, () => 0.1);
-      expect(state.mirrored).toBe(true);
-      const events: EmberEvent[] = [];
-      for (const [who, value] of SOLUTIONS[index]) {
-        if (who === "wait") wait(state, value, events);
-        else walkTo(state, who, state.width - value, events);
-      }
-      wait(state, 0.5, events);
-      expect(state.won, LEVELS[index].name).toBe(true);
+describe("Fireball and Water Girl", () => {
+  it("has easy, medium and hard levels laid out on a level map", () => {
+    expect(LEVELS.length).toBeGreaterThanOrEqual(50);
+    expect(TREE).toHaveLength(LEVELS.length);
+    for (const level of LEVELS) {
+      expect(level.map).toHaveLength(27);
+      for (const row of level.map) expect(row).toHaveLength(36);
+      const text = level.map.join("");
+      for (const mark of ["E", "T", "e", "t"]) expect(text.split(mark).length - 1).toBe(1);
     }
+    // Every level after the first is opened by an earlier one.
+    TREE.forEach((node, index) => {
+      if (index) expect(node.after.length && node.after.every((parent) => parent < index)).toBe(true);
+    });
+  });
+
+  LEVELS.forEach((level, index) => {
+    it(`level ${index + 1} (${level.name}) can be finished, and mirrored too`, () => {
+      expect(SOLUTIONS[index], "a solution is written down").toBeDefined();
+      const { state } = playLevel(index, SOLUTIONS[index]);
+      expect(state.lost).toBeNull();
+      expect(state.won).toBe(true);
+      const flipped = playLevel(index, SOLUTIONS[index], true);
+      expect(flipped.state.won).toBe(true);
+    });
+  });
+
+  it("walks up and down slopes without jumping", () => {
+    const state = room([
+      "##########",
+      "#........#",
+      "#........#",
+      "#...../###",
+      "#E.../####",
+      "##########",
+    ]);
+    hold(state, 1.2, { left: false, right: true, jump: false });
+    expect(hero(state, "ember").y).toBeCloseTo(3, 1);
+    expect(hero(state, "ember").x).toBeGreaterThan(6.5);
+    hold(state, 1.2, { left: true, right: false, jump: false });
+    expect(hero(state, "ember").y).toBeCloseTo(5, 1);
+  });
+
+  it("a button holds its barrier open only while pressed; a lever stays flipped", () => {
+    const state = room(
+      ["##########", "#........#", "#........#", "#E.......#", "##########"],
+      [
+        { type: "button", x: 2, y: 3, c: "purple" },
+        { type: "barrier", x: 6, y: 1, w: 1, h: 3, dx: 0, dy: -2, c: "purple" },
+        { type: "lever", x: 4, y: 3, c: "green" },
+      ],
+    );
+    const barrier = state.movers[0];
+    hero(state, "ember").x = 2.5;
+    hold(state, 1);
+    expect(moverRect(barrier).y).toBeCloseTo(-1, 1);
+    hero(state, "ember").x = 3.6;
+    hold(state, 0.5, { left: false, right: true, jump: false });
+    hold(state, 1.5);
+    expect(moverRect(barrier).y).toBeCloseTo(1, 1);
+    // Walking right pushed the lever on; walking right through it again leaves it on; walking left turns it off.
+    expect(state.switches[1].on).toBe(true);
+    hero(state, "ember").x = 3.6;
+    hold(state, 0.5, { left: false, right: true, jump: false });
+    expect(state.switches[1].on).toBe(true);
+    hold(state, 0.6, { left: true, right: false, jump: false });
+    expect(state.switches[1].on).toBe(false);
+  });
+
+  it("pulley platforms: the heavier side goes down", () => {
+    const state = room(
+      ["############", "#..........#", "#..........#", "#..........#", "#..........#", "#..........#", "#E.........#", "############"],
+      [{ type: "pulley", a: [1, 4, 3], b: [7, 4, 3], min: -2, max: 2, top: 1 }],
+    );
+    const h = hero(state, "ember");
+    h.x = 2.5;
+    h.y = 4;
+    hold(state, 2);
+    expect(state.pulleys[0].t).toBeCloseTo(2, 2);
+    expect(moverRect(state.pulleys[0].b).y).toBeCloseTo(2, 2);
+  });
+
+  it("a hanging plank tips under weight and levels off when empty", () => {
+    const state = room(["############", "#..........#", "#..........#", "#..........#", "#..........#", "#E.........#", "############"], [{ type: "plank", x: 6, y: 3, w: 3, top: 1 }]);
+    const h = hero(state, "ember");
+    h.x = 7.2;
+    h.y = 2.5;
+    hold(state, 1);
+    expect(h.plank).toBe(0);
+    expect(state.planks[0].angle).toBeGreaterThan(0.1);
+    h.x = 2;
+    h.y = 6;
+    h.plank = -1;
+    hold(state, 3);
+    expect(Math.abs(state.planks[0].angle)).toBeLessThan(0.05);
+  });
+
+  it("fans blow heroes upwards", () => {
+    const state = room(["########", "#......#", "#......#", "#......#", "#......#", "#E.....#", "########"], [{ type: "fan", x: 1, y: 1, w: 2, h: 5 }]);
+    hold(state, 1);
+    expect(hero(state, "ember").y).toBeLessThan(3);
+  });
+
+  it("stone balls roll down slopes", () => {
+    const state = room(["##########", "#........#", "#O.......#", "#\\.......#", "#E\\......#", "##########"]);
+    const ball = state.bodies[0];
+    const start = ball.x;
+    hold(state, 1.5);
+    expect(ball.x).toBeGreaterThan(start + 1.5);
+  });
+
+  it("the wrong pool kills, the right one is safe", () => {
+    const state = room(["########", "#......#", "#E.T...#", "##LW####"]);
+    hero(state, "ember").x = 2.5;
+    hero(state, "tide").x = 3.5;
+    hold(state, 0.5);
+    expect(state.lost).toBeNull();
+    const swap = room(["########", "#......#", "#T.E...#", "##LW####"]);
+    hold(swap, 0.5);
+    expect(swap.lost).not.toBeNull();
+  });
+
+  it("mirroring swaps slopes and moves objects to the other side", () => {
+    const flipped = mirrorLevel({ name: "x", parTime: 1, map: ["#/..", "#\\F7"], objects: [{ type: "button", x: 1, y: 0, c: "red" }] });
+    expect(flipped.map).toEqual(["..\\#", "F7/#"]);
+    expect(flipped.objects[0]).toMatchObject({ x: 2 });
   });
 });
-

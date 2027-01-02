@@ -69,7 +69,7 @@ export function SwarmGame() {
   const [paused, setPaused] = useState(false);
   const [final, setFinal] = useState<{ score: number; stage: number; accuracy: number; best: boolean } | null>(null);
   const game = useRef<SwarmState>(newGame());
-  const keys = useRef({ left: false, right: false, fire: false });
+  const keys = useRef({ left: false, right: false, fire: false, held: false, cooldown: 0 });
   const booms = useRef<Array<{ x: number; y: number; life: number; points?: number }>>([]);
   const banner = useRef<{ lines: string[]; life: number } | null>(null);
   const stars = useRef(Array.from({ length: 70 }, () => ({ x: Math.random() * WIDTH, y: Math.random() * HEIGHT, speed: 0.3 + Math.random() * 1.2, colour: Math.floor(Math.random() * 5) })));
@@ -104,7 +104,10 @@ export function SwarmGame() {
       else if (key === " " || key === "ArrowUp") {
         if (event.repeat) return;
         if (phase !== "playing") begin();
-        else keys.current.fire = true;
+        else {
+          keys.current.fire = true;
+          keys.current.held = true;
+        }
       } else if (key === "Enter" && phase !== "playing") begin();
       else if ((key === "p" || key === "P") && phase === "playing") setPaused((value) => !value);
     },
@@ -112,14 +115,21 @@ export function SwarmGame() {
       const key = event.key;
       if (key === "ArrowLeft" || key === "a" || key === "A") keys.current.left = false;
       if (key === "ArrowRight" || key === "d" || key === "D") keys.current.right = false;
+      if (key === " " || key === "ArrowUp") keys.current.held = false;
     },
   );
 
   const tick = () => {
     const state = game.current;
-    if (keys.current.fire) {
-      keys.current.fire = false;
-      if (fire(state).length) playSound("pongPaddle");
+    // A fresh press fires straight away; holding the key keeps firing as fast as the two-shot limit allows.
+    const k = keys.current;
+    if (k.cooldown > 0) k.cooldown -= 1;
+    if (k.fire || (k.held && k.cooldown <= 0)) {
+      k.fire = false;
+      if (fire(state).length) {
+        playSound("pongPaddle");
+        k.cooldown = 10;
+      }
     }
     const move = (keys.current.right ? 1 : 0) - (keys.current.left ? 1 : 0);
     for (const event of step(state, move)) {
@@ -276,7 +286,7 @@ export function SwarmGame() {
       <PixelScreen ref={screen} width={WIDTH} height={HEIGHT} step={1} reserveHeight={60} className="swarm__screen">
         {phase === "ready" && (
           <div className="swarm__message">
-            <p className="swarm__title">SWARM STRIKE</p>
+            <p className="swarm__title">GALAGA</p>
             <p className="swarm__table">Shoot a commander while it dives with your captured ship, and get it back as a dual fighter.</p>
             <p className="swarm__blink">Press Space</p>
           </div>
@@ -301,7 +311,7 @@ export function SwarmGame() {
           </Overlay>
         )}
       </PixelScreen>
-      <p className="swarm__hint">← → to move, Space to fire. Watch out for the commanders' blue beams.</p>
+      <p className="swarm__hint">← → to move, Space to fire (hold it to keep firing). Watch out for the commanders' blue beams.</p>
     </div>
   );
 }

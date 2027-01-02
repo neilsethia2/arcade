@@ -1,54 +1,110 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import "@fontsource/fredoka/latin-700.css";
 import { countPlay, myGameValue, saveGameValue, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { useAnimationLoop, useEscape, useKeys, useLookAway, useSharpCanvas, useSkin } from "../shared";
-import { HALF_W, HEIGHT, LEVELS, liftBox, loadLevel, result, step, type EmberState, type Input, type Who } from "./engine";
+import { HALF_W, HEIGHT, LEVELS, loadLevel, moverRect, result, slopeSurface, step, type Colour, type EmberState, type Hero, type Input, type Who } from "./engine";
+import { TREE, TREE_HEIGHT } from "./levels";
 import "./ember.css";
 
 /**
- * Ember and Tide on screen: an old stone temple lit by torches, pools of
- * lava, water and goo that ripple and bubble, gems that bob and sparkle,
- * and two original heroes: Ember with flickering flame hair and Tide with a
- * wave of water for hair. Ember uses the arrow keys; Tide uses W A D.
+ * Fireball and Water Girl on screen: a forest temple of sandy stone bricks
+ * with black outlines over a dark brick back wall, vines and sprouts on the
+ * ledges, shallow pools of lava, water and goo, coloured barriers, buttons
+ * and levers, hanging planks and pulleys on chains, fans, stone blocks and
+ * balls, glowing gems and two original heroes. Fireball uses the arrow keys;
+ * Water Girl uses W A D.
  */
 
 const TILE = 32;
 
-type Phase = "rooms" | "playing" | "won" | "lost";
+type Phase = "map" | "playing" | "won" | "lost";
 
 interface Look {
   wall: string;
   wallLine: string;
   stone: string;
-  stoneLight: string;
-  stoneDark: string;
-  moss: string;
+  brick: string;
+  outline: string;
+  leaf: string;
+  leafDark: string;
 }
 
 const LOOKS: Record<string, Look> = {
-  temple: { wall: "#2b2a1c", wallLine: "#3a3826", stone: "#8a8260", stoneLight: "#b0a77c", stoneDark: "#5a5338", moss: "#6f8f3a" },
-  crystal: { wall: "#181c34", wallLine: "#242a4a", stone: "#5a6a9a", stoneLight: "#8a9ad0", stoneDark: "#343e66", moss: "#7ad0ff" },
+  temple: { wall: "#3a3c1c", wallLine: "#2d2f14", stone: "#a89c64", brick: "#8e8450", outline: "#14130a", leaf: "#5aa032", leafDark: "#2f6a1c" },
+  crystal: { wall: "#1a1f3a", wallLine: "#12162c", stone: "#7a88b8", brick: "#66739e", outline: "#0a0c18", leaf: "#7ad0ff", leafDark: "#3a7ab0" },
 };
 
-const starsFor = (index: number) => myGameValue("ember", `stars${index}`) ?? 0;
+export const PAINT: Record<Colour, string> = {
+  red: "#e8322a",
+  blue: "#2a62e8",
+  green: "#3ac83a",
+  purple: "#b03ad8",
+  yellow: "#f2d21a",
+  white: "#f4f4f4",
+  orange: "#ff8a1a",
+};
+
+const NAMES: Record<Who, string> = { ember: "Fireball", tide: "Water Girl" };
+const starsFor = (index: number) => myGameValue("ember", `lv${index}`) ?? 0;
+const unlocked = (index: number) => index === 0 || TREE[index].after.some((parent) => starsFor(parent) > 0);
+
+/** Which sides of a tile are solid all the way along: top, right, bottom, left. */
+function sides(char: string): [boolean, boolean, boolean, boolean] {
+  switch (char) {
+    case "#":
+    case "L":
+    case "W":
+    case "G":
+      return [char === "#", true, true, true];
+    case "/":
+      return [false, true, true, false];
+    case "\\":
+      return [false, false, true, true];
+    case "F":
+      return [true, false, false, true];
+    case "7":
+      return [true, true, false, false];
+    default:
+      return [false, false, false, false];
+  }
+}
+
+/** A repeatable pseudo-random number for decorations. */
+const hash = (x: number, y: number) => {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return n - Math.floor(n);
+};
 
 export function EmberGame() {
   const skin = useSkin("ember");
   const look = LOOKS[skin] ?? LOOKS.temple;
-  const [phase, setPhase] = useState<Phase>("rooms");
+  const [phase, setPhase] = useState<Phase>("map");
   const [paused, setPaused] = useState(false);
   const [summary, setSummary] = useState<{ stars: number; gems: number; total: number; time: number; best: boolean } | null>(null);
-  const [lostWho, setLostWho] = useState<Who | null>(null);
+  const [lostWho, setLostWho] = useState<{ who: Who; liquid: string } | null>(null);
   const game = useRef<EmberState>(loadLevel(0));
   const keys = useRef({ ember: { left: false, right: false, jump: false }, tide: { left: false, right: false, jump: false } });
-  const background = useRef<HTMLCanvasElement | null>(null);
+  const background = useRef<{ back: HTMLCanvasElement; front: HTMLCanvasElement } | null>(null);
   const sparks = useRef<Array<{ x: number; y: number; vx: number; vy: number; life: number; colour: string }>>([]);
   const clock = useRef(0);
   const started = useRef(false);
   const canvas = useSharpCanvas(() => {
     background.current = null;
   });
+  const treeBox = useRef<HTMLDivElement>(null);
+
+  // The map is taller than the screen: scroll to the highest level that is open but not yet finished.
+  useLayoutEffect(() => {
+    const box = treeBox.current;
+    if (phase !== "map" || !box) return;
+    let target = 0;
+    LEVELS.forEach((_, i) => {
+      if (unlocked(i) && (starsFor(i) === 0 || i === 0)) target = i;
+    });
+    const y = (TREE[target].y / TREE_HEIGHT) * box.scrollHeight;
+    box.scrollTop = Math.max(0, y - box.clientHeight / 2);
+  }, [phase]);
 
   const open = useCallback((index: number) => {
     game.current = loadLevel(index, Math.random);
@@ -64,22 +120,26 @@ export function EmberGame() {
     }
   }, []);
 
-  const unlocked = (index: number) => index === 0 || starsFor(index - 1) > 0;
-
   useEscape(
     useCallback(() => {
       if (phase === "playing") {
         setPaused((value) => !value);
         return true;
       }
-      if (phase !== "rooms") {
-        setPhase("rooms");
+      if (phase !== "map") {
+        setPhase("map");
         return true;
       }
       return false;
     }, [phase]),
   );
   useLookAway(() => phase === "playing" && setPaused(true));
+
+  const nextLevel = () => {
+    const here = game.current.level;
+    const after = TREE.findIndex((node, i) => i > here && node.after.includes(here) && starsFor(i) === 0);
+    return after >= 0 ? after : here + 1 < LEVELS.length ? here + 1 : -1;
+  };
 
   useKeys(
     (event) => {
@@ -93,14 +153,14 @@ export function EmberGame() {
       else if (key === "w" || key === "W") k.tide.jump = true;
       if (event.repeat) return;
       if (key === "r" || key === "R") {
-        if (phase !== "rooms") open(game.current.level);
+        if (phase !== "map") open(game.current.level);
       } else if (key === "Enter" || key === " ") {
         if (phase === "won") {
-          const next = game.current.level + 1;
-          if (next < LEVELS.length) open(next);
-          else setPhase("rooms");
+          const next = nextLevel();
+          if (next >= 0 && unlocked(next)) open(next);
+          else setPhase("map");
         } else if (phase === "lost") open(game.current.level);
-        else if (phase === "rooms") {
+        else if (phase === "map") {
           const first = LEVELS.findIndex((_, i) => starsFor(i) === 0 && unlocked(i));
           open(first < 0 ? 0 : first);
         } else if (phase === "playing" && paused) setPaused(false);
@@ -141,15 +201,15 @@ export function EmberGame() {
         playSound(event.liquid === "L" ? "crash" : "drop");
         const hero = state.heroes.find((h) => h.who === event.who)!;
         burst(hero.x, hero.y - 0.4, event.who === "ember" ? "#ffb347" : "#8fd8ff", 24);
-        setLostWho(event.who);
+        setLostWho({ who: event.who, liquid: event.liquid });
         window.setTimeout(() => setPhase("lost"), 700);
       } else if (event.kind === "win") {
         const rating = result(state);
         const previous = starsFor(state.level);
-        const bestTime = myGameValue("ember", `time${state.level}`);
-        if (rating.stars > previous) saveGameValue("ember", `stars${state.level}`, rating.stars);
+        const bestTime = myGameValue("ember", `lt${state.level}`);
+        if (rating.stars > previous) saveGameValue("ember", `lv${state.level}`, rating.stars);
         const best = bestTime === undefined || rating.time < bestTime;
-        if (best) saveGameValue("ember", `time${state.level}`, Math.round(rating.time * 10) / 10);
+        if (best) saveGameValue("ember", `lt${state.level}`, Math.round(rating.time * 10) / 10);
         const total = LEVELS.reduce((sum, _, i) => sum + starsFor(i), 0);
         submitScore("ember", "stars", total);
         setSummary({ ...rating, best });
@@ -166,169 +226,345 @@ export function EmberGame() {
     sparks.current = sparks.current.filter((spark) => spark.life > 0);
   }
 
-  /** The temple's back wall and stone blocks, drawn once per room and size. */
-  function paintRoom(state: EmberState, scale: number): HTMLCanvasElement {
-    const paper = document.createElement("canvas");
-    paper.width = state.width * TILE * scale;
-    paper.height = state.height * TILE * scale;
-    const ctx = paper.getContext("2d")!;
-    ctx.scale(scale, scale);
+  /** The temple, drawn once per level and size: the back wall, and the stone and doors in front (barriers slide away behind the stone). */
+  function paintRoom(state: EmberState, scale: number): { back: HTMLCanvasElement; front: HTMLCanvasElement } {
+    const W = state.width * TILE;
+    const H = state.height * TILE;
+    const layer = () => {
+      const paper = document.createElement("canvas");
+      paper.width = Math.round(W * scale);
+      paper.height = Math.round(H * scale);
+      const c = paper.getContext("2d")!;
+      c.scale(scale, scale);
+      return { paper, c };
+    };
+    const backLayer = layer();
+    const frontLayer = layer();
+    let ctx = backLayer.c;
+    // Back wall: dark bricks with a faint glow in the middle.
     ctx.fillStyle = look.wall;
-    ctx.fillRect(0, 0, state.width * TILE, state.height * TILE);
-    // Back wall bricks, with carved sun and wave glyphs here and there.
+    ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = look.wallLine;
     ctx.lineWidth = 2;
     for (let y = 0; y < state.height * 2; y += 1) {
-      for (let x = -1; x < state.width; x += 1) {
-        ctx.strokeRect(x * TILE + (y % 2) * (TILE / 2), y * (TILE / 2), TILE, TILE / 2);
-      }
+      for (let x = -1; x < state.width / 1.5 + 1; x += 1) ctx.strokeRect(x * TILE * 1.5 + (y % 2) * TILE * 0.75, y * (TILE / 2), TILE * 1.5, TILE / 2);
     }
-    for (let i = 0; i < 7; i += 1) {
-      const gx = ((i * 7919) % (state.width - 4)) + 2;
-      const gy = ((i * 104729) % (state.height - 8)) + 2;
-      ctx.strokeStyle = "rgba(255,230,160,0.07)";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (i % 2) {
-        ctx.arc(gx * TILE, gy * TILE, 18, 0, Math.PI * 2);
-        for (let r = 0; r < 8; r += 1) {
-          ctx.moveTo(gx * TILE + Math.cos((r * Math.PI) / 4) * 22, gy * TILE + Math.sin((r * Math.PI) / 4) * 22);
-          ctx.lineTo(gx * TILE + Math.cos((r * Math.PI) / 4) * 30, gy * TILE + Math.sin((r * Math.PI) / 4) * 30);
-        }
-      } else {
-        for (let w = 0; w < 3; w += 1) {
-          ctx.moveTo(gx * TILE - 24, gy * TILE + w * 10);
-          ctx.quadraticCurveTo(gx * TILE - 12, gy * TILE - 8 + w * 10, gx * TILE, gy * TILE + w * 10);
-          ctx.quadraticCurveTo(gx * TILE + 12, gy * TILE + 8 + w * 10, gx * TILE + 24, gy * TILE + w * 10);
-        }
-      }
-      ctx.stroke();
-    }
-    // Stone blocks: bevelled, with moss along any top edge that's open to the air.
+    const glow = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.7);
+    glow.addColorStop(0, "rgba(255,240,180,0.06)");
+    glow.addColorStop(1, "rgba(0,0,0,0.35)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    ctx = frontLayer.c;
+
+    // The stone: every solid tile's shape in one path.
+    const stone = new Path2D();
     for (let y = 0; y < state.height; y += 1) {
       for (let x = 0; x < state.width; x += 1) {
-        if (state.grid[y][x] !== "#") continue;
+        const c = state.grid[y][x];
         const px = x * TILE;
         const py = y * TILE;
-        const shade = ((x * 13 + y * 7) % 5) * 4 - 8;
-        ctx.fillStyle = look.stone;
-        ctx.fillRect(px, py, TILE, TILE);
-        ctx.fillStyle = `rgba(${shade > 0 ? "255,255,255" : "0,0,0"},${Math.abs(shade) / 100})`;
-        ctx.fillRect(px, py, TILE, TILE);
-        ctx.fillStyle = look.stoneLight;
-        ctx.fillRect(px, py, TILE, 3);
-        ctx.fillRect(px, py, 3, TILE);
-        ctx.fillStyle = look.stoneDark;
-        ctx.fillRect(px, py + TILE - 3, TILE, 3);
-        ctx.fillRect(px + TILE - 3, py, 3, TILE);
-        const above = y > 0 ? state.grid[y - 1][x] : "#";
-        if (above !== "#" && !"LWG".includes(above)) {
-          ctx.fillStyle = look.moss;
-          ctx.fillRect(px, py, TILE, 4);
-          for (let m = 0; m < 4; m += 1) ctx.fillRect(px + 3 + m * 8, py + 4, 3, 2 + ((x + m) % 3) * 2);
+        if (c === "#") stone.rect(px, py, TILE, TILE);
+        else if ("LWG".includes(c)) stone.rect(px, py + TILE * 0.25, TILE, TILE * 0.75);
+        else if (c === "/" || c === "\\" || c === "F" || c === "7") {
+          const pts = { "/": [[0, 1], [1, 0], [1, 1]], "\\": [[0, 0], [1, 1], [0, 1]], F: [[0, 0], [1, 0], [0, 1]], "7": [[0, 0], [1, 0], [1, 1]] }[c]!;
+          stone.moveTo(px + pts[0][0] * TILE, py + pts[0][1] * TILE);
+          for (const p of pts.slice(1)) stone.lineTo(px + p[0] * TILE, py + p[1] * TILE);
+          stone.closePath();
         }
       }
     }
-    // Doors: stone arches with the hero's sign above.
+    ctx.fillStyle = look.stone;
+    ctx.fill(stone);
+    ctx.save();
+    ctx.clip(stone);
+    ctx.strokeStyle = look.brick;
+    ctx.lineWidth = 1.5;
+    for (let y = 0; y < state.height * 2; y += 1) {
+      ctx.beginPath();
+      ctx.moveTo(0, y * (TILE / 2));
+      ctx.lineTo(W, y * (TILE / 2));
+      ctx.stroke();
+      for (let x = 0; x < state.width + 1; x += 1) {
+        const bx = x * TILE + (y % 2) * (TILE / 2);
+        ctx.beginPath();
+        ctx.moveTo(bx, y * (TILE / 2));
+        ctx.lineTo(bx, (y + 1) * (TILE / 2));
+        ctx.stroke();
+      }
+    }
+    // A little light along the top of the stone.
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // Black outlines wherever stone meets air.
+    ctx.strokeStyle = look.outline;
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    const solid = (x: number, y: number, side: number) => {
+      if (x < 0 || y < 0 || x >= state.width || y >= state.height) return true;
+      return sides(state.grid[y][x])[side];
+    };
+    for (let y = 0; y < state.height; y += 1) {
+      for (let x = 0; x < state.width; x += 1) {
+        const c = state.grid[y][x];
+        const [t, r, b, l] = sides(c);
+        const px = x * TILE;
+        const py = y * TILE;
+        const pool = "LWG".includes(c);
+        const top = pool ? py + TILE * 0.25 : py;
+        if (t && !solid(x, y - 1, 2)) {
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + TILE, py);
+        }
+        if (b && !solid(x, y + 1, 0)) {
+          ctx.moveTo(px, py + TILE);
+          ctx.lineTo(px + TILE, py + TILE);
+        }
+        if (r && !solid(x + 1, y, 3)) {
+          ctx.moveTo(px + TILE, top);
+          ctx.lineTo(px + TILE, py + TILE);
+        }
+        if (l && !solid(x - 1, y, 1)) {
+          ctx.moveTo(px, top);
+          ctx.lineTo(px, py + TILE);
+        }
+        // The lip of stone beside a pool.
+        if (c === "#" && x + 1 < state.width && "LWG".includes(state.grid[y][x + 1])) {
+          ctx.moveTo(px + TILE, py);
+          ctx.lineTo(px + TILE, py + TILE * 0.25);
+        }
+        if (c === "#" && x > 0 && "LWG".includes(state.grid[y][x - 1])) {
+          ctx.moveTo(px, py);
+          ctx.lineTo(px, py + TILE * 0.25);
+        }
+        if (c === "/" || c === "F") {
+          ctx.moveTo(px, py + (c === "/" ? TILE : TILE));
+          ctx.lineTo(px + TILE, py + (c === "/" ? 0 : 0));
+        }
+        if (c === "\\" || c === "7") {
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + TILE, py + TILE);
+        }
+      }
+    }
+    ctx.stroke();
+
+    // Sprouts and leaves on open tops, vines hanging under some ledges.
+    for (let y = 1; y < state.height; y += 1) {
+      for (let x = 1; x < state.width - 1; x += 1) {
+        const c = state.grid[y][x];
+        const above = state.grid[y - 1][x];
+        const h = hash(x, y);
+        if (c === "#" && above === "." && h < 0.22) {
+          const px = x * TILE + 6 + h * 60;
+          const py = y * TILE;
+          ctx.fillStyle = h < 0.1 ? look.leaf : look.leafDark;
+          ctx.strokeStyle = look.leafDark;
+          ctx.lineWidth = 2;
+          if (h < 0.11) {
+            // A curly sprout.
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.quadraticCurveTo(px - 3, py - 10, px + 2, py - 16);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(px + 4, py - 15, 4, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // A clump of leaves.
+            for (let i = 0; i < 3; i += 1) {
+              ctx.beginPath();
+              ctx.ellipse(px + i * 5 - 5, py - 3, 5, 3.5, (i - 1) * 0.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+        const below = y + 1 < state.height ? state.grid[y + 1][x] : "#";
+        if (c === "#" && below === "." && h > 0.9) {
+          ctx.strokeStyle = look.leaf;
+          ctx.globalAlpha = 0.7;
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 4; i += 1) {
+            ctx.beginPath();
+            ctx.moveTo(x * TILE + 8 + i * 4, (y + 1) * TILE);
+            ctx.quadraticCurveTo(x * TILE + 4 + i * 5, (y + 1) * TILE + 14, x * TILE + 8 + i * 4, (y + 1) * TILE + 22 + i * 3);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // Doors: tall stone frames.
     for (const who of ["ember", "tide"] as Who[]) {
       const door = state.doors[who];
-      const px = (door.x - 0.5) * TILE;
-      const py = (door.y - 1.6) * TILE;
-      ctx.fillStyle = look.stoneDark;
-      ctx.beginPath();
-      ctx.roundRect(px - 4, py - 4, TILE + 8, TILE * 1.6 + 4, [18, 18, 0, 0]);
-      ctx.fill();
-      ctx.fillStyle = "#120c08";
-      ctx.beginPath();
-      ctx.roundRect(px, py, TILE, TILE * 1.6, [14, 14, 0, 0]);
-      ctx.fill();
+      const px = (door.x - 0.62) * TILE;
+      const py = (door.y - 1.9) * TILE;
+      ctx.fillStyle = look.stone;
+      ctx.strokeStyle = look.outline;
+      ctx.lineWidth = 3;
+      ctx.fillRect(px, py, TILE * 1.24, TILE * 1.9);
+      ctx.strokeRect(px, py, TILE * 1.24, TILE * 1.9);
+      ctx.fillStyle = "#1a1408";
+      ctx.fillRect(px + 7, py + 7, TILE * 1.24 - 14, TILE * 1.9 - 7);
+      ctx.strokeRect(px + 7, py + 7, TILE * 1.24 - 14, TILE * 1.9 - 7);
     }
-    return paper;
+    return { back: backLayer.paper, front: frontLayer.paper };
   }
 
-  function drawHero(ctx: CanvasRenderingContext2D, state: EmberState, who: Who, t: number) {
-    const hero = state.heroes.find((h) => h.who === who)!;
+  function drawHero(ctx: CanvasRenderingContext2D, state: EmberState, hero: Hero, t: number) {
     if (hero.dead) return;
-    const fire = who === "ember";
-    // Drawn a little bigger than the hit box, about the size of the originals' heroes.
+    const fire = hero.who === "ember";
+    // Stand on the true diagonal of a slope rather than its little steps.
+    let feet = hero.y;
+    if (hero.grounded && hero.plank < 0) {
+      const surface = slopeSurface(state, hero.x, hero.y);
+      if (surface !== null && Math.abs(surface - hero.y) < 0.3) feet = surface;
+    }
     ctx.save();
-    ctx.translate(hero.x * TILE, hero.y * TILE);
-    ctx.scale(1.3, 1.3);
-    ctx.translate(-hero.x * TILE, -hero.y * TILE);
-    const x = hero.x * TILE;
-    const y = hero.y * TILE;
+    ctx.translate(hero.x * TILE, feet * TILE);
+    ctx.scale(1.35, 1.35);
     const moving = Math.abs(hero.vx) > 0.5 && hero.grounded;
     const bob = moving ? Math.abs(Math.sin(t * 14)) * 2 : 0;
     const stretch = hero.grounded ? 1 : 1.08;
     const w = HALF_W * 2 * TILE;
     const h = HEIGHT * TILE * stretch;
-    // Soft glow.
-    const glow = ctx.createRadialGradient(x, y - h * 0.5, 2, x, y - h * 0.5, 34);
-    glow.addColorStop(0, fire ? "rgba(255,140,40,0.35)" : "rgba(60,170,255,0.3)");
+    const glow = ctx.createRadialGradient(0, -h * 0.55, 2, 0, -h * 0.55, 30);
+    glow.addColorStop(0, fire ? "rgba(255,140,40,0.4)" : "rgba(60,170,255,0.35)");
     glow.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(x - 40, y - h - 40, 80, h + 60);
+    ctx.fillRect(-36, -h - 36, 72, h + 50);
+    const outline = "#14130a";
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = outline;
     // Legs.
-    ctx.fillStyle = fire ? "#7a1e0e" : "#0e3a7a";
-    const step = moving ? Math.sin(t * 14) * 3 : 0;
-    ctx.fillRect(x - w * 0.3 + step, y - 8, 6, 8);
-    ctx.fillRect(x + w * 0.3 - 6 - step, y - 8, 6, 8);
-    // Body: a rounded shape with a lighter belly.
-    const body = ctx.createLinearGradient(x, y - h, x, y);
-    body.addColorStop(0, fire ? "#ffb347" : "#8fe0ff");
-    body.addColorStop(1, fire ? "#e0421a" : "#1f7ae0");
+    const stepX = moving ? Math.sin(t * 14) * 3 : 0;
+    ctx.fillStyle = fire ? "#d8301a" : "#2a8ae8";
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.roundRect(side * 4 - 2.5 + side * stepX, -9, 5, 9, 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Body.
+    const body = ctx.createLinearGradient(0, -h, 0, 0);
+    body.addColorStop(0, fire ? "#ff7a2a" : "#7ad0ff");
+    body.addColorStop(1, fire ? "#e03a1a" : "#2a8ae8");
     ctx.fillStyle = body;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - h + 8 - bob, w, h - 14, 10);
+    ctx.roundRect(-w * 0.42, -h * 0.56 - bob, w * 0.84, h * 0.5, 6);
     ctx.fill();
-    // Hair: flickering flames for Ember, a curling wave for Tide.
-    const top = y - h + 10 - bob;
+    ctx.stroke();
+    // Head: a big round face.
+    const headY = -h * 0.72 - bob;
+    const headR = w * 0.5;
+    ctx.fillStyle = fire ? "#ff5a1a" : "#5ab8ff";
+    ctx.beginPath();
+    ctx.arc(0, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
     if (fire) {
-      for (let i = 0; i < 5; i += 1) {
-        const fx = x - w / 2 + 3 + (i * (w - 6)) / 4;
-        const flick = Math.sin(t * 18 + i * 1.7) * 3;
-        const tall = 10 + ((i * 7) % 3) * 4 + flick;
-        ctx.fillStyle = i % 2 ? "#ffd23f" : "#ff6a1a";
+      // Flame hair rising from the head.
+      for (let i = 0; i < 4; i += 1) {
+        const fx = -headR * 0.75 + (i * headR * 1.5) / 3;
+        const tall = 9 + ((i * 5) % 4) * 2 + Math.sin(t * 16 + i * 1.9) * 2.5;
+        ctx.fillStyle = i % 2 ? "#ffd23f" : "#ff8a1a";
         ctx.beginPath();
-        ctx.moveTo(fx - 5, top + 2);
-        ctx.quadraticCurveTo(fx - 2 + hero.facing * -2, top - tall * 0.6, fx + hero.facing * -3, top - tall);
-        ctx.quadraticCurveTo(fx + 3, top - tall * 0.4, fx + 5, top + 2);
+        ctx.moveTo(fx - 5, headY - headR * 0.5);
+        ctx.quadraticCurveTo(fx - hero.facing * 3, headY - headR - tall * 0.6, fx - hero.facing * 4, headY - headR - tall);
+        ctx.quadraticCurveTo(fx + 4, headY - headR - tall * 0.3, fx + 5, headY - headR * 0.5);
         ctx.fill();
       }
     } else {
-      ctx.fillStyle = "#c8f0ff";
+      // A wave of hair and a droplet ponytail.
+      ctx.fillStyle = "#9fe4ff";
       ctx.beginPath();
-      ctx.moveTo(x - w / 2, top + 2);
-      for (let i = 0; i <= 8; i += 1) {
-        const wx = x - w / 2 + (i / 8) * w;
-        ctx.lineTo(wx, top - 4 - Math.sin(t * 6 + i) * 3 - (i === (hero.facing > 0 ? 2 : 6) ? 6 : 0));
-      }
-      ctx.lineTo(x + w / 2, top + 2);
+      ctx.arc(0, headY - 2, headR * 1.02, Math.PI * 1.05, Math.PI * 1.95);
       ctx.fill();
-      // The droplet curl at the back.
       ctx.beginPath();
-      ctx.arc(x - hero.facing * (w / 2), top + 4, 5, 0, Math.PI * 2);
+      const tail = -hero.facing;
+      ctx.moveTo(tail * headR * 0.6, headY - headR * 0.7);
+      ctx.quadraticCurveTo(tail * (headR + 12), headY - headR - 6 + Math.sin(t * 6) * 2, tail * (headR + 14), headY - 2);
+      ctx.quadraticCurveTo(tail * (headR + 4), headY - headR * 0.4, tail * headR * 0.6, headY - headR * 0.3);
       ctx.fill();
+      ctx.stroke();
     }
-    // Face.
-    const eyeX = x + hero.facing * 3;
-    ctx.fillStyle = "#ffffff";
+    // Eyes looking the way they face, and a smile.
+    const ex = hero.facing * 2.5;
+    ctx.fillStyle = "#fff8d0";
     ctx.beginPath();
-    ctx.ellipse(eyeX - 5, top + 9, 3.2, 4, 0, 0, Math.PI * 2);
-    ctx.ellipse(eyeX + 5, top + 9, 3.2, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex - 4, headY - 1, 3, 3.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex + 4, headY - 1, 3, 3.6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#1a1a2a";
+    ctx.fillStyle = "#1a1a10";
     ctx.beginPath();
-    ctx.arc(eyeX - 5 + hero.facing, top + 10, 1.8, 0, Math.PI * 2);
-    ctx.arc(eyeX + 5 + hero.facing, top + 10, 1.8, 0, Math.PI * 2);
+    ctx.arc(ex - 4 + hero.facing, headY - 0.5, 1.6, 0, Math.PI * 2);
+    ctx.arc(ex + 4 + hero.facing, headY - 0.5, 1.6, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(ex, headY + 3, 3, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+    ctx.restore();
     if (hero.inDoor) {
       ctx.fillStyle = "rgba(255,255,255,0.9)";
-      ctx.font = "700 12px Fredoka, sans-serif";
+      ctx.font = "700 14px Fredoka, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("✓", x, top - 16);
+      ctx.fillText("✓", hero.x * TILE, (feet - 2.1) * TILE);
     }
-    ctx.restore();
+  }
+
+  function drawMovers(ctx: CanvasRenderingContext2D, state: EmberState, outline: string) {
+    // White stone frames with a coloured stripe.
+    for (const mover of state.movers) {
+      const r = moverRect(mover);
+      const px = r.x * TILE;
+      const py = r.y * TILE;
+      const w = r.w * TILE;
+      const h = r.h * TILE;
+      ctx.fillStyle = "#e6e6e2";
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(px, py, w, h, 3);
+      ctx.fill();
+      ctx.stroke();
+      if (mover.colour) {
+        ctx.fillStyle = PAINT[mover.colour];
+        const inset = Math.min(w, h) * 0.28;
+        ctx.fillRect(px + inset, py + inset, w - inset * 2, h - inset * 2);
+        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + inset, py + inset, w - inset * 2, h - inset * 2);
+      } else {
+        ctx.fillStyle = "#b8b8b0";
+        ctx.fillRect(px + 3, py + h - 4, w - 6, 2);
+      }
+    }
+  }
+
+  function chain(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const links = Math.max(1, Math.floor(length / 7));
+    ctx.strokeStyle = "#8a8a90";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < links; i += 1) {
+      const a = i / links;
+      const b = (i + 0.8) / links;
+      ctx.beginPath();
+      ctx.moveTo(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a);
+      ctx.lineTo(x1 + (x2 - x1) * b, y1 + (y2 - y1) * b);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#c8c8d0";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
   }
 
   function draw() {
@@ -340,39 +576,45 @@ export function EmberGame() {
     const t = clock.current / 1000;
     if (!background.current) background.current = paintRoom(state, scale);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(background.current, 0, 0);
+    ctx.drawImage(background.current.back, 0, 0);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    const outline = look.outline;
+
+    // Barriers and pulley platforms first, so they slide away behind the stone.
+    drawMovers(ctx, state, outline);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(background.current.front, 0, 0);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-    // Doors glow and open when their hero is inside.
+    // Doors glow when their hero is inside; the signs are a flame and a droplet.
     for (const who of ["ember", "tide"] as Who[]) {
       const door = state.doors[who];
       const hero = state.heroes.find((h) => h.who === who)!;
-      const px = (door.x - 0.5) * TILE;
-      const py = (door.y - 1.6) * TILE;
       const fire = who === "ember";
-      ctx.fillStyle = hero.inDoor ? (fire ? "rgba(255,150,60,0.55)" : "rgba(80,180,255,0.55)") : fire ? "rgba(180,60,20,0.4)" : "rgba(30,90,170,0.4)";
+      const px = (door.x - 0.62) * TILE + 7;
+      const py = (door.y - 1.9) * TILE + 7;
+      const w = TILE * 1.24 - 14;
+      const h = TILE * 1.9 - 7;
+      ctx.fillStyle = hero.inDoor ? (fire ? "rgba(255,140,50,0.55)" : "rgba(70,170,255,0.55)") : fire ? "rgba(140,40,20,0.35)" : "rgba(20,70,150,0.35)";
+      ctx.fillRect(px, py, w, h);
+      const cx = px + w / 2;
+      const cy = py + 20;
+      ctx.fillStyle = fire ? "#ff5a2a" : "#3aa8ff";
       ctx.beginPath();
-      ctx.roundRect(px + 3, py + 3, TILE - 6, TILE * 1.6 - 3, [12, 12, 0, 0]);
-      ctx.fill();
-      // The sign: a flame or a droplet.
-      ctx.fillStyle = fire ? "#ff7a2a" : "#4ab8ff";
-      ctx.beginPath();
-      const cx = px + TILE / 2;
-      const cy = py + 18;
       if (fire) {
-        ctx.moveTo(cx, cy - 10);
-        ctx.quadraticCurveTo(cx + 9, cy + 2, cx, cy + 8);
-        ctx.quadraticCurveTo(cx - 9, cy + 2, cx, cy - 10);
+        ctx.moveTo(cx, cy - 11);
+        ctx.quadraticCurveTo(cx + 10, cy + 2, cx, cy + 9);
+        ctx.quadraticCurveTo(cx - 10, cy + 2, cx, cy - 11);
       } else {
-        ctx.moveTo(cx, cy - 10);
+        ctx.moveTo(cx, cy - 11);
         ctx.quadraticCurveTo(cx + 8, cy, cx + 7, cy + 3);
         ctx.arc(cx, cy + 3, 7, 0, Math.PI);
-        ctx.quadraticCurveTo(cx - 8, cy, cx, cy - 10);
+        ctx.quadraticCurveTo(cx - 8, cy, cx, cy - 11);
       }
       ctx.fill();
     }
 
-    // Pools: a rippling surface over a glowing body.
+    // Pools: a thin rippling strip of liquid in each basin.
     for (let y = 0; y < state.height; y += 1) {
       for (let x = 0; x < state.width; x += 1) {
         const char = state.grid[y][x];
@@ -380,142 +622,268 @@ export function EmberGame() {
         const px = x * TILE;
         const py = y * TILE;
         const colours = char === "L" ? ["#ff5a1a", "#ffb347", "#c81e0a"] : char === "W" ? ["#2a8aff", "#9fe0ff", "#1a4ab0"] : ["#4ad02a", "#c8ff6a", "#1f7a1a"];
-        ctx.fillStyle = look.stone;
-        ctx.fillRect(px, py + TILE * 0.25, TILE, TILE * 0.75);
-        const body = ctx.createLinearGradient(0, py + 8, 0, py + TILE);
+        const surface = (i: number) => py + TILE * 0.22 + Math.sin(t * 3 + x * 1.3 + i * 0.8) * 1.6;
+        const body = ctx.createLinearGradient(0, py, 0, py + TILE * 0.6);
         body.addColorStop(0, colours[0]);
         body.addColorStop(1, colours[2]);
         ctx.fillStyle = body;
         ctx.beginPath();
-        ctx.moveTo(px, py + TILE * 0.55);
-        for (let i = 0; i <= 8; i += 1) ctx.lineTo(px + (i / 8) * TILE, py + 9 + Math.sin(t * 3 + x * 1.3 + i * 0.8) * 2.2);
-        ctx.lineTo(px + TILE, py + TILE * 0.55);
+        ctx.moveTo(px, py + TILE * 0.62);
+        for (let i = 0; i <= 8; i += 1) ctx.lineTo(px + (i / 8) * TILE, surface(i));
+        ctx.lineTo(px + TILE, py + TILE * 0.62);
         ctx.closePath();
         ctx.fill();
         ctx.strokeStyle = colours[1];
         ctx.lineWidth = 2;
         ctx.beginPath();
         for (let i = 0; i <= 8; i += 1) {
-          const wx = px + (i / 8) * TILE;
-          const wy = py + 9 + Math.sin(t * 3 + x * 1.3 + i * 0.8) * 2.2;
-          if (i === 0) ctx.moveTo(wx, wy);
-          else ctx.lineTo(wx, wy);
+          if (i === 0) ctx.moveTo(px, surface(i));
+          else ctx.lineTo(px + (i / 8) * TILE, surface(i));
         }
         ctx.stroke();
-        // Bubbles in lava and goo.
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(px, py + TILE * 0.62);
+        ctx.lineTo(px + TILE, py + TILE * 0.62);
+        ctx.stroke();
         if (char !== "W" && Math.sin(t * 2 + x * 3.1) > 0.6) {
           ctx.fillStyle = colours[1];
           ctx.beginPath();
-          ctx.arc(px + 10 + ((x * 7) % 12), py + 10 - ((t * 20 + x * 5) % 6), 2.5, 0, Math.PI * 2);
+          ctx.arc(px + 10 + ((x * 7) % 12), py + 10 - ((t * 20 + x * 5) % 6), 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
-        // A glow above lava.
-        if (char === "L") {
-          const glow = ctx.createLinearGradient(0, py - TILE, 0, py + 10);
-          glow.addColorStop(0, "rgba(255,120,40,0)");
-          glow.addColorStop(1, "rgba(255,120,40,0.25)");
-          ctx.fillStyle = glow;
+        if (char === "L" || char === "G") {
+          const g = ctx.createLinearGradient(0, py - TILE, 0, py + 10);
+          g.addColorStop(0, "rgba(0,0,0,0)");
+          g.addColorStop(1, char === "L" ? "rgba(255,120,40,0.22)" : "rgba(120,255,60,0.15)");
+          ctx.fillStyle = g;
           ctx.fillRect(px, py - TILE, TILE, TILE + 10);
         }
       }
     }
 
-    // Plates and levers.
+    // Fans: a grate on the floor and rising streaks of air.
+    for (const fan of state.fans) {
+      const px = fan.x * TILE;
+      const bottom = (fan.y + fan.h) * TILE;
+      ctx.fillStyle = "#2a2a26";
+      ctx.fillRect(px, bottom - 8, fan.w * TILE, 8);
+      ctx.strokeStyle = "#c8a040";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px, bottom - 8, fan.w * TILE, 8);
+      ctx.strokeStyle = "#5a5a54";
+      for (let gx = px + 5; gx < px + fan.w * TILE; gx += 6) {
+        ctx.beginPath();
+        ctx.moveTo(gx, bottom - 7);
+        ctx.lineTo(gx, bottom - 1);
+        ctx.stroke();
+      }
+      if (fan.on) {
+        ctx.strokeStyle = "rgba(230,240,255,0.35)";
+        ctx.lineWidth = 2;
+        for (let i = 0; i < fan.w * 3; i += 1) {
+          const sx = px + ((i + 0.5) / (fan.w * 3)) * fan.w * TILE;
+          const travel = fan.h * TILE;
+          const off = ((t * 140 + i * 37) % travel);
+          ctx.beginPath();
+          ctx.moveTo(sx, bottom - 8 - off);
+          ctx.quadraticCurveTo(sx + 4, bottom - 18 - off, sx, bottom - 30 - off);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Buttons and levers: gold bases with coloured tops.
     for (const sw of state.switches) {
       const px = sw.x * TILE;
-      const py = sw.y * TILE;
-      if (sw.kind === "plate") {
-        ctx.fillStyle = "#5a4a30";
-        ctx.fillRect(px + 2, py + TILE - 4, TILE - 4, 4);
-        ctx.fillStyle = sw.on ? "#ffd23f" : "#c8a040";
-        ctx.fillRect(px + 5, py + TILE - (sw.on ? 6 : 10), TILE - 10, sw.on ? 3 : 6);
-      } else {
-        ctx.fillStyle = "#5a4a30";
+      const py = (sw.y + 1) * TILE;
+      const colour = PAINT[sw.colour];
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2;
+      if (sw.kind === "button") {
+        const up = sw.on ? 2 : 6;
+        ctx.fillStyle = colour;
         ctx.beginPath();
-        ctx.arc(px + TILE / 2, py + TILE, 9, Math.PI, 0);
+        ctx.roundRect(px + 9, py - 6 - up, TILE - 18, 6, 3);
         ctx.fill();
-        ctx.strokeStyle = "#c8c8d0";
+        ctx.stroke();
+        ctx.fillStyle = "#e0a830";
+        ctx.beginPath();
+        ctx.moveTo(px + 3, py);
+        ctx.lineTo(px + 8, py - 7);
+        ctx.lineTo(px + TILE - 8, py - 7);
+        ctx.lineTo(px + TILE - 3, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const a = sw.on ? 0.65 : -0.65;
+        const bx = px + TILE / 2;
+        ctx.strokeStyle = "#e0a830";
         ctx.lineWidth = 4;
         ctx.lineCap = "round";
-        const a = sw.on ? -0.6 : 0.6;
         ctx.beginPath();
-        ctx.moveTo(px + TILE / 2, py + TILE - 4);
-        ctx.lineTo(px + TILE / 2 + Math.sin(a) * 22, py + TILE - 4 - Math.cos(a) * 22);
+        ctx.moveTo(bx, py - 6);
+        ctx.lineTo(bx + Math.sin(a) * 20, py - 6 - Math.cos(a) * 20);
         ctx.stroke();
-        ctx.fillStyle = sw.on ? "#ffd23f" : "#ff5a3a";
+        ctx.fillStyle = colour;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(px + TILE / 2 + Math.sin(a) * 22, py + TILE - 4 - Math.cos(a) * 22, 4, 0, Math.PI * 2);
+        ctx.arc(bx + Math.sin(a) * 20, py - 6 - Math.cos(a) * 20, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#e0a830";
+        ctx.beginPath();
+        ctx.moveTo(px + 1, py);
+        ctx.lineTo(px + 6, py - 8);
+        ctx.lineTo(px + TILE - 6, py - 8);
+        ctx.lineTo(px + TILE - 1, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = colour;
+        ctx.fillRect(px + 9, py - 5, TILE - 18, 3);
+      }
+    }
+
+    // Pulley chains and wheels.
+    for (const pulley of state.pulleys) {
+      const a = moverRect(pulley.a);
+      const b = moverRect(pulley.b);
+      const top = (pulley.top + 0.5) * TILE;
+      const ax = (a.x + a.w / 2) * TILE;
+      const bx = (b.x + b.w / 2) * TILE;
+      chain(ctx, ax, top, ax, a.y * TILE);
+      chain(ctx, bx, top, bx, b.y * TILE);
+      chain(ctx, ax, top - 8, bx, top - 8);
+      for (const x of [ax, bx]) {
+        ctx.fillStyle = "#9a9aa0";
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, top - 8, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#4a4a50";
+        ctx.beginPath();
+        ctx.arc(x, top - 8, 3, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+    // Hanging planks.
+    for (const plank of state.planks) {
+      const cx = plank.cx * TILE;
+      const cy = plank.cy * TILE;
+      const anchor = (plank.top + 0.5) * TILE;
+      chain(ctx, cx, anchor, cx, cy);
+      ctx.fillStyle = "#9a9aa0";
+      ctx.beginPath();
+      ctx.arc(cx, anchor, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(plank.angle);
+      ctx.fillStyle = "#e6e6e2";
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect((-plank.w / 2) * TILE, 0, plank.w * TILE, 9, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#e0a830";
+      ctx.beginPath();
+      ctx.arc(0, 4.5, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    // Lifts (stone slabs with gold trim) and gates (iron bars).
-    for (const lift of state.lifts) {
-      const box = liftBox(lift);
-      const px = box.x * TILE;
-      const py = box.y * TILE;
-      if (lift.kind === "gate") {
-        ctx.fillStyle = "#3a3a44";
-        ctx.fillRect(px + 2, py, box.w * TILE - 4, box.h * TILE);
-        ctx.fillStyle = "#7a7a88";
-        for (let bx = px + 5; bx < px + box.w * TILE - 4; bx += 7) ctx.fillRect(bx, py, 3, box.h * TILE);
+    // Stone blocks (grey with gold corners) and rolling balls.
+    for (const body of state.bodies) {
+      const px = body.x * TILE;
+      const py = body.y * TILE;
+      const s = body.size * TILE;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.5;
+      if (body.kind === "box") {
+        const g = ctx.createRadialGradient(px + s * 0.4, py + s * 0.35, 2, px + s / 2, py + s / 2, s * 0.7);
+        g.addColorStop(0, "#f0f0ec");
+        g.addColorStop(1, "#a8a8a4");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.roundRect(px, py, s, s, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#e8b830";
+        for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          ctx.beginPath();
+          ctx.moveTo(px + cx * s, py + cy * s + (cy ? -9 : 9));
+          ctx.lineTo(px + cx * s, py + cy * s);
+          ctx.lineTo(px + cx * s + (cx ? -9 : 9), py + cy * s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
       } else {
-        ctx.fillStyle = look.stoneLight;
-        ctx.fillRect(px, py, box.w * TILE, box.h * TILE);
-        ctx.fillStyle = "#d8b040";
-        ctx.fillRect(px, py, box.w * TILE, 3);
-        ctx.fillRect(px, py + box.h * TILE - 3, box.w * TILE, 3);
+        const cx = px + s / 2;
+        const cy = py + s / 2;
+        const g = ctx.createRadialGradient(cx - s * 0.15, cy - s * 0.15, 2, cx, cy, s * 0.55);
+        g.addColorStop(0, "#d8d8d4");
+        g.addColorStop(1, "#6a6a66");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, s / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(0,0,0,0.3)";
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(body.roll) * s * 0.3, cy + Math.sin(body.roll) * s * 0.3);
+        ctx.lineTo(cx - Math.cos(body.roll) * s * 0.3, cy - Math.sin(body.roll) * s * 0.3);
+        ctx.stroke();
       }
     }
 
-    // Boxes.
-    for (const box of state.boxes) {
-      const px = box.x * TILE;
-      const py = box.y * TILE;
-      const size = 0.96 * TILE;
-      ctx.fillStyle = look.stoneLight;
-      ctx.fillRect(px, py, size, size);
-      ctx.strokeStyle = look.stoneDark;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(px + 2, py + 2, size - 4, size - 4);
-      ctx.beginPath();
-      ctx.moveTo(px + 4, py + 4);
-      ctx.lineTo(px + size - 4, py + size - 4);
-      ctx.moveTo(px + size - 4, py + 4);
-      ctx.lineTo(px + 4, py + size - 4);
-      ctx.stroke();
-    }
-
-    // Gems bob and glint.
+    // Gems: glowing diamonds that bob.
     for (const gem of state.gems) {
       if (gem.taken) continue;
       const px = gem.x * TILE;
-      const py = gem.y * TILE + Math.sin(t * 3 + gem.x) * 3;
+      const py = gem.y * TILE + Math.sin(t * 3 + gem.x) * 2.5;
       const fire = gem.who === "ember";
-      ctx.fillStyle = fire ? "#ff3048" : "#2f8fff";
+      const halo = ctx.createRadialGradient(px, py, 2, px, py, 20);
+      halo.addColorStop(0, fire ? "rgba(255,60,60,0.5)" : "rgba(60,160,255,0.5)");
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(px - 20, py - 20, 40, 40);
+      ctx.fillStyle = fire ? "#e8242a" : "#2a8ae8";
+      ctx.strokeStyle = fire ? "#7a0a10" : "#0a3a7a";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(px, py - 10);
-      ctx.lineTo(px + 8, py - 2);
+      ctx.moveTo(px - 10, py - 4);
+      ctx.lineTo(px - 5, py - 10);
+      ctx.lineTo(px + 5, py - 10);
+      ctx.lineTo(px + 10, py - 4);
       ctx.lineTo(px, py + 10);
-      ctx.lineTo(px - 8, py - 2);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = fire ? "#ff9aa8" : "#a8d8ff";
+      ctx.stroke();
+      ctx.fillStyle = fire ? "#ff8a90" : "#9ad4ff";
       ctx.beginPath();
-      ctx.moveTo(px, py - 10);
-      ctx.lineTo(px + 8, py - 2);
-      ctx.lineTo(px, py - 2);
+      ctx.moveTo(px - 10, py - 4);
+      ctx.lineTo(px - 5, py - 10);
+      ctx.lineTo(px + 5, py - 10);
+      ctx.lineTo(px + 10, py - 4);
       ctx.closePath();
       ctx.fill();
       if (Math.sin(t * 4 + gem.x * 2) > 0.85) {
         ctx.fillStyle = "#ffffff";
-        ctx.fillRect(px - 1, py - 14, 2, 8);
-        ctx.fillRect(px - 4, py - 11, 8, 2);
+        ctx.fillRect(px - 1, py - 15, 2, 8);
+        ctx.fillRect(px - 4, py - 12, 8, 2);
       }
     }
 
-    drawHero(ctx, state, "ember", t);
-    drawHero(ctx, state, "tide", t);
+    for (const hero of state.heroes) drawHero(ctx, state, hero, t);
 
     for (const spark of sparks.current) {
       ctx.globalAlpha = Math.max(0, spark.life);
@@ -524,19 +892,43 @@ export function EmberGame() {
     }
     ctx.globalAlpha = 1;
 
-    // The room's name, the time and the gems.
-    const taken = state.gems.filter((g) => g.taken).length;
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    // The clock in a dark plate at the top, as in the temple games; the level and gems in the corner.
+    const W = state.width * TILE;
+    const minutes = Math.floor(state.time / 60);
+    const seconds = Math.floor(state.time % 60);
+    ctx.fillStyle = "#15140a";
+    ctx.strokeStyle = "#5a4a20";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(TILE * 0.5, TILE * 0.3, 300, 26, 8);
+    ctx.moveTo(W / 2 - 86, 0);
+    ctx.lineTo(W / 2 + 86, 0);
+    ctx.lineTo(W / 2 + 66, 40);
+    ctx.lineTo(W / 2 - 66, 40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = look.leaf;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 3; i += 1) {
+        ctx.beginPath();
+        ctx.ellipse(W / 2 + side * (70 + i * 10), 6 + i * 9, 7, 4, side * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = "#e8d28a";
+    ctx.font = "700 28px Fredoka, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`, W / 2, 21);
+    const taken = state.gems.filter((g) => g.taken).length;
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.beginPath();
+    ctx.roundRect(8, 6, 250, 24, 8);
     ctx.fill();
     ctx.fillStyle = "#f4ecd8";
-    ctx.font = "700 15px Fredoka, sans-serif";
+    ctx.font = "700 14px Fredoka, sans-serif";
     ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(`${state.level + 1}. ${state.def.name}`, TILE * 0.5 + 10, TILE * 0.3 + 13);
-    ctx.textAlign = "right";
-    ctx.fillText(`◆ ${taken}/${state.gems.length}   ${Math.floor(state.time / 60)}:${String(Math.floor(state.time % 60)).padStart(2, "0")}`, TILE * 0.5 + 290, TILE * 0.3 + 13);
+    ctx.fillText(`${state.level + 1}. ${state.def.name}   ◆ ${taken}/${state.gems.length}`, 18, 18);
   }
 
   useAnimationLoop((elapsed) => {
@@ -549,76 +941,112 @@ export function EmberGame() {
         left -= slice;
       }
     }
-    draw();
+    if (phase !== "map") draw();
   });
 
   const state = game.current;
+  const totalStars = LEVELS.reduce((sum, _, i) => sum + starsFor(i), 0);
   return (
     <div className="ember" data-phase={paused ? "paused" : phase}>
-        <div className="ember__screen">
-          <canvas ref={canvas} className="ember__canvas" aria-label="Ember and Tide" />
-          {phase === "rooms" && (
-            <div className="ember__rooms">
-              <p className="ember__title">Ember and Tide</p>
-              <p className="ember__lead">Two players, one keyboard. Get both heroes to their doors. Ember (arrow keys) is safe in lava but not water; Tide (W A D) is safe in water but not lava. Nobody survives the green goo.</p>
-              <div className="ember__grid">
-                {LEVELS.map((level, index) => (
-                  <button key={level.name} type="button" className="ember__room" disabled={!unlocked(index)} onClick={() => open(index)}>
+      <div className="ember__screen">
+        <canvas ref={canvas} className="ember__canvas" aria-label="Fireball and Water Girl" />
+        {phase === "map" && (
+          <div className="ember__map">
+            <div className="ember__map-head">
+              <p className="ember__title">Fireball and Water Girl</p>
+              <p className="ember__lead">
+                Two players, one keyboard. Get both to their doors. <b className="ember__fire">Fireball</b> (← ↑ →) is safe in lava, <b className="ember__water">Water Girl</b> (A W D) is safe in water, and nobody survives the green goo.
+              </p>
+            </div>
+            <div className="ember__tree" ref={treeBox}>
+              <div className="ember__tree-inner" style={{ height: `${(TREE_HEIGHT / 60) * 100}%` }}>
+              <svg viewBox={`0 0 100 ${TREE_HEIGHT}`} preserveAspectRatio="none" className="ember__lines" aria-hidden="true">
+                {TREE.map((node, i) =>
+                  node.after.map((parent) => (
+                    <line key={`${i}-${parent}`} x1={TREE[parent].x} y1={TREE[parent].y} x2={node.x} y2={node.y} className={unlocked(i) ? "ember__line ember__line--open" : "ember__line"} />
+                  )),
+                )}
+              </svg>
+              {LEVELS.map((level, index) => {
+                const node = TREE[index];
+                const open_ = unlocked(index);
+                const stars = starsFor(index);
+                return (
+                  <button
+                    key={level.name}
+                    type="button"
+                    className={`ember__node${open_ ? " ember__node--open" : ""}${stars ? " ember__node--done" : ""}`}
+                    style={{ left: `${node.x}%`, top: `${(node.y / TREE_HEIGHT) * 100}%` }}
+                    disabled={!open_}
+                    title={level.name}
+                    onClick={() => open(index)}
+                  >
                     <b>{index + 1}</b>
-                    <span>{level.name}</span>
-                    <small>{unlocked(index) ? "★".repeat(starsFor(index)) + "☆".repeat(3 - starsFor(index)) : "Locked"}</small>
+                    <small>{open_ ? "★".repeat(stars) + "☆".repeat(3 - stars) : "🔒"}</small>
                   </button>
-                ))}
-              </div>
-              <p className="ember__note">Stars: finish the room, collect every gem, beat the time. R restarts a room, Esc pauses.</p>
-            </div>
-          )}
-          {paused && phase === "playing" && (
-            <div className="ember__card">
-              <p className="ember__card-title">Paused</p>
-              <div className="ember__buttons">
-                <button type="button" className="gbtn gbtn--primary" onClick={() => setPaused(false)}>
-                  Carry on <kbd>Space</kbd>
-                </button>
-                <button type="button" className="gbtn" onClick={() => setPhase("rooms")}>
-                  Rooms
-                </button>
+                );
+              })}
               </div>
             </div>
-          )}
-          {phase === "lost" && (
-            <div className="ember__card">
-              <p className="ember__card-title">{lostWho === "ember" ? "Ember was put out" : "Tide boiled away"}</p>
-              <p className="ember__card-note">Try the room again.</p>
+            <p className="ember__note">
+              {totalStars} of {LEVELS.length * 3} stars. Stars for finishing, collecting every gem and beating the time. R restarts, Esc pauses.
+            </p>
+          </div>
+        )}
+        {paused && phase === "playing" && (
+          <div className="ember__card">
+            <p className="ember__card-title">Paused</p>
+            <div className="ember__buttons">
+              <button type="button" className="gbtn gbtn--primary" onClick={() => setPaused(false)}>
+                Carry on <kbd>Space</kbd>
+              </button>
+              <button type="button" className="gbtn" onClick={() => open(state.level)}>
+                Restart
+              </button>
+              <button type="button" className="gbtn" onClick={() => setPhase("map")}>
+                Level map
+              </button>
+            </div>
+          </div>
+        )}
+        {phase === "lost" && lostWho && (
+          <div className="ember__card">
+            <p className="ember__card-title">{lostWho.liquid === "G" ? `${NAMES[lostWho.who]} fell in the goo` : lostWho.who === "ember" ? "Fireball was put out" : "Water Girl boiled away"}</p>
+            <p className="ember__card-note">Try the level again.</p>
+            <div className="ember__buttons">
               <button type="button" className="gbtn gbtn--primary" onClick={() => open(state.level)}>
                 Restart <kbd>R</kbd>
               </button>
+              <button type="button" className="gbtn" onClick={() => setPhase("map")}>
+                Level map
+              </button>
             </div>
-          )}
-          {phase === "won" && summary && (
-            <div className="ember__card">
-              <p className="ember__card-title">Room complete!</p>
-              <p className="ember__stars">{"★".repeat(summary.stars) + "☆".repeat(3 - summary.stars)}</p>
-              <p className="ember__card-note">
-                Gems {summary.gems}/{summary.total} · Time {summary.time.toFixed(1)}s (target {state.def.parTime}s){summary.best ? " · best time!" : ""}
-              </p>
-              <div className="ember__buttons">
-                {state.level + 1 < LEVELS.length && (
-                  <button type="button" className="gbtn gbtn--primary" onClick={() => open(state.level + 1)}>
-                    Next room <kbd>Enter</kbd>
-                  </button>
-                )}
-                <button type="button" className="gbtn" onClick={() => open(state.level)}>
-                  Play again
+          </div>
+        )}
+        {phase === "won" && summary && (
+          <div className="ember__card">
+            <p className="ember__card-title">Level complete!</p>
+            <p className="ember__stars">{"★".repeat(summary.stars) + "☆".repeat(3 - summary.stars)}</p>
+            <p className="ember__card-note">
+              Gems {summary.gems}/{summary.total} · Time {summary.time.toFixed(1)}s (target {state.def.parTime}s){summary.best ? " · best time!" : ""}
+            </p>
+            <div className="ember__buttons">
+              {nextLevel() >= 0 && (
+                <button type="button" className="gbtn gbtn--primary" onClick={() => open(nextLevel())}>
+                  Next level <kbd>Enter</kbd>
                 </button>
-                <button type="button" className="gbtn" onClick={() => setPhase("rooms")}>
-                  Rooms
-                </button>
-              </div>
+              )}
+              <button type="button" className="gbtn" onClick={() => open(state.level)}>
+                Play again
+              </button>
+              <button type="button" className="gbtn" onClick={() => setPhase("map")}>
+                Level map
+              </button>
             </div>
-          )}
-        </div>
-      <p className="ember__hint">Ember: ← → move, ↑ jump. Tide: A D move, W jump. R restarts.</p>
+          </div>
+        )}
+      </div>
+      <p className="ember__hint">Fireball: ← → move, ↑ jump. Water Girl: A D move, W jump. R restarts.</p>
     </div>
   );
 }

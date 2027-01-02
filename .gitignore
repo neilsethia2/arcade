@@ -28,3 +28,4 @@ AuthKey_*.p8
 .DS_Store
 .vscode/
 .idea/
+__pycache__/

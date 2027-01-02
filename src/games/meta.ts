@@ -31,6 +31,11 @@ export const GAME_IDS = [
   "hopper",
   "golf",
   "defenders",
+  "ember",
+  "swarm",
+  "noodle",
+  "brawler",
+  "cab",
 ] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -541,6 +546,108 @@ export const GAMES: Record<GameId, GameMeta> = {
       { keys: ["←", "→", "A", "D"], action: "Move the cannon" },
       { keys: ["Space", "↑"], action: "Fire (one shot at a time), start" },
       { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  ember: {
+    id: "ember",
+    name: "Ember and Tide",
+    tagline: "Two players, fire and water, one temple to escape.",
+    shelf: "arcade",
+    boards: [
+      { key: "stars", label: "Stars earned", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "temple", label: "Temple" },
+      { id: "crystal", label: "Crystal" },
+    ],
+    controls: [
+      { keys: ["←", "→", "↑"], action: "Ember: move and jump" },
+      { keys: ["A", "D", "W"], action: "Tide: move and jump" },
+      { keys: ["R"], action: "Restart the room" },
+      { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  swarm: {
+    id: "swarm",
+    name: "Swarm Strike",
+    tagline: "Diving alien formations, tractor beams and a dual fighter.",
+    shelf: "arcade",
+    boards: [
+      { key: "score", label: "High score", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "arcade", label: "Arcade" },
+      { id: "deep", label: "Deep space" },
+    ],
+    controls: [
+      { keys: ["←", "→", "A", "D"], action: "Move the fighter" },
+      { keys: ["Space", "↑"], action: "Fire (two shots at a time), start" },
+      { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  noodle: {
+    id: "noodle",
+    name: "Noodle Arena",
+    tagline: "Grow the longest noodle; trap the others.",
+    shelf: "arcade",
+    boards: [
+      { key: "length", label: "Longest noodle", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "neon", label: "Neon" },
+      { id: "garden", label: "Garden" },
+    ],
+    controls: [
+      { keys: ["Mouse"], action: "Steer towards the pointer" },
+      { keys: ["←", "→"], action: "Turn" },
+      { keys: ["Click", "Space", "↑"], action: "Boost (costs length)" },
+      { keys: ["Esc", "P"], action: "Pause" },
+    ],
+  },
+  brawler: {
+    id: "brawler",
+    name: "Street Brawler",
+    tagline: "Six original fighters, special moves, best of three rounds.",
+    shelf: "arcade",
+    boards: [
+      { key: "ladder", label: "Arcade opponents beaten", order: "high", unit: "points" },
+      { key: "titles", label: "Arcade titles", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "dusk", label: "Dusk" },
+      { id: "night", label: "Night" },
+    ],
+    controls: [
+      { keys: ["A", "D", "W", "S"], action: "Player 1: move, jump, crouch (hold back to block)" },
+      { keys: ["F", "G", "V", "B"], action: "Player 1: light and heavy punch, light and heavy kick" },
+      { keys: ["←", "→", "↑", "↓"], action: "Player 2 (or player 1 in Arcade): move" },
+      { keys: ["K", "L", ",", "."], action: "Player 2 (or player 1 in Arcade): punches and kicks" },
+      { keys: ["↓↘→ + punch"], action: "Energy blast (Kai, Zara, Tenzin)" },
+      { keys: ["→↓↘ + punch"], action: "Rising strike (Kai, Volt)" },
+      { keys: ["↓↙← + kick"], action: "Cyclone kick (Rosa, Zara)" },
+      { keys: ["Esc"], action: "Pause" },
+    ],
+  },
+  cab: {
+    id: "cab",
+    name: "Rush Hour Cab",
+    tagline: "Pick up, race across town, earn tips for stunts.",
+    shelf: "arcade",
+    boards: [
+      { key: "money", label: "Best day's takings", order: "high", unit: "points" },
+      { key: "fares", label: "Most passengers in a day", order: "high", unit: "points" },
+    ],
+    skins: [
+      { id: "day", label: "Day" },
+      { id: "dusk", label: "Dusk" },
+    ],
+    controls: [
+      { keys: ["↑", "W"], action: "Accelerate" },
+      { keys: ["↓", "S"], action: "Brake, then reverse" },
+      { keys: ["←", "→", "A", "D"], action: "Steer" },
+      { keys: ["Space"], action: "Handbrake (drift)" },
+      { keys: ["R"], action: "Back on the road if you're stuck" },
+      { keys: ["Esc"], action: "Pause" },
     ],
   },
 };

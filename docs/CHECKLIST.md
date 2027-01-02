@@ -129,7 +129,12 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
 - 0.8.0 never built: GitHub had no Mac runner free ("not acquired by Runner ... capacity constraints"), so its changes shipped in 0.9.0.
 - Neil asked for copies of a Pokémon and a Jaws pinball machine. The two new tables are original designs in that style (own names, creatures, shark, art); the real characters and logos belong to their owners. (check ball speed, flipper strength, and how often balls drain down the outlanes)
 
-Next, in Neil's order: Stack Tower, Breakout, Poker (Texas Hold'em against computer players), Fruit Slicer, Crossy Road, Pinball Galaxy, Mini Golf, Fireboy and Watergirl, then Space Invaders, Galaga, slither.io and Street Fighter II, and Crazy Taxi last. After the games: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
+- [x] **0.14.0: the last five games** (all 29 games now built):
+  - Ember and Tide (Fireboy and Watergirl style, two players, six rooms, original heroes), Swarm Strike (Galaga rules, original ships), Noodle Arena (slither.io style), Street Brawler (Street Fighter II style, six original fighters, motion-input specials, Arcade ladder and two-player Versus) and Rush Hour Cab (Crazy Taxi style, 3D, a new city every game, realistic taxi, traffic, ramps, tips, automatic quality).
+  - Tests for all five (rules, randomness), play-test and window-size checks.
+- [ ] 0.14.0 on Neil's Mac: all five new games; Rush Hour Cab's smoothness (it drops to a cheaper quality by itself if frames are slow); Street Brawler's specials (↓↘→ + punch and so on) feel fair
+
+Every game on Neil's list is now built. Next: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 
 ## Milestone 4: Survival Race (3D)
 

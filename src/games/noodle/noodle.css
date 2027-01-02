@@ -1,0 +1,53 @@
+/* Noodle Arena: a wide dark arena that fills the stage. */
+
+.game-screen--noodle {
+  --g-bg: radial-gradient(900px 600px at 50% 30%, #1a1f4d 0%, #05060f 75%);
+  --g-fg: #eef0ff;
+  --g-muted: rgba(238, 240, 255, 0.65);
+  --g-panel: rgba(12, 16, 40, 0.9);
+  --g-panel-border: rgba(120, 140, 255, 0.3);
+  --g-accent: #35f2ff;
+  --g-on-accent: #041018;
+}
+
+.game-screen--noodle[data-skin="garden"] {
+  --g-bg: radial-gradient(900px 600px at 50% 30%, #1f4a2a 0%, #07140a 75%);
+  --g-panel: rgba(10, 30, 16, 0.9);
+  --g-accent: #ffb13b;
+}
+
+.noodle {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.noodle__screen {
+  position: relative;
+  width: min(100%, calc((100vh - 190px) * 16 / 10));
+  aspect-ratio: 16 / 10;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.noodle__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.noodle__screen .game-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.noodle__hint {
+  margin: 0;
+  color: var(--g-muted);
+  font-size: 13px;
+}

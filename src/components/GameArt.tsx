@@ -775,4 +775,162 @@ const ART: Record<GameId, ReactNode> = {
       <path d="M140 188 h28 v-8 h-4 v-5 h-6 v-5 h-8 v5 h-6 v5 h-4 Z" fill="#3dff5a" />
     </>
   ),
+  ember: (
+    <>
+      <rect width="320" height="200" fill="#2b2a1c" />
+      {[0, 1, 2, 3, 4, 5, 6].map((r) => (
+        <path key={r} d={`M0 ${r * 30} H320`} stroke="#3a3826" strokeWidth="2" />
+      ))}
+      <rect y="160" width="320" height="40" fill="#8a8260" />
+      <rect y="160" width="320" height="5" fill="#6f8f3a" />
+      <rect x="70" y="164" width="60" height="36" fill="#ff5a1a" />
+      <rect x="70" y="164" width="60" height="6" fill="#ffb347" />
+      <rect x="190" y="164" width="60" height="36" fill="#2a8aff" />
+      <rect x="190" y="164" width="60" height="6" fill="#9fe0ff" />
+      <g transform="translate(110 112)">
+        <rect x="-14" y="6" width="28" height="40" rx="10" fill="#f0621e" />
+        <path d="M-14 8 Q-10 -14 -4 -4 Q0 -20 4 -4 Q10 -16 14 8 Z" fill="#ffd23f" />
+        <circle cx="-5" cy="18" r="3.5" fill="#fff" />
+        <circle cx="5" cy="18" r="3.5" fill="#fff" />
+      </g>
+      <g transform="translate(210 112)">
+        <rect x="-14" y="6" width="28" height="40" rx="10" fill="#2f8fe8" />
+        <path d="M-14 8 Q-8 -6 -2 2 Q4 -10 14 8 Z" fill="#c8f0ff" />
+        <circle cx="-5" cy="18" r="3.5" fill="#fff" />
+        <circle cx="5" cy="18" r="3.5" fill="#fff" />
+      </g>
+      <path d="M160 40 l10 14 l-10 14 l-10 -14 Z" fill="#ff3048" />
+      <path d="M190 52 l8 11 l-8 11 l-8 -11 Z" fill="#2f8fff" />
+    </>
+  ),
+  swarm: (
+    <>
+      <rect width="320" height="200" fill="#02020a" />
+      {[[30, 20], [90, 160], [150, 40], [270, 120], [300, 30], [60, 100], [220, 180], [180, 90]].map(([x, y], i) => (
+        <rect key={i} x={x} y={y} width="2" height="2" fill={["#fff", "#ff5a5a", "#5af0ff", "#ffe23f"][i % 4]} />
+      ))}
+      {[100, 140, 180, 220].map((x) => (
+        <g key={x} transform={`translate(${x - 11} 22)`} fill="#3acf5a">
+          <rect x="4" y="0" width="14" height="6" />
+          <rect x="0" y="6" width="22" height="6" />
+          <rect x="6" y="3" width="3" height="3" fill="#ffd23f" />
+          <rect x="13" y="3" width="3" height="3" fill="#ffd23f" />
+        </g>
+      ))}
+      {[70, 110, 150, 190, 230].map((x) => (
+        <g key={x} transform={`translate(${x - 10} 50)`}>
+          <rect x="4" y="0" width="12" height="12" fill="#ff3048" />
+          <rect x="0" y="2" width="4" height="6" fill="#f4f4f4" />
+          <rect x="16" y="2" width="4" height="6" fill="#f4f4f4" />
+        </g>
+      ))}
+      <path d="M220 110 L190 175 L250 175 Z" fill="rgba(90,180,255,0.5)" />
+      <g transform="translate(210 95)" fill="#3acf5a">
+        <rect x="0" y="4" width="20" height="8" />
+        <rect x="4" y="0" width="12" height="4" />
+      </g>
+      <g transform="translate(140 160)">
+        <rect x="8" y="0" width="4" height="10" fill="#f4f4f4" />
+        <rect x="4" y="8" width="12" height="10" fill="#f4f4f4" />
+        <rect x="0" y="14" width="20" height="6" fill="#f4f4f4" />
+        <rect x="2" y="8" width="2" height="6" fill="#ff3048" />
+        <rect x="16" y="8" width="2" height="6" fill="#ff3048" />
+      </g>
+      <rect x="149" y="120" width="2" height="10" fill="#fff" />
+    </>
+  ),
+  noodle: (
+    <>
+      <rect width="320" height="200" fill="#0c0f1e" />
+      {[[40, 40, "#ffd23f"], [280, 60, "#ff4f7a"], [90, 170, "#3dff8a"], [250, 160, "#b05aff"], [160, 30, "#35c8ff"], [200, 110, "#ff8a1f"], [60, 110, "#ff5ad8"]].map(([x, y, c], i) => (
+        <circle key={i} cx={x as number} cy={y as number} r="5" fill={c as string} />
+      ))}
+      <path d="M30 150 C 80 60, 140 190, 190 100 S 260 60, 290 110" stroke="#35f2ff" strokeWidth="22" fill="none" strokeLinecap="round" />
+      <path d="M30 150 C 80 60, 140 190, 190 100 S 260 60, 290 110" stroke="#1f9ab0" strokeWidth="22" fill="none" strokeLinecap="round" strokeDasharray="12 14" />
+      <circle cx="285" cy="104" r="5" fill="#fff" />
+      <circle cx="293" cy="114" r="5" fill="#fff" />
+      <circle cx="287" cy="104" r="2.4" fill="#111" />
+      <circle cx="295" cy="114" r="2.4" fill="#111" />
+      <path d="M40 40 C 90 80, 60 120, 120 140" stroke="#ff4f7a" strokeWidth="14" fill="none" strokeLinecap="round" />
+    </>
+  ),
+  brawler: (
+    <>
+      <defs>
+        <linearGradient id="brawlerSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2a1a4a" />
+          <stop offset="0.6" stopColor="#d8583a" />
+          <stop offset="1" stopColor="#ffb347" />
+        </linearGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#brawlerSky)" />
+      <circle cx="230" cy="110" r="34" fill="#ffe0a0" />
+      <rect y="160" width="320" height="40" fill="#5a3a24" />
+      {[20, 60, 100, 140, 180, 220, 260, 300].map((x, i) => (
+        <g key={i} fill="#2a1424">
+          <circle cx={x} cy={134 - (i % 3) * 4} r="8" />
+          <rect x={x - 11} y={140 - (i % 3) * 4} width="22" height="30" />
+        </g>
+      ))}
+      <g stroke="#f4f0e8" strokeLinecap="round" fill="none">
+        <path d="M95 160 L108 128 L100 92" strokeWidth="12" stroke="#1a1a3a" />
+        <path d="M95 160 L86 128" strokeWidth="12" stroke="#1a1a3a" />
+        <path d="M100 92 L96 62" strokeWidth="22" />
+        <path d="M98 70 L126 70 L148 66" strokeWidth="9" />
+      </g>
+      <circle cx="150" cy="66" r="7" fill="#d8262e" />
+      <circle cx="94" cy="48" r="11" fill="#e8b890" />
+      <path d="M82 44 L88 30 L94 40 L100 28 L104 42 Z" fill="#1a1a1a" />
+      <g stroke="#2f7a3a" strokeLinecap="round" fill="none">
+        <path d="M228 160 L220 128 L214 96" strokeWidth="12" stroke="#2a2a2a" />
+        <path d="M228 160 L240 128" strokeWidth="12" stroke="#2a2a2a" />
+        <path d="M214 96 L222 66" strokeWidth="20" />
+      </g>
+      <path d="M218 74 L196 90" stroke="#c88a60" strokeWidth="9" strokeLinecap="round" />
+      <circle cx="226" cy="52" r="11" fill="#c88a60" />
+      <path d="M216 48 Q 226 30 236 46 Z" fill="#6a2a1a" />
+      <g fill="#fff27a">
+        <path d="M168 66 l6 -14 l4 12 l12 -4 l-8 10 l10 6 l-14 0 l-2 12 l-6 -10 l-10 4 l6 -10 z" />
+      </g>
+    </>
+  ),
+  cab: (
+    <>
+      <defs>
+        <linearGradient id="cabSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#3a6ad0" />
+          <stop offset="1" stopColor="#bcdcf4" />
+        </linearGradient>
+      </defs>
+      <rect width="320" height="200" fill="url(#cabSky)" />
+      {[[0, 60, 50, "#a8b4c0"], [46, 30, 44, "#c9b8a0"], [86, 70, 40, "#8e9aa8"], [222, 40, 46, "#d8cdb8"], [264, 20, 56, "#9aa890"]].map(([x, y, w, c], i) => (
+        <g key={i}>
+          <rect x={x as number} y={y as number} width={w as number} height={140} fill={c as string} />
+          {Array.from({ length: 8 }, (_, r) => (
+            <rect key={r} x={(x as number) + 6} y={(y as number) + 8 + r * 14} width={(w as number) - 12} height={7} fill="#34506a" opacity="0.7" />
+          ))}
+        </g>
+      ))}
+      <polygon points="0,200 120,120 200,120 320,200" fill="#4a4c50" />
+      <polygon points="156,124 164,124 170,200 150,200" fill="#eeeeea" opacity="0.8" />
+      <g transform="translate(160 160)">
+        <ellipse cx="0" cy="26" rx="62" ry="8" fill="rgba(0,0,0,0.35)" />
+        <path d="M-58 20 L-58 0 Q-56 -8 -44 -10 L-30 -30 Q-26 -34 -18 -34 L20 -34 Q28 -34 32 -30 L44 -10 Q56 -8 58 0 L58 20 Z" fill="#f5c400" />
+        <path d="M-26 -12 L-16 -28 L-2 -28 L-2 -12 Z M4 -12 L4 -28 L16 -28 L26 -12 Z" fill="#24384a" />
+        <rect x="-14" y="-44" width="28" height="9" rx="2" fill="#ffe66a" stroke="#1a1a1a" strokeWidth="1.5" />
+        <text x="0" y="-37" fontSize="8" fontWeight="900" textAnchor="middle" fill="#1a1a1a">TAXI</text>
+        <rect x="-50" y="2" width="14" height="6" rx="2" fill="#fffaf0" />
+        <rect x="36" y="2" width="14" height="6" rx="2" fill="#fffaf0" />
+        <rect x="-58" y="12" width="116" height="6" fill="#2e3034" />
+        <circle cx="-38" cy="22" r="11" fill="#141414" />
+        <circle cx="38" cy="22" r="11" fill="#141414" />
+        <circle cx="-38" cy="22" r="5" fill="#c8ccd2" />
+        <circle cx="38" cy="22" r="5" fill="#c8ccd2" />
+      </g>
+      <g transform="translate(160 40)">
+        <path d="M0 -22 L20 0 L8 0 L8 18 L-8 18 L-8 0 L-20 0 Z" fill="#3dff6a" stroke="#0a6a2a" strokeWidth="2" />
+      </g>
+      <text x="22" y="40" fontSize="26" fontWeight="700" fill="#7dff8a" stroke="#0a2a10" strokeWidth="1">$48</text>
+    </>
+  ),
 };

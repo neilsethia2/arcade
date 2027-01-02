@@ -24,6 +24,12 @@ import { newGame as newHopper } from "./hopper/engine";
 import { newRound as newGolf } from "./golf/engine";
 import { newPoker, startHand } from "./poker/engine";
 import { newGame as newFruit, throwWave } from "./fruit/engine";
+import { loadLevel as loadEmber } from "./ember/engine";
+import { newGame as newSwarm } from "./swarm/engine";
+import { newGame as newNoodle } from "./noodle/engine";
+import { newBrain, think } from "./brawler/ai";
+import { newGame as newCab } from "./cab/engine";
+import { newMatch as newBrawl, step as stepBrawl } from "./brawler/engine";
 import { newGame as newDefenders, step as stepDefenders } from "./defenders/engine";
 import { buildLevel as buildBricks, newGame as newBricks, serve as serveBricks } from "./bricks/engine";
 
@@ -326,5 +332,39 @@ describe("the new games start differently every time", () => {
       return `${state.mysteryIn}|${[...new Set(bombs)].join(",")}`;
     });
     expect(distinct(games)).toBe(20);
+  });
+
+  it("Ember and Tide lays each room out either way round", () => {
+    const ways = new Set(Array.from({ length: 20 }, () => loadEmber(0, Math.random).mirrored));
+    expect(ways.size).toBe(2);
+  });
+
+  it("Swarm Strike flies its groups in along different paths and orders each game", () => {
+    const games = Array.from({ length: 20 }, () => newSwarm().enemies.map((enemy) => `${enemy.kind[0]}${enemy.col}${enemy.row}${Math.round(enemy.path[3].x)}`).join(""));
+    expect(distinct(games)).toBe(20);
+  });
+
+  it("Noodle Arena places the food and the computer noodles (and their skill) differently each game", () => {
+    const games = Array.from({ length: 20 }, () => {
+      const state = newNoodle();
+      return state.worms.map((worm) => `${worm.name}${worm.head.x.toFixed(1)}${worm.skill.toFixed(3)}`).join("") + state.pellets[0].x.toFixed(2);
+    });
+    expect(distinct(games)).toBe(20);
+  });
+  it("Street Brawler's computer fighters fight differently each match", () => {
+    const games = Array.from({ length: 12 }, () => {
+      const state = newBrawl();
+      const brains = [newBrain(5), newBrain(5)];
+      for (let i = 0; i < 900; i += 1) stepBrawl(state, [think(state, 0, brains[0], Math.random), think(state, 1, brains[1], Math.random)]);
+      return state.fighters.map((f) => `${f.health}:${Math.round(f.x)}`).join("|");
+    });
+    expect(distinct(games)).toBeGreaterThanOrEqual(11);
+  });
+  it("Rush Hour Cab lays out a new city, landmarks, ramps and passengers each game", () => {
+    const games = Array.from({ length: 12 }, () => {
+      const state = newCab();
+      return state.blocks.map((b) => b.kind[0] + b.buildings.length).join("") + state.landmarks.map((l) => `${l.name}${l.block.i}${l.block.j}`).join() + state.ramps.map((r) => `${r.x}${r.z}`).join();
+    });
+    expect(distinct(games)).toBe(12);
   });
 });

@@ -17,6 +17,10 @@ import { PongGame } from "./pong/PongGame";
 import { RpsGame } from "./rps/RpsGame";
 import { SnakeGame } from "./snake/SnakeGame";
 import { DefendersGame } from "./defenders/DefendersGame";
+import { EmberGame } from "./ember/EmberGame";
+import { SwarmGame } from "./swarm/SwarmGame";
+import { NoodleGame } from "./noodle/NoodleGame";
+import { BrawlerGame } from "./brawler/BrawlerGame";
 import { GameScreen } from "./shared";
 import { SudokuGame } from "./sudoku/SudokuGame";
 import { TicTacToeGame } from "./tictactoe/TicTacToeGame";
@@ -46,6 +50,11 @@ const SCREENS: Record<GameId, ComponentType> = {
   hopper: lazy(() => import("./hopper/HopperGame").then((module) => ({ default: module.HopperGame }))),
   golf: lazy(() => import("./golf/GolfGame").then((module) => ({ default: module.GolfGame }))),
   fruit: FruitGame,
+  cab: lazy(() => import("./cab/CabGame").then((module) => ({ default: module.CabGame }))),
+  brawler: BrawlerGame,
+  noodle: NoodleGame,
+  swarm: SwarmGame,
+  ember: EmberGame,
   defenders: DefendersGame,
   stack: lazy(() => import("./stack/StackGame").then((module) => ({ default: module.StackGame }))),
   pinball: lazy(() => import("./pinball/PinballGame").then((module) => ({ default: module.PinballGame }))),

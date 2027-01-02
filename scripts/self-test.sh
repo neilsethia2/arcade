@@ -141,6 +141,17 @@ run_nearby() {
       "${EXECUTABLE}" >"${OUT}/nearby-${role}.log" 2>&1 &
     pids+=($!)
   done
+  # Diagnostics: is the host's advert visible to the system's own Bonjour browser, and
+  # did macOS's local network privacy block either copy?
+  sleep 15
+  echo "--- Bonjour adverts for nearby play seen by dns-sd (the system's own browser):"
+  dns-sd -B _sarcade._tcp local. > "${OUT}/nearby-dns-sd.txt" 2>&1 &
+  local dns=$!
+  sleep 6
+  kill "${dns}" 2>/dev/null || true
+  cat "${OUT}/nearby-dns-sd.txt" || true
+  echo "--- Local network privacy messages:"
+  log show --last 1m --style compact --predicate 'eventMessage CONTAINS[c] "local network" OR eventMessage CONTAINS[c] "NECP" AND process CONTAINS "Safari Arcade"' 2>/dev/null | tail -20 || true
   local waited=0
   while kill -0 "${pids[0]}" 2>/dev/null || kill -0 "${pids[1]}" 2>/dev/null; do
     if [ "${waited}" -ge 120 ]; then

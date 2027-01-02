@@ -5,6 +5,7 @@ import { countPlay, myBest, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { Overlay, useAnimationLoop, useEscape, useKeys, useLookAway, useSharpCanvas, useSkin } from "../shared";
 import { FRUITS, HEIGHT, STRIKES, WIDTH, newGame, step, swipe, type Flying, type FruitState, type Half, type Mode, type SwipePoint } from "./engine";
+import { faceSprite, wholeSprite } from "./art";
 import "./fruit.css";
 
 /**
@@ -36,6 +37,16 @@ interface Drop {
   vy: number;
   life: number;
   colour: string;
+  size: number;
+}
+
+/** A bright sliver left along the cut for a moment. */
+interface Slash {
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  life: number;
 }
 
 interface Popup {
@@ -57,15 +68,19 @@ export function FruitGame() {
   const splats = useRef<Splat[]>([]);
   const drops = useRef<Drop[]>([]);
   const popups = useRef<Popup[]>([]);
+  const slashes = useRef<Slash[]>([]);
   const flash = useRef(0);
   const clock = useRef(0);
   const board = useRef<HTMLCanvasElement | null>(null);
+  /** Screen pixels per game unit, so the fruit pictures are drawn sharp. */
+  const pixels = useRef(1);
   const canvas = useSharpCanvas();
 
   const begin = useCallback(() => {
     game.current = newGame(mode);
     splats.current = [];
     drops.current = [];
+    slashes.current = [];
     popups.current = [];
     trail.current = [];
     setFinal(null);
@@ -103,19 +118,32 @@ export function FruitGame() {
       if (event.kind === "slice") {
         const fruit = FRUITS[event.fruit];
         playSound("stSlice");
-        const blobs: Array<[number, number, number]> = Array.from({ length: 7 }, () => [(Math.random() - 0.5) * 50, (Math.random() - 0.5) * 50, 6 + Math.random() * 14]);
-        splats.current.push({ x: event.x, y: event.y, r: fruit.r * 1.3, colour: fruit.juice, life: 1, blobs });
-        for (let i = 0; i < 16; i += 1) {
-          const a = Math.random() * Math.PI * 2;
-          const s = 80 + Math.random() * 240;
-          drops.current.push({ x: event.x, y: event.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, life: 1, colour: fruit.juice });
+        // A splat on the board: a main blob with droplets flung out along the cut.
+        const blobs: Array<[number, number, number]> = [];
+        for (let i = 0; i < 14; i += 1) {
+          const along = (Math.random() - 0.5) * fruit.r * 4.5;
+          const across = (Math.random() - 0.5) * fruit.r * 1.2;
+          blobs.push([Math.cos(event.angle) * along - Math.sin(event.angle) * across, Math.sin(event.angle) * along + Math.cos(event.angle) * across, 2 + Math.random() * fruit.r * 0.35]);
         }
+        splats.current.push({ x: event.x, y: event.y, r: fruit.r * 0.95, colour: fruit.juice, life: 1, blobs });
+        if (splats.current.length > 24) splats.current.shift();
+        for (let i = 0; i < 26; i += 1) {
+          const a = Math.random() * Math.PI * 2;
+          const s = 100 + Math.random() * 320;
+          drops.current.push({ x: event.x, y: event.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120, life: 0.7 + Math.random() * 0.5, colour: fruit.juice, size: 1.5 + Math.random() * 3.5 });
+        }
+        slashes.current.push({ x: event.x, y: event.y, angle: event.angle, length: fruit.r * 3.2, life: 1 });
       } else if (event.kind === "combo") {
         playSound("stPerfect");
         popups.current.push({ x: event.x, y: event.y - 30, text: `${event.count} fruit combo +${event.bonus}`, life: 1.4 });
       } else if (event.kind === "bomb") {
         playSound("boom");
         flash.current = 1;
+        for (let i = 0; i < 40; i += 1) {
+          const a = Math.random() * Math.PI * 2;
+          const s = 150 + Math.random() * 450;
+          drops.current.push({ x: event.x, y: event.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.6 + Math.random() * 0.6, colour: i % 3 ? "#ffb340" : "#ffffff", size: 2 + Math.random() * 3 });
+        }
         if (game.current.mode === "timed") popups.current.push({ x: event.x, y: event.y, text: "-10", life: 1.2 });
       } else if (event.kind === "miss") {
         if (game.current.mode === "classic") playSound("crash");
@@ -191,26 +219,56 @@ export function FruitGame() {
     ctx.translate(fruit.x, fruit.y);
     ctx.rotate(fruit.angle);
     if (fruit.kind === "bomb") {
-      const body = ctx.createRadialGradient(-8, -8, 2, 0, 0, fruit.r);
-      body.addColorStop(0, "#6a6a72");
-      body.addColorStop(1, "#111114");
+      const r = fruit.r;
+      // A glossy black iron ball with a blue rim light, a brass cap and a fizzing fuse.
+      const body = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.05, 0, 0, r);
+      body.addColorStop(0, "#7a7f8c");
+      body.addColorStop(0.35, "#2a2c33");
+      body.addColorStop(1, "#060608");
       ctx.fillStyle = body;
       ctx.beginPath();
-      ctx.arc(0, 0, fruit.r, 0, Math.PI * 2);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#2a2a30";
-      ctx.fillRect(-7, -fruit.r - 8, 14, 10);
+      ctx.strokeStyle = "rgba(120,170,255,0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 1.5, 0.2, 1.6);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.22, r * 0.12, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      const cap = ctx.createLinearGradient(-8, 0, 8, 0);
+      cap.addColorStop(0, "#8a6a2a");
+      cap.addColorStop(0.5, "#f0d08a");
+      cap.addColorStop(1, "#7a5a1a");
+      ctx.fillStyle = cap;
+      ctx.fillRect(-8, -r - 7, 16, 10);
       ctx.strokeStyle = "#c9a56a";
       ctx.lineWidth = 3;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(0, -fruit.r - 8);
-      ctx.quadraticCurveTo(10, -fruit.r - 22, 4, -fruit.r - 30);
+      ctx.moveTo(0, -r - 7);
+      ctx.quadraticCurveTo(12, -r - 20, 5, -r - 30);
       ctx.stroke();
-      // A fizzing spark on the fuse.
-      ctx.fillStyle = Math.floor(clock.current / 60) % 2 ? "#ffef6a" : "#ff7a1a";
+      const flicker = 0.7 + Math.sin(clock.current / 30) * 0.3;
+      const spark = ctx.createRadialGradient(5, -r - 30, 0, 5, -r - 30, 14 * flicker);
+      spark.addColorStop(0, "#ffffff");
+      spark.addColorStop(0.3, "#ffe26a");
+      spark.addColorStop(1, "rgba(255,90,20,0)");
+      ctx.fillStyle = spark;
       ctx.beginPath();
-      ctx.arc(4, -fruit.r - 30, 5, 0, Math.PI * 2);
+      ctx.arc(5, -r - 30, 14 * flicker, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "#fff3b0";
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 6; i += 1) {
+        const a = i + clock.current / 90;
+        ctx.beginPath();
+        ctx.moveTo(5 + Math.cos(a) * 5, -r - 30 + Math.sin(a) * 5);
+        ctx.lineTo(5 + Math.cos(a) * 12 * flicker, -r - 30 + Math.sin(a) * 12 * flicker);
+        ctx.stroke();
+      }
       ctx.fillStyle = "#ff3048";
       ctx.font = "700 18px Fredoka, sans-serif";
       ctx.textAlign = "center";
@@ -218,82 +276,43 @@ export function FruitGame() {
       ctx.restore();
       return;
     }
-    const look = FRUITS[fruit.kind];
-    const r = fruit.r;
-    const body = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r);
-    body.addColorStop(0, look.skin2);
-    body.addColorStop(1, look.skin);
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    if (fruit.kind === "lemon") ctx.ellipse(0, 0, r * 1.15, r * 0.9, 0, 0, Math.PI * 2);
-    else if (fruit.kind === "watermelon") ctx.ellipse(0, 0, r * 1.2, r * 0.95, 0, 0, Math.PI * 2);
-    else ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    if (fruit.kind === "watermelon") {
-      ctx.strokeStyle = "rgba(10,60,20,0.55)";
-      ctx.lineWidth = 5;
-      for (let i = -2; i <= 2; i += 1) {
-        ctx.beginPath();
-        ctx.ellipse(i * r * 0.35, 0, r * 0.12, r * 0.9, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
-    if (fruit.kind === "apple" || fruit.kind === "peach" || fruit.kind === "plum") {
-      ctx.strokeStyle = "#5a3012";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 0.8);
-      ctx.lineTo(3, -r * 1.2);
-      ctx.stroke();
-      ctx.fillStyle = "#3fae4a";
-      ctx.beginPath();
-      ctx.ellipse(r * 0.3, -r * 1.05, r * 0.3, r * 0.14, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (fruit.kind === "coconut" || fruit.kind === "kiwi") {
-      ctx.fillStyle = "rgba(0,0,0,0.18)";
-      for (let i = 0; i < 20; i += 1) ctx.fillRect(Math.cos(i * 2.4) * r * 0.7, Math.sin(i * 1.7) * r * 0.7, 2, 2);
-    }
-    // A shiny highlight.
-    ctx.fillStyle = "rgba(255,255,255,0.35)";
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.35, -r * 0.4, r * 0.28, r * 0.16, -0.6, 0, Math.PI * 2);
-    ctx.fill();
+    const sprite = wholeSprite(fruit.kind, fruit.r, pixels.current);
+    const size = sprite.width / pixels.current;
+    ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
     ctx.restore();
   }
 
+  /** A soft shadow on the board under a flying fruit, so it looks lifted off the wood. */
+  function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+    const gradient = ctx.createRadialGradient(x + r * 0.35, y + r * 0.55, 0, x + r * 0.35, y + r * 0.55, r * 1.2);
+    gradient.addColorStop(0, "rgba(0,0,0,0.28)");
+    gradient.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.ellipse(x + r * 0.35, y + r * 0.55, r * 1.2, r * 0.95, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawHalf(ctx: CanvasRenderingContext2D, half: Half) {
-    const look = FRUITS[half.kind];
     const r = half.r;
+    const scale = pixels.current;
     ctx.save();
     ctx.translate(half.x, half.y);
     ctx.rotate(half.angle);
+    // Keep only this half: the cut runs along the local x axis.
     ctx.beginPath();
-    // A half moon: the cut edge is flat along the local x axis.
-    if (half.side === 1) ctx.arc(0, 0, r, 0, Math.PI);
-    else ctx.arc(0, 0, r, Math.PI, Math.PI * 2);
-    ctx.closePath();
-    ctx.fillStyle = look.skin;
-    ctx.fill();
-    ctx.beginPath();
-    if (half.side === 1) ctx.arc(0, 0, r * 0.86, 0, Math.PI);
-    else ctx.arc(0, 0, r * 0.86, Math.PI, Math.PI * 2);
-    ctx.closePath();
-    ctx.fillStyle = look.rind;
-    ctx.fill();
-    ctx.beginPath();
-    if (half.side === 1) ctx.arc(0, 0, r * 0.78, 0, Math.PI);
-    else ctx.arc(0, 0, r * 0.78, Math.PI, Math.PI * 2);
-    ctx.closePath();
-    ctx.fillStyle = look.flesh;
-    ctx.fill();
-    ctx.fillStyle = look.seeds;
-    for (let i = 0; i < 5; i += 1) {
-      const a = (i / 5) * Math.PI + 0.3;
-      ctx.beginPath();
-      ctx.ellipse(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.35 * half.side, 2.2, 3.5, a, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.rect(-r * 1.6, half.side === 1 ? 0 : -r * 1.6, r * 3.2, r * 1.6);
+    ctx.clip();
+    // The skin behind, then the juicy cut face on top, set in a little so a crescent of skin shows round the edge.
+    const skin = wholeSprite(half.kind, r, scale);
+    const skinSize = skin.width / scale;
+    ctx.drawImage(skin, -skinSize / 2, -skinSize / 2, skinSize, skinSize);
+    const face = faceSprite(half.kind, r, scale);
+    const faceSize = (face.width / scale) * 0.92;
+    ctx.drawImage(face, -faceSize / 2, -faceSize / 2 - half.side * r * 0.05, faceSize, faceSize);
+    // A darker line along the cut edge gives the slice some thickness.
+    ctx.fillStyle = "rgba(0,0,0,0.18)";
+    ctx.fillRect(-r, half.side === 1 ? 0 : -1.5, r * 2, 1.5);
     ctx.restore();
   }
 
@@ -305,59 +324,106 @@ export function FruitGame() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(drawBoard(element.width, element.height), 0, 0);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    pixels.current = scale;
     const state = game.current;
 
     for (const splat of splats.current) {
-      ctx.globalAlpha = Math.max(0, splat.life) * 0.55;
+      ctx.globalAlpha = Math.min(1, Math.max(0, splat.life) * 1.4) * 0.6;
+      // One path for the whole splat, so overlapping drops don't show darker rings.
       ctx.fillStyle = splat.colour;
       ctx.beginPath();
       ctx.arc(splat.x, splat.y, splat.r, 0, Math.PI * 2);
-      ctx.fill();
       for (const [bx, by, br] of splat.blobs) {
-        ctx.beginPath();
+        ctx.moveTo(splat.x + bx + br, splat.y + by);
         ctx.arc(splat.x + bx, splat.y + by, br, 0, Math.PI * 2);
-        ctx.fill();
       }
-      splat.life -= dt * 0.18;
+      ctx.fill("nonzero");
+      splat.life -= dt * 0.12;
     }
     splats.current = splats.current.filter((splat) => splat.life > 0);
     ctx.globalAlpha = 1;
 
+    for (const half of state.halves) drawShadow(ctx, half.x, half.y, half.r * 0.8);
+    for (const fruit of state.flying) drawShadow(ctx, fruit.x, fruit.y, fruit.r);
     for (const half of state.halves) drawHalf(ctx, half);
     for (const fruit of state.flying) drawWhole(ctx, fruit);
+
+    // The bright sliver along each fresh cut.
+    for (const slash of slashes.current) {
+      slash.life -= dt * 5;
+      if (slash.life <= 0) continue;
+      ctx.save();
+      ctx.translate(slash.x, slash.y);
+      ctx.rotate(slash.angle);
+      ctx.globalAlpha = slash.life;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(-slash.length / 2, 0);
+      ctx.quadraticCurveTo(0, -4 * slash.life, slash.length / 2, 0);
+      ctx.quadraticCurveTo(0, 4 * slash.life, -slash.length / 2, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+    slashes.current = slashes.current.filter((slash) => slash.life > 0);
+    ctx.globalAlpha = 1;
 
     for (const drop of drops.current) {
       drop.vy += 900 * dt;
       drop.x += drop.vx * dt;
       drop.y += drop.vy * dt;
       drop.life -= dt * 1.6;
-      ctx.globalAlpha = Math.max(0, drop.life);
+      // Each drop is stretched along the way it's flying.
+      ctx.globalAlpha = Math.min(1, Math.max(0, drop.life) * 1.5);
       ctx.fillStyle = drop.colour;
+      const speed = Math.hypot(drop.vx, drop.vy);
       ctx.beginPath();
-      ctx.arc(drop.x, drop.y, 3.5, 0, Math.PI * 2);
+      ctx.ellipse(drop.x, drop.y, drop.size + Math.min(8, speed * 0.012), drop.size, Math.atan2(drop.vy, drop.vx), 0, Math.PI * 2);
       ctx.fill();
     }
     drops.current = drops.current.filter((drop) => drop.life > 0);
     ctx.globalAlpha = 1;
 
-    // The blade: a glowing streak that thins towards its tail.
+    // The blade: a smooth tapering ribbon, a coloured glow round a bright white core.
     const now = clock.current / 1000;
-    const recent = trail.current.filter((point) => now - point.t < 0.15);
+    const recent = trail.current.filter((point) => now - point.t < 0.16);
     if (recent.length >= 2) {
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      for (let i = 1; i < recent.length; i += 1) {
-        const f = i / recent.length;
-        ctx.strokeStyle = skin === "night" ? `rgba(120, 230, 255, ${f})` : `rgba(255, 255, 255, ${f})`;
-        ctx.shadowColor = skin === "night" ? "#38e8ff" : "#ffffff";
-        ctx.shadowBlur = 12;
-        ctx.lineWidth = 2 + f * 7;
-        ctx.beginPath();
-        ctx.moveTo(recent[i - 1].x, recent[i - 1].y);
-        ctx.lineTo(recent[i].x, recent[i].y);
-        ctx.stroke();
+      // Smooth the points so the ribbon curves instead of kinking.
+      const points: Array<{ x: number; y: number }> = [];
+      for (let i = 0; i < recent.length - 1; i += 1) {
+        const a = recent[i];
+        const b = recent[i + 1];
+        for (let k = 0; k < 4; k += 1) points.push({ x: a.x + ((b.x - a.x) * k) / 4, y: a.y + ((b.y - a.y) * k) / 4 });
       }
+      points.push(recent[recent.length - 1]);
+      for (let pass = 0; pass < 2; pass += 1)
+        for (let i = 1; i < points.length - 1; i += 1) points[i] = { x: (points[i - 1].x + points[i].x * 2 + points[i + 1].x) / 4, y: (points[i - 1].y + points[i].y * 2 + points[i + 1].y) / 4 };
+      const ribbon = (width: number) => {
+        const left: Array<[number, number]> = [];
+        const right: Array<[number, number]> = [];
+        points.forEach((point, i) => {
+          const next = points[Math.min(points.length - 1, i + 1)];
+          const prev = points[Math.max(0, i - 1)];
+          const dx = next.x - prev.x;
+          const dy = next.y - prev.y;
+          const length = Math.hypot(dx, dy) || 1;
+          const w = width * Math.sin((i / (points.length - 1)) * Math.PI * 0.5 + 0.05);
+          left.push([point.x - (dy / length) * w, point.y + (dx / length) * w]);
+          right.push([point.x + (dy / length) * w, point.y - (dx / length) * w]);
+        });
+        ctx.beginPath();
+        left.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        for (let i = right.length - 1; i >= 0; i -= 1) ctx.lineTo(right[i][0], right[i][1]);
+        ctx.closePath();
+        ctx.fill();
+      };
+      const night = skin === "night";
+      ctx.shadowColor = night ? "#38e8ff" : "#bfe6ff";
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = night ? "rgba(80,220,255,0.55)" : "rgba(190,230,255,0.55)";
+      ribbon(9);
       ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ffffff";
+      ribbon(3.6);
     }
 
     for (const popup of popups.current) {

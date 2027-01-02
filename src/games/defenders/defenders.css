@@ -1,0 +1,105 @@
+/* Sky Defenders: a tall arcade screen with scan lines, as on a 1978 cabinet. */
+
+.game-screen--defenders {
+  --g-font: var(--font-ui);
+  --g-bg: #0b0b0b;
+  --g-fg: #f2f2f2;
+  --g-muted: rgba(242, 242, 242, 0.6);
+  --g-panel: rgba(255, 255, 255, 0.07);
+  --g-panel-border: rgba(255, 255, 255, 0.16);
+  --g-accent: #3dff5a;
+  --g-on-accent: #000000;
+}
+
+.game-screen--defenders[data-skin="neon"] {
+  --g-bg: radial-gradient(1000px 700px at 50% 30%, #1a1f4d 0%, #090b22 60%, #05060f 100%);
+  --g-accent: #35f2ff;
+  --g-on-accent: #051018;
+}
+
+.defenders {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.defenders__screen {
+  position: relative;
+  border: 6px solid #242424;
+  border-radius: 14px;
+  box-sizing: content-box;
+  box-shadow: 0 0 60px rgba(61, 255, 90, 0.08), 0 24px 50px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.defenders__screen .pixel-screen__canvas {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.45));
+}
+
+.defenders__screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.22) 2px 3px),
+    radial-gradient(120% 90% at 50% 40%, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.35) 100%);
+}
+
+.defenders__message {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+  color: #ffffff;
+  text-align: center;
+  font-family: "Courier New", monospace;
+}
+
+.defenders__title {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 40px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #3dff5a;
+  text-shadow: 0 0 16px rgba(61, 255, 90, 0.6);
+}
+
+.defenders__table {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+}
+
+.defenders__blink {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  animation: defenders-blink 1.1s steps(2, start) infinite;
+}
+
+.defenders__screen .game-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.defenders__hint {
+  margin: 0;
+  color: var(--g-muted);
+  font-size: 13px;
+}
+
+@keyframes defenders-blink {
+  to {
+    visibility: hidden;
+  }
+}

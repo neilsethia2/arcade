@@ -174,7 +174,13 @@ function randomStyle(random: () => number): Style {
   return { aggression: 0.2 + random() * 0.7, looseness: 0.15 + random() * 0.6, skill: 0.3 + random() * 0.7 };
 }
 
-export function newPoker(opponents: number, playerName: string, random: () => number = Math.random): PokerState {
+/**
+ * A new table with `opponents` computer players. `players` is one name, or
+ * two or more for people sharing one Mac: the first sits at the bottom, the
+ * others spread round the table between the computer players.
+ */
+export function newPoker(opponents: number, players: string | string[], random: () => number = Math.random): PokerState {
+  const people = typeof players === "string" ? [players] : players;
   const names = BOT_NAMES.slice();
   for (let i = names.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
@@ -183,7 +189,13 @@ export function newPoker(opponents: number, playerName: string, random: () => nu
   const seat = (name: string, human: boolean): Seat => ({
     name, human, chips: STARTING_CHIPS, cards: [], bet: 0, total: 0, folded: false, allIn: false, out: false, acted: false, lastAction: "", style: randomStyle(random),
   });
-  const seats = [seat(playerName, true), ...names.slice(0, opponents).map((name) => seat(name, false))];
+  const bots = names.filter((name) => !people.includes(name)).slice(0, opponents).map((name) => seat(name, false));
+  const seats: Seat[] = [seat(people[0], true), ...bots];
+  // Other people sit evenly spaced round the table from the first.
+  people.slice(1).forEach((name, i) => {
+    const at = Math.round(((i + 1) * seats.length + (i + 1)) / people.length);
+    seats.splice(Math.min(at, seats.length), 0, seat(name, true));
+  });
   const state: PokerState = {
     seats,
     deck: [],
@@ -439,9 +451,13 @@ function endHand(state: PokerState) {
   }
 }
 
+/**
+ * The seat that has won every chip, -1 once every person at the table is
+ * out (the computer players win), or null while the game goes on.
+ */
 export function gameWinner(state: PokerState): number | null {
   const left = state.seats.filter((seat) => !seat.out);
-  if (state.seats[0].out) return -1;
+  if (state.seats.every((seat) => !seat.human || seat.out)) return -1;
   if (left.length === 1) return state.seats.indexOf(left[0]);
   return null;
 }

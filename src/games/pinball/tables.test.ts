@@ -4,7 +4,9 @@ import { monsterRules, monsterState } from "./rules/monster";
 import { sharkRules, sharkState } from "./rules/shark";
 import { TABLES } from "./tables";
 import { CATCH_ORB, DISC, MONSTER } from "./tables/monster";
-import { BOAT, SHARK, SHARK_BAY } from "./tables/shark";
+import { BOAT, SHARK, SHARK_BAY, WHIRLPOOL } from "./tables/shark";
+import { GALAXY } from "./tables/galaxy";
+import { OUTLANES } from "./tables/common";
 
 const idle: Input = { left: false, right: false, plunger: false };
 const fixed = () => 0.5;
@@ -196,3 +198,69 @@ describe("Shark Bay", () => {
     expect(events.some((event) => event.kind === "show" && event.lines[0] === "THE SHARK")).toBe(true);
   });
 });
+
+describe("the tables play differently", () => {
+  it("each table has its own flipper length and its own special features", () => {
+    const length = (table: typeof GALAXY) => table.flippers[0].length;
+    expect(length(MONSTER)).toBeGreaterThan(length(GALAXY));
+    expect(length(SHARK_BAY)).toBeLessThan(length(GALAXY));
+    const features = (table: typeof GALAXY) =>
+      [
+        table.spinners.length ? "spinner" : "",
+        table.ramps.length ? "ramps" : "",
+        table.discs.length ? "disc" : "",
+        table.movers.length ? "mover" : "",
+        table.kickbacks?.length ? "kickback" : "",
+        table.centerPost ? "post" : "",
+        ...table.holes.map((hole) => `${hole.kind}-${hole.look ?? ""}`),
+        `${table.flippers.length}flippers`,
+      ]
+        .filter(Boolean)
+        .sort()
+        .join(",");
+    expect(new Set([features(GALAXY), features(MONSTER), features(SHARK_BAY)]).size).toBe(3);
+  });
+
+  it("Monster Catch's lit kickback fires a drained ball back up the left outlane, once", () => {
+    const game = newGame(MONSTER, monsterRules, fixed);
+    expect(game.kickbacks[0]).toBe(true);
+    ball(game, OUTLANES[0].x, OUTLANES[0].y + 1.2, 0, -8);
+    const events = run(game, 1.5);
+    expect(kinds(events)).toContain("kickback");
+    // It comes back out of the lane to the flippers instead of draining.
+    expect(kinds(events)).not.toContain("drain");
+    expect(game.balls[0].state).toBe("play");
+    expect(game.kickbacks[0]).toBe(false);
+    // Unlit, the next ball down the lane drains.
+    ball(game, OUTLANES[0].x, OUTLANES[0].y + 1.2, 0, -8);
+    const second = run(game, 2);
+    expect(kinds(second)).not.toContain("kickback");
+  });
+
+  it("Shark Bay's Lifeguard post stops a ball down the middle while it's up, and not after", () => {
+    const game = newGame(SHARK_BAY, sharkRules, fixed);
+    expect(game.postUntil).toBeGreaterThan(game.time);
+    ball(game, SHARK_BAY.centerPost!.x, 2.2, 0, -6);
+    const saved = run(game, 0.6);
+    expect(kinds(saved)).not.toContain("drain");
+    expect(game.balls[0].y).toBeGreaterThan(0.5);
+    game.postUntil = 0;
+    ball(game, SHARK_BAY.centerPost!.x, 2.2, 0, -6);
+    const lost = run(game, 1);
+    expect(kinds(lost)).toContain("drain");
+  });
+
+  it("Shark Bay's whirlpool only swallows the ball once an orbit shot lights it", () => {
+    const game = newGame(SHARK_BAY, sharkRules, fixed);
+    expect(sharkRules.holeOpen!(game, "whirlpool")).toBe(false);
+    ball(game, WHIRLPOOL.x + 0.5, WHIRLPOOL.y, -1, 0);
+    expect(kinds(run(game, 1.5))).not.toContain("hole");
+    sharkState(game).whirlpoolLit = true;
+    ball(game, WHIRLPOOL.x + 0.5, WHIRLPOOL.y, -1, 0);
+    const events = run(game, 2.5);
+    expect(kinds(events)).toContain("hole");
+    expect(events.some((event) => event.kind === "award" && event.name === "whirlpool")).toBe(true);
+    expect(game.postUntil).toBeGreaterThan(game.time);
+  });
+});
+

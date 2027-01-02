@@ -27,13 +27,22 @@ import "./poker.css";
  * cards are at the bottom; the buttons under them fold, check or call, and
  * bet or raise (with a slider and quick sizes). Each computer player has its
  * own style: some play tight, some loose, some bluff.
+ *
+ * Two people can share one Mac. When the turn passes from one to the other,
+ * a cover hides the table's bottom cards and says "Pass to …"; the next
+ * player presses Enter to see their own cards. Nobody's cards show while
+ * the other person is looking, except at a showdown.
  */
 
 type Phase = "setup" | "playing" | "over";
-const OPPONENT_CHOICES = [
-  { value: "2", label: "3 players" },
-  { value: "4", label: "5 players" },
-  { value: "5", label: "6 players" },
+const TABLE_CHOICES = [
+  { value: "3", label: "3 seats" },
+  { value: "5", label: "5 seats" },
+  { value: "6", label: "6 seats" },
+];
+const PEOPLE_CHOICES = [
+  { value: "1", label: "Just me" },
+  { value: "2", label: "2 people" },
 ];
 
 /** Where each seat sits round the oval, as percentages of the table, starting with you at the bottom. */
@@ -45,14 +54,21 @@ const SEAT_SPOTS: Record<number, Array<[number, number]>> = {
 
 export function PokerGame() {
   const profile = useCurrentProfile();
-  const [opponents, setOpponents] = useState(4);
+  const [tableSize, setTableSize] = useState(5);
+  const [people, setPeople] = useState(1);
+  const [secondName, setSecondName] = useState("Player 2");
+  /** The seat whose cards are shown at the bottom, or null while they are hidden. */
+  const [viewer, setViewer] = useState<number | null>(0);
+  /** A person whose turn it is but who hasn't yet said they're at the keyboard. */
+  const [cover, setCover] = useState<number | null>(null);
   const [phase, setPhase] = useState<Phase>("setup");
   const [, redraw] = useState(0);
   const [raiseTo, setRaiseTo] = useState(0);
-  const [result, setResult] = useState<{ won: boolean; hands: number; best: boolean } | null>(null);
+  const [result, setResult] = useState<{ won: boolean; winner: string | null; hands: number; best: boolean } | null>(null);
   const state = useRef<PokerState | null>(null);
   const timer = useRef(0);
   const refresh = () => redraw((n) => n + 1);
+  const shared = () => (state.current?.seats.filter((seat) => seat.human && !seat.out).length ?? 0) > 1;
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -61,26 +77,37 @@ export function PokerGame() {
     if (!game) return;
     const winner = gameWinner(game);
     if (winner !== null) {
-      const won = winner === 0;
-      if (won) addToTally("poker", "wins");
-      const best = won ? submitScore("poker", "fastest", game.handNumber) : false;
+      const solo = game.seats.filter((seat) => seat.human).length === 1;
+      const won = winner >= 0 && game.seats[winner].human;
+      if (winner === 0) addToTally("poker", "wins");
+      const best = solo && won ? submitScore("poker", "fastest", game.handNumber) : false;
       playSound(won ? "win" : "lose");
-      setResult({ won, hands: game.handNumber, best });
+      setResult({ won, winner: winner >= 0 ? game.seats[winner].name : null, hands: game.handNumber, best });
       setPhase("over");
       return;
     }
     startHand(game);
+    // With two people still playing, nobody's cards show until it's their turn.
+    const alive = game.seats.filter((seat) => seat.human && !seat.out);
+    setViewer(alive.length > 1 ? null : game.seats.indexOf(alive[0]));
+    setCover(null);
     playSound("card");
     refresh();
   }, []);
 
   const begin = useCallback(() => {
-    state.current = newPoker(opponents, profile?.name ?? "You");
+    const first = profile?.name ?? "You";
+    let second = secondName.trim() || "Player 2";
+    if (second.toLowerCase() === first.toLowerCase()) second = `${second} 2`;
+    const names = people === 2 ? [first, second] : first;
+    state.current = newPoker(tableSize - people, names);
+    setViewer(0);
+    setCover(null);
     setResult(null);
     setPhase("playing");
     countPlay("poker");
     nextHand();
-  }, [opponents, profile, nextHand]);
+  }, [tableSize, people, secondName, profile, nextHand]);
 
   // The computer players take their turns one at a time, with a short pause so you can follow.
   useEffect(() => {
@@ -88,12 +115,26 @@ export function PokerGame() {
     if (phase !== "playing" || !game) return;
     window.clearTimeout(timer.current);
     if (game.handOver) {
-      if (game.winners.length) playSound(game.winners.some((w) => w.seat === 0) ? "claim" : "chip");
+      if (game.winners.length) playSound(game.winners.some((w) => game.seats[w.seat].human) ? "claim" : "chip");
+      // Folded cards stay private: with two people, hide the last player's hand unless it was shown.
+      if (shared() && viewer !== null && !game.shown) setViewer(null);
       timer.current = window.setTimeout(nextHand, game.shown ? 3600 : 1800);
       return;
     }
     const seat = game.seats[game.toAct];
     if (seat.human) {
+      if (viewer !== game.toAct) {
+        if (shared()) {
+          if (cover !== game.toAct) {
+            setViewer(null);
+            setCover(game.toAct);
+            playSound("tap");
+          }
+          return;
+        }
+        setViewer(game.toAct);
+        return;
+      }
       const range = raiseRange(game);
       if (range) setRaiseTo(Math.min(range.max, Math.max(range.min, range.min)));
       return;
@@ -107,23 +148,35 @@ export function PokerGame() {
     }, 650 + Math.random() * 450);
   });
 
-  const yourTurn = phase === "playing" && state.current && !state.current.handOver && state.current.seats[state.current.toAct].human;
+  const yourTurn =
+    phase === "playing" && state.current && !state.current.handOver && state.current.seats[state.current.toAct].human && viewer === state.current.toAct && cover === null;
+
+  const reveal = useCallback(() => {
+    if (cover === null) return;
+    setViewer(cover);
+    setCover(null);
+    playSound("card");
+  }, [cover]);
 
   const play = useCallback((action: Action) => {
     const game = state.current;
-    if (!game || game.handOver || !game.seats[game.toAct].human) return;
+    if (!game || game.handOver || !game.seats[game.toAct].human || viewer !== game.toAct) return;
     const before = game.board.length;
     act(game, action);
     playSound(action.kind === "fold" ? "tap" : action.kind === "check" ? "tap" : "chip");
     if (game.board.length !== before) playSound("card");
     refresh();
-  }, []);
+  }, [viewer]);
 
   useEscape(useCallback(() => false, []));
   useKeys((event) => {
     if (event.repeat) return;
     if (phase !== "playing") {
-      if (event.key === "Enter" || event.key === " ") begin();
+      if ((event.key === "Enter" || event.key === " ") && !(event.target instanceof HTMLInputElement)) begin();
+      return;
+    }
+    if (cover !== null) {
+      if (event.key === "Enter" || event.key === " ") reveal();
       return;
     }
     if (!yourTurn || !state.current) return;
@@ -142,7 +195,19 @@ export function PokerGame() {
         <div className="poker__setup">
           <h2 className="poker__heading">Texas Hold'em</h2>
           <p className="poker__lead">No-limit Hold'em against computer players. Everyone starts with 1,000 chips; the blinds rise every eight hands. Win every chip at the table.</p>
-          <Segmented label="Table size" value={String(opponents)} options={OPPONENT_CHOICES} onChange={(value) => setOpponents(Number(value))} />
+          <Segmented label="People" value={String(people)} options={PEOPLE_CHOICES} onChange={(value) => setPeople(Number(value))} />
+          {people === 2 && (
+            <label className="poker__name-field">
+              <span>Second player</span>
+              <input type="text" value={secondName} maxLength={14} onChange={(event) => setSecondName(event.target.value)} />
+            </label>
+          )}
+          <Segmented label="Table size" value={String(tableSize)} options={TABLE_CHOICES} onChange={(value) => setTableSize(Number(value))} />
+          <p className="poker__note">
+            {people === 2
+              ? `${profile?.name ?? "You"} and ${secondName.trim() || "Player 2"} against ${tableSize - 2} computer player${tableSize - 2 === 1 ? "" : "s"}. Take turns at the keyboard; a cover hides your cards when it's the other person's go.`
+              : `You against ${tableSize - 1} computer players.`}
+          </p>
           <button type="button" className="gbtn gbtn--primary poker__start" onClick={begin}>
             Sit down <kbd>Enter</kbd>
           </button>
@@ -153,12 +218,14 @@ export function PokerGame() {
     );
   }
 
-  const you = game.seats[0];
-  const owed = toCall(game, 0);
+  const you = viewer !== null ? game.seats[viewer] : null;
+  const owed = viewer !== null ? toCall(game, viewer) : 0;
   const range = yourTurn ? raiseRange(game) : null;
   const pot = potSize(game);
   const spots = SEAT_SPOTS[game.seats.length] ?? SEAT_SPOTS[5];
-  const yourHand = you.cards.length === 2 && game.board.length >= 3 ? rankHand([...you.cards, ...game.board]).name : "";
+  const yourHand = you && you.cards.length === 2 && game.board.length >= 3 ? rankHand([...you.cards, ...game.board]).name : "";
+  const humanWinner = game.winners.find((w) => game.seats[w.seat].human);
+  const duo = game.seats.filter((seat) => seat.human).length > 1;
   const winnerSeats = new Set(game.winners.map((w) => w.seat));
   const quick = (fraction: number) => (range ? Math.max(range.min, Math.min(range.max, game.currentBet + Math.round((pot * fraction) / 5) * 5)) : 0);
 
@@ -188,17 +255,17 @@ export function PokerGame() {
 
         {game.seats.map((seat, index) => {
           const [left, top] = spots[index];
-          const showCards = seat.human || (game.shown && !seat.folded);
+          const showCards = index === viewer || (game.shown && !seat.folded);
           const dealer = index === game.dealer;
           const turn = !game.handOver && index === game.toAct;
           const winner = game.handOver && winnerSeats.has(index);
           return (
             <div
               key={seat.name}
-              className={`poker__seat${seat.human ? " poker__seat--you" : ""}${seat.folded ? " poker__seat--folded" : ""}${seat.out ? " poker__seat--out" : ""}${turn ? " poker__seat--turn" : ""}${winner ? " poker__seat--winner" : ""}`}
+              className={`poker__seat${index === 0 ? " poker__seat--you" : ""}${seat.human && duo ? " poker__seat--person" : ""}${index === viewer && duo ? " poker__seat--viewing" : ""}${seat.folded ? " poker__seat--folded" : ""}${seat.out ? " poker__seat--out" : ""}${turn ? " poker__seat--turn" : ""}${winner ? " poker__seat--winner" : ""}`}
               style={{ left: `${left}%`, top: `${top}%` }}
             >
-              {!seat.human && !seat.out && (
+              {index !== viewer && !seat.out && (
                 <div className="poker__hole">
                   {seat.cards.map((card) => (
                     <PlayingCard key={card.id} card={card} faceDown={!showCards} />
@@ -227,10 +294,14 @@ export function PokerGame() {
 
       <div className="poker__you">
         <div className="poker__your-cards">
-          {you.cards.map((card) => (
-            <PlayingCard key={card.id} card={card} className="poker__big-card" />
-          ))}
-          {yourHand && <span className="poker__hand-name">{yourHand}</span>}
+          {you
+            ? you.cards.map((card) => <PlayingCard key={card.id} card={card} className="poker__big-card" />)
+            : [0, 1].map((i) => <div key={i} className="poker__hidden-card" />)}
+          {duo && you ? (
+            <span className="poker__hand-name">{yourHand ? `${you.name}: ${yourHand}` : `${you.name}'s cards`}</span>
+          ) : (
+            yourHand && <span className="poker__hand-name">{yourHand}</span>
+          )}
         </div>
         <div className="poker__controls">
           {yourTurn ? (
@@ -261,16 +332,51 @@ export function PokerGame() {
             </>
           ) : (
             <p className="poker__waiting">
-              {game.handOver ? (game.winners.some((w) => w.seat === 0) ? "You win the pot!" : "Next hand coming up…") : you.folded ? "You folded. Watching the hand…" : `${game.seats[game.toAct].name} is thinking…`}
+              {game.handOver
+                ? humanWinner
+                  ? duo
+                    ? `${game.seats[humanWinner.seat].name} wins the pot!`
+                    : "You win the pot!"
+                  : "Next hand coming up…"
+                : cover !== null
+                  ? `Over to ${game.seats[cover].name}`
+                  : you?.folded && !duo
+                    ? "You folded. Watching the hand…"
+                    : game.seats[game.toAct].human
+                      ? `${game.seats[game.toAct].name}'s turn`
+                      : `${game.seats[game.toAct].name} is thinking…`}
             </p>
           )}
         </div>
       </div>
 
+      {phase === "playing" && cover !== null && (
+        <div className="poker__cover" role="dialog" aria-label={`Pass to ${game.seats[cover].name}`}>
+          <div className="poker__cover-card">
+            <p className="poker__cover-small">Pass the Mac to</p>
+            <p className="poker__cover-name">{game.seats[cover].name}</p>
+            <p className="poker__cover-small">
+              {toCall(game, cover) > 0 ? `${toCall(game, cover)} to call` : "You can check"} · Pot {pot.toLocaleString("en-US")}
+            </p>
+            <button type="button" className="gbtn gbtn--primary" onClick={reveal}>
+              Show my cards <kbd>Enter</kbd>
+            </button>
+          </div>
+        </div>
+      )}
+
       {phase === "over" && result && (
         <Overlay
-          title={result.won ? "You won the table!" : "You're out of chips"}
-          note={result.won ? `Every chip is yours after ${result.hands} hands.` : `You lasted ${result.hands} hands.`}
+          title={duo ? (result.winner && result.won ? `${result.winner} won the table!` : "The computer players won") : result.won ? "You won the table!" : "You're out of chips"}
+          note={
+            duo
+              ? result.won
+                ? `Every chip went to ${result.winner} after ${result.hands} hands.`
+                : `Both of you were knocked out after ${result.hands} hands.`
+              : result.won
+                ? `Every chip is yours after ${result.hands} hands.`
+                : `You lasted ${result.hands} hands.`
+          }
         >
           <button type="button" className="gbtn gbtn--primary" onClick={() => setPhase("setup")}>
             New table <kbd>Enter</kbd>

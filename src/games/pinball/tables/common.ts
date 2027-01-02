@@ -104,10 +104,15 @@ export const SHARED_SLINGS: Sling[] = [
   { side: "right", top: mirror(LEFT_SLING.top), back: mirror(LEFT_SLING.back), foot: mirror(LEFT_SLING.foot) },
 ];
 
-export const MAIN_FLIPPERS: FlipperDef[] = [
-  { button: "left", pivot: p(2.78, 2.4), length: 1.5, baseRadius: 0.27, tipRadius: 0.13, restAngle: -30, upAngle: 28 },
-  { button: "right", pivot: mirror(p(2.78, 2.4)), length: 1.5, baseRadius: 0.27, tipRadius: 0.13, restAngle: 210, upAngle: 152 },
-];
+/** The two main flippers. Tables differ in flipper length: longer is easier to control, shorter is harder. */
+export function mainFlippers(length = 1.5): FlipperDef[] {
+  return [
+    { button: "left", pivot: p(2.78, 2.4), length, baseRadius: 0.27, tipRadius: 0.13, restAngle: -30, upAngle: 28 },
+    { button: "right", pivot: mirror(p(2.78, 2.4)), length, baseRadius: 0.27, tipRadius: 0.13, restAngle: 210, upAngle: 152 },
+  ];
+}
+
+export const MAIN_FLIPPERS: FlipperDef[] = mainFlippers();
 
 export const INLANES = [p(1.1, 4.6), mirror(p(1.1, 4.6))];
 export const OUTLANES = [p(0.35, 4.0), mirror(p(0.35, 4.0))];

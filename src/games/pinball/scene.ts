@@ -6,7 +6,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GALAXY_PALETTES, paintApron, paintGalaxy, paintPlanet, paintShadow, paintTargetFace, type LookId, type Palette } from "./art";
 import { MONSTER_PALETTES, SHARK_PALETTES, paintCap, paintCreature, paintMonster, paintShark } from "./art-tables";
-import { holeAt, moverX, plungerTop, rampPoint, since, type Game, type GameEvent } from "./engine";
+import { holeAt, moverX, plungerTop, postUp, rampPoint, since, type Game, type GameEvent } from "./engine";
 import { ARCH, BALL_RADIUS, FIELD_RIGHT, LANE_X, ORBIT_CURVE, PLUNGER_REST, TABLE_LENGTH, TABLE_WIDTH } from "./tables/common";
 import { CATCH_ORB } from "./tables/monster";
 import type { Point, TableDef, WallStyle } from "./tables/types";
@@ -17,8 +17,8 @@ export function paletteFor(table: TableDef, look: LookId): Palette {
 
 const APRON_RULES: Record<string, string> = {
   galaxy: "3 BALLS PER GAME  ·  SINK THE BLACK HOLE TO LOCK  ·  2 LOCKS START MULTIBALL",
-  monster: "SEARCH  ·  BATTLE WITH THE RAMPS  ·  CATCH IN THE ORB  ·  3 CATCHES START MULTIBALL",
-  shark: "HIT THE SHARK 3 TIMES  ·  SHOOT ITS MOUTH FOR MULTIBALL  ·  FINISH 3 MISSIONS FOR THE HUNT",
+  monster: "SEARCH  ·  BATTLE WITH THE RAMPS  ·  CATCH IN THE ORB  ·  3 CATCHES START MULTIBALL  ·  ZAP SAVER KICKS BACK",
+  shark: "HOOK THE SHARK  ·  SHOOT ITS MOUTH FOR MULTIBALL  ·  ORBIT LIGHTS THE WHIRLPOOL  ·  3 MISSIONS START THE HUNT",
 };
 
 /**
@@ -89,7 +89,9 @@ export class PinballScene {
   private targetDrop: number[][] = [];
   private standups: THREE.Mesh[] = [];
   private spinners: THREE.Group[] = [];
-  private holes: THREE.ShaderMaterial[] = [];
+  private holes: Array<{ id: string; material: THREE.ShaderMaterial }> = [];
+  private centerPost: THREE.Group | null = null;
+  private postRise = 0;
   private discs: THREE.Mesh[] = [];
   private shark: SharkParts | null = null;
   private orb: THREE.Group | null = null;
@@ -151,6 +153,7 @@ export class PinballScene {
     this.buildTargets();
     this.buildSpinners();
     this.buildHoles();
+    this.buildSpecials();
     this.buildRamps();
     this.buildDiscs();
     this.buildToys();
@@ -359,6 +362,35 @@ export class PinballScene {
     }
   }
 
+  /** The pop-up post between the flippers, if the table has one, and the kickback's kicker. */
+  private buildSpecials() {
+    const post = this.table.centerPost;
+    if (post) {
+      const group = new THREE.Group();
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(post.r * 0.55, post.r * 0.55, 0.6, 20), this.chrome());
+      pin.position.y = 0.3;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(post.r - 0.05, 0.06, 10, 24), this.standard({ color: "#ff3048", roughness: 0.5, emissive: "#ff3048", emissiveIntensity: 0.4 }));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.22;
+      group.add(pin, ring);
+      group.position.set(wx(post.x), -0.62, wz(post.y));
+      this.centerPost = this.add(group);
+      // The slot it rises from.
+      const slot = new THREE.Mesh(new THREE.CircleGeometry(post.r + 0.04, 24), this.basic("#050507"));
+      slot.rotation.x = -Math.PI / 2;
+      slot.position.set(wx(post.x), 0.006, wz(post.y));
+      this.scene.add(slot);
+    }
+    for (const kick of this.table.kickbacks ?? []) {
+      const at = this.table.rollovers.find((rollover) => rollover.id === kick.rollover);
+      if (!at) continue;
+      // A chrome kicker plate at the bottom of the outlane.
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.22), this.chrome());
+      plate.position.set(wx(at.x), 0.05, wz(at.y - 0.75));
+      this.add(plate);
+    }
+  }
+
   private buildPosts() {
     const rubber = this.standard({ color: "#15151c", roughness: 0.6 });
     const cap = this.standard({ color: this.palette.accent, roughness: 0.2, transparent: true, opacity: 0.9, emissive: this.palette.accent, emissiveIntensity: 0.25 });
@@ -494,7 +526,7 @@ export class PinballScene {
     for (const hole of this.table.holes) {
       if (hole.rides) continue;
       if (hole.kind === "vortex") {
-        this.holes.push(this.buildVortex(hole.x, hole.y));
+        this.holes.push({ id: hole.id, material: this.buildVortex(hole.x, hole.y, hole.look ?? "blackHole") });
         continue;
       }
       // A scoop: a dark hole with a metal rim.
@@ -509,7 +541,9 @@ export class PinballScene {
     }
   }
 
-  private buildVortex(x: number, y: number): THREE.ShaderMaterial {
+  /** A swirling disc: a black hole with a glowing ring, or a whirlpool of blue water with a dark eye. */
+  private buildVortex(x: number, y: number, look: "blackHole" | "whirlpool"): THREE.ShaderMaterial {
+    const water = look === "whirlpool";
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -517,9 +551,10 @@ export class PinballScene {
       uniforms: {
         time: { value: 0 },
         boost: { value: 0 },
-        inner: { value: new THREE.Color("#ffe2a8") },
-        middle: { value: new THREE.Color(this.palette.clouds[0]) },
-        outer: { value: new THREE.Color(this.palette.clouds[2]) },
+        dim: { value: 1 },
+        inner: { value: new THREE.Color(water ? "#dffcff" : "#ffe2a8") },
+        middle: { value: new THREE.Color(water ? "#2fa8ff" : this.palette.clouds[0]) },
+        outer: { value: new THREE.Color(water ? "#0b3f86" : this.palette.clouds[2]) },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -531,6 +566,7 @@ export class PinballScene {
       fragmentShader: /* glsl */ `
         uniform float time;
         uniform float boost;
+        uniform float dim;
         uniform vec3 inner;
         uniform vec3 middle;
         uniform vec3 outer;
@@ -552,7 +588,7 @@ export class PinballScene {
           float horizon = smoothstep(0.29, 0.23, r);
           colour = mix(colour, vec3(0.0), horizon);
           float alpha = clamp(disk * 0.95 + ring + horizon, 0.0, 1.0) * smoothstep(1.0, 0.8, r);
-          gl_FragColor = vec4(colour * 1.5, alpha);
+          gl_FragColor = vec4(colour * 1.5 * mix(0.35, 1.0, dim), alpha * mix(0.45, 1.0, dim));
         }
       `,
     });
@@ -969,12 +1005,23 @@ export class PinballScene {
     this.spinners.forEach((group, index) => {
       if (game) group.rotation.x = -game.spinners[index].angle;
     });
-    const vortex = this.table.holes.find((hole) => hole.kind === "vortex");
-    this.holes.forEach((material) => {
+    this.holes.forEach(({ id, material }) => {
       material.uniforms.time.value = now;
       const state = game?.state as { lockLit?: boolean } | undefined;
-      material.uniforms.boost.value = Math.max(0, 1 - ago(`hole-${vortex?.id}`) / 1.2) + (state?.lockLit || game?.multiball ? 0.25 + 0.25 * Math.sin(now * 6) : 0);
+      // A hole the rules can close (the whirlpool) fades when shut and pulses when open.
+      const closable = game?.rules.holeOpen && id !== "blackHole";
+      const open = closable ? game!.rules.holeOpen!(game!, id) : true;
+      const excited = closable ? open : state?.lockLit || game?.multiball;
+      material.uniforms.dim.value += ((open ? 1 : 0) - material.uniforms.dim.value) * Math.min(1, dt * 4);
+      material.uniforms.boost.value = Math.max(0, 1 - ago(`hole-${id}`) / 1.2) + (excited ? 0.25 + 0.25 * Math.sin(now * 6) : 0);
     });
+    if (this.centerPost) {
+      // The Lifeguard post rises out of the playfield, and sinks back when its time is up.
+      const target = game && postUp(game) ? 1 : 0;
+      this.postRise += (target - this.postRise) * Math.min(1, dt * 12);
+      this.centerPost.position.y = -0.62 * (1 - this.postRise);
+      this.centerPost.visible = this.postRise > 0.02;
+    }
     this.discs.forEach((mesh) => (mesh.rotation.y = game ? game.discAngle : now * 2));
     if (this.shark) {
       const mover = this.table.movers[0];

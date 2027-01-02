@@ -24,7 +24,8 @@ import { newGame as newHopper } from "./hopper/engine";
 import { newRound as newGolf } from "./golf/engine";
 import { newPoker, startHand } from "./poker/engine";
 import { newGame as newFruit, throwWave } from "./fruit/engine";
-import { newGame as newBricks, serve as serveBricks } from "./bricks/engine";
+import { newGame as newDefenders, step as stepDefenders } from "./defenders/engine";
+import { buildLevel as buildBricks, newGame as newBricks, serve as serveBricks } from "./bricks/engine";
 
 /**
  * Every game must come out differently each time it is played. These
@@ -270,9 +271,18 @@ describe("the new games start differently every time", () => {
     const serves = Array.from({ length: 20 }, () => {
       const state = newBricks();
       serveBricks(state);
-      return `${state.ball!.x.toFixed(3)}${state.ball!.vx.toFixed(3)}`;
+      return `${state.balls[0].x.toFixed(3)}${state.balls[0].vx.toFixed(3)}`;
     });
     expect(distinct(serves)).toBe(20);
+  });
+
+  it("Brick Breaker builds levels 2 to 10 differently each game", () => {
+    const games = Array.from({ length: 20 }, () =>
+      [2, 5, 9]
+        .map((level) => buildBricks(level).bricks.map((brick) => `${brick.row}${brick.col}${brick.kind[0]}`).join(""))
+        .join("|"),
+    );
+    expect(distinct(games)).toBe(20);
   });
 
   it("Texas Hold'em shuffles a new deck and seats different opponents each game", () => {
@@ -303,5 +313,18 @@ describe("the new games start differently every time", () => {
 
   it("Mini Golf starts the windmill and sliding bars at a different point each round", () => {
     expect(distinct(Array.from({ length: 20 }, () => newGolf().time.toFixed(4)))).toBe(20);
+  });
+
+  it("Sky Defenders drops bombs and sends the mystery ship differently each game", () => {
+    const games = Array.from({ length: 20 }, () => {
+      const state = newDefenders();
+      const bombs: string[] = [];
+      for (let frame = 0; frame < 900; frame += 1) {
+        stepDefenders(state, 0);
+        for (const bomb of state.bombs) if (bomb.y < 150) bombs.push(`${Math.round(bomb.x)}${bomb.kind}`);
+      }
+      return `${state.mysteryIn}|${[...new Set(bombs)].join(",")}`;
+    });
+    expect(distinct(games)).toBe(20);
   });
 });

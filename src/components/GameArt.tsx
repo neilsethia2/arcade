@@ -751,4 +751,28 @@ const ART: Record<GameId, ReactNode> = {
       <rect x="150" y="60" width="16" height="30" fill="#c9b89a" />
     </>
   ),
+  defenders: (
+    <>
+      <rect width="320" height="200" fill="#05050c" />
+      <rect width="320" height="58" fill="#ff3b3b" opacity="0.18" />
+      <rect y="150" width="320" height="50" fill="#3dff5a" opacity="0.14" />
+      {[0, 1, 2, 3, 4, 5].map((col) =>
+        [0, 1, 2].map((row) => (
+          <g key={`${col}-${row}`} transform={`translate(${52 + col * 40} ${26 + row * 24})`} fill={row === 0 ? "#ff5a5a" : "#f2f2f2"}>
+            <rect x="4" y="0" width="16" height="4" />
+            <rect x="0" y="4" width="24" height="6" />
+            <rect x="0" y="4" width="4" height="4" fill="#05050c" />
+            <rect x="20" y="4" width="4" height="4" fill="#05050c" />
+            <rect x="2" y="10" width="4" height="4" />
+            <rect x="18" y="10" width="4" height="4" />
+          </g>
+        )),
+      )}
+      {[40, 125, 210].map((x) => (
+        <path key={x} d={`M${x} 160 h60 v-14 l-8 -8 h-44 l-8 8 Z M${x + 20} 160 v-8 h20 v8 Z`} fill="#3dff5a" fillRule="evenodd" />
+      ))}
+      <rect x="152" y="120" width="3" height="14" fill="#fff" />
+      <path d="M140 188 h28 v-8 h-4 v-5 h-6 v-5 h-8 v5 h-6 v5 h-4 Z" fill="#3dff5a" />
+    </>
+  ),
 };

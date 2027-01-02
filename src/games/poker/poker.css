@@ -330,3 +330,78 @@
   line-height: 1.7;
   font-size: 14px;
 }
+
+/* Two people on one Mac: the name field, the hidden cards and the pass-over cover. */
+.poker__name-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--g-muted);
+}
+
+.poker__name-field input {
+  width: 160px;
+  padding: 7px 10px;
+  border: 1px solid var(--g-panel-border);
+  border-radius: 8px;
+  background: var(--g-panel);
+  color: var(--g-fg);
+  font: inherit;
+}
+
+.poker__hidden-card {
+  width: calc(var(--bj-card-w, 80px) * 1.15);
+  aspect-ratio: 5 / 7;
+  border-radius: 8px;
+  background: repeating-linear-gradient(45deg, var(--bj-back, #7a1f2b) 0 6px, var(--bj-back-line, #94303d) 6px 12px);
+  border: 3px solid #f4f1e8;
+  opacity: 0.75;
+}
+
+.poker__seat--person .poker__plate {
+  outline: 2px dashed rgba(255, 255, 255, 0.55);
+  outline-offset: 2px;
+}
+
+.poker__cover {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 20, 14, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 24px;
+}
+
+.poker__cover-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 32px 44px;
+  border-radius: 20px;
+  background: var(--g-panel);
+  border: 1px solid var(--g-panel-border);
+  text-align: center;
+}
+
+.poker__cover-small {
+  margin: 0;
+  color: var(--g-muted);
+  font-size: 15px;
+}
+
+.poker__cover-name {
+  margin: 0 0 6px;
+  font-size: 40px;
+  font-weight: 800;
+  color: var(--g-fg);
+}
+
+.poker__seat--viewing .poker__plate {
+  outline: 3px solid var(--g-accent);
+  outline-offset: 2px;
+}

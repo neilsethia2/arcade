@@ -30,6 +30,7 @@ export const GAME_IDS = [
   "fruit",
   "hopper",
   "golf",
+  "defenders",
 ] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -435,7 +436,7 @@ export const GAMES: Record<GameId, GameMeta> = {
   bricks: {
     id: "bricks",
     name: "Brick Breaker",
-    tagline: "Eight rows of bricks, one paddle, three balls.",
+    tagline: "Ten levels of bricks, power-ups and bombs.",
     shelf: "arcade",
     boards: [{ key: "score", label: "High score", order: "high", unit: "points" }],
     skins: [
@@ -451,7 +452,7 @@ export const GAMES: Record<GameId, GameMeta> = {
   poker: {
     id: "poker",
     name: "Texas Hold'em",
-    tagline: "No-limit poker against computer players with their own styles.",
+    tagline: "No-limit poker against bots, alone or with a friend on the same Mac.",
     shelf: "tables",
     boards: [
       { key: "wins", label: "Tables won", order: "high", unit: "wins" },
@@ -466,6 +467,7 @@ export const GAMES: Record<GameId, GameMeta> = {
       { keys: ["C", "Space"], action: "Check or call" },
       { keys: ["R"], action: "Bet or raise (set the amount with the slider)" },
       { keys: ["A"], action: "All in" },
+      { keys: ["Enter"], action: "Two people: show your cards when the Mac is passed to you" },
     ],
   },
   fruit: {
@@ -518,6 +520,22 @@ export const GAMES: Record<GameId, GameMeta> = {
       { keys: ["↑", "↓"], action: "Strength" },
       { keys: ["Space"], action: "Putt, next hole" },
       { keys: ["C"], action: "Scorecard" },
+    ],
+  },
+  defenders: {
+    id: "defenders",
+    name: "Sky Defenders",
+    tagline: "Rows of marching aliens, four shields and one cannon.",
+    shelf: "arcade",
+    boards: [{ key: "score", label: "High score", order: "high", unit: "points" }],
+    skins: [
+      { id: "arcade", label: "Arcade" },
+      { id: "neon", label: "Neon" },
+    ],
+    controls: [
+      { keys: ["←", "→", "A", "D"], action: "Move the cannon" },
+      { keys: ["Space", "↑"], action: "Fire (one shot at a time), start" },
+      { keys: ["Esc", "P"], action: "Pause" },
     ],
   },
 };

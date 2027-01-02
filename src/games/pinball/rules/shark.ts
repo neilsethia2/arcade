@@ -1,4 +1,4 @@
-import { BALL_SAVE_TIME, award, collectExtraBall, lightExtraBall, show, since, startMultiball, type Ball, type Game, type Hit, type TableRules } from "../engine";
+import { BALL_SAVE_TIME, award, collectExtraBall, lightExtraBall, postUp, raisePost, show, since, startMultiball, type Ball, type Game, type Hit, type TableRules } from "../engine";
 import { grouped } from "../format";
 import { SHARK_MISSIONS } from "../tables/shark";
 
@@ -7,6 +7,9 @@ import { SHARK_MISSIONS } from "../tables/shark";
  * open mouth for Shark Multiball. Three missions (ramps, barrels, radio)
  * come in a random order; finish all three to start the Hunt: hit the
  * shark eight times in sixty seconds. The boat scoop gives a mystery award.
+ * An orbit shot lights the whirlpool; a ball it swallows scores, adds time
+ * to the Hunt and raises the Lifeguard post. The Lifeguard post also comes
+ * up at the start of each ball and during Shark Multiball.
  */
 
 export type SharkMission = (typeof SHARK_MISSIONS)[number];
@@ -17,7 +20,11 @@ export const SHARK_MISSION_INFO: Record<SharkMission, { name: string; goal: numb
   radio: { name: "Radio for Help", goal: 2, task: "Hit both radio targets" },
 };
 
-export const SHARK_POINTS = { hook: 50_000, multiball: 500_000, jackpot: 300_000, sharkJackpot: 100_000, superJackpot: 1_000_000, mission: 400_000, hunt: 5_000_000, huntHit: 200_000 };
+const LIFEGUARD_START = 25;
+const LIFEGUARD_MULTIBALL = 30;
+const LIFEGUARD_WHIRLPOOL = 15;
+
+export const SHARK_POINTS = { whirlpool: 150_000, hook: 50_000, multiball: 500_000, jackpot: 300_000, sharkJackpot: 100_000, superJackpot: 1_000_000, mission: 400_000, hunt: 5_000_000, huntHit: 200_000 };
 const HOOKS = 3;
 const HUNT_TIME = 60;
 const HUNT_HITS = 8;
@@ -31,6 +38,8 @@ export interface SharkState {
   done: SharkMission[];
   huntUntil: number;
   huntHits: number;
+  whirlpoolLit: boolean;
+  whirlpools: number;
 }
 
 export function sharkState(game: Game): SharkState {
@@ -103,14 +112,15 @@ function mystery(game: Game) {
 
 export const sharkRules: TableRules = {
   start(game) {
-    const state: SharkState = { hooks: 0, mission: "chum", progress: 0, done: [], huntUntil: 0, huntHits: 0 };
+    const state: SharkState = { hooks: 0, mission: "chum", progress: 0, done: [], huntUntil: 0, huntHits: 0, whirlpoolLit: false, whirlpools: 0 };
     game.state = state as unknown as Record<string, unknown>;
     nextMission(game);
   },
 
   holeOpen(game, id) {
-    if (id !== "mouth") return true;
     const state = sharkState(game);
+    if (id === "whirlpool") return state.whirlpoolLit;
+    if (id !== "mouth") return true;
     return game.multiball || (state.hooks >= HOOKS && state.mission !== "hunt");
   },
 
@@ -155,7 +165,10 @@ export const sharkRules: TableRules = {
         advance(game, "radio");
         break;
       case "orbit":
-        show(game, ["ORBIT", "30,000"], 1, 1, false, "pbOrbit");
+        if (!state.whirlpoolLit) {
+          state.whirlpoolLit = true;
+          show(game, ["ORBIT", "WHIRLPOOL IS LIT"], 1.6, 3, false, "pbOrbit");
+        } else show(game, ["ORBIT", "30,000"], 1, 1, false, "pbOrbit");
         break;
       case "lanesComplete":
         show(game, [`BONUS ${game.bonusMultiplier}X`, "TOP LANES COMPLETE"], 2, 2, false, "pbMission");
@@ -170,6 +183,19 @@ export const sharkRules: TableRules = {
       if (!collectExtraBall(game)) mystery(game);
       return;
     }
+    if (id === "whirlpool") {
+      state.whirlpoolLit = false;
+      state.whirlpools += 1;
+      const value = SHARK_POINTS.whirlpool * Math.min(5, state.whirlpools);
+      award(game, value, 10_000);
+      raisePost(game, LIFEGUARD_WHIRLPOOL);
+      game.events.push({ kind: "award", name: "whirlpool", value });
+      if (state.mission === "hunt") {
+        state.huntUntil += 10;
+        show(game, ["WHIRLPOOL", "HUNT +10 SECONDS"], 2, 5, true, "pbSkill");
+      } else show(game, ["WHIRLPOOL", grouped(value)], 2, 4, true, "pbSkill");
+      return;
+    }
     // The shark's mouth.
     if (game.multiball) {
       award(game, SHARK_POINTS.superJackpot);
@@ -180,6 +206,7 @@ export const sharkRules: TableRules = {
     state.hooks = 0;
     award(game, SHARK_POINTS.multiball);
     startMultiball(game, 3, ball);
+    raisePost(game, LIFEGUARD_MULTIBALL);
     show(game, ["SHARK MULTIBALL", "RAMPS ARE JACKPOTS"], 3, 6, true, "pbMultiball");
   },
 
@@ -192,9 +219,12 @@ export const sharkRules: TableRules = {
     }
   },
 
-  ballStarted() {},
+  ballStarted(game) {
+    raisePost(game, LIFEGUARD_START);
+  },
   ballEnded(game) {
     const state = sharkState(game);
+    state.whirlpoolLit = false;
     if (state.mission === "hunt") state.huntUntil = Math.max(state.huntUntil, game.time + 0.01);
   },
 
@@ -209,6 +239,7 @@ export const sharkRules: TableRules = {
       boatArrow: blink(1),
       sharkArrow: state.mission === "hunt" || hooked || game.multiball ? blink(5) : blink(1.2),
       hunt: state.mission === "hunt" ? blink(6) : 0,
+      lifeguard: postUp(game) ? (game.postUntil - game.time < 4 ? blink(5) : 1) : 0,
       hook1: hooked ? blink(4) : state.hooks >= 1 ? 1 : 0,
       hook2: hooked ? blink(4) : state.hooks >= 2 ? 1 : 0,
       hook3: hooked ? blink(4) : state.hooks >= 3 ? 1 : 0,

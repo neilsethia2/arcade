@@ -1,4 +1,4 @@
-import { award, collectExtraBall, lightExtraBall, show, since, startMultiball, type Ball, type Game, type Hit, type TableRules } from "../engine";
+import { award, collectExtraBall, lightExtraBall, lightKickback, show, since, startMultiball, type Ball, type Game, type Hit, type TableRules } from "../engine";
 import { grouped } from "../format";
 import { CREATURES } from "../tables/monster";
 
@@ -7,6 +7,8 @@ import { CREATURES } from "../tables/monster";
  * spinning disc) until a wild creature appears; battle it with three ramp
  * or orbit shots (clearing the drop targets is a knockout blow); then shoot
  * the Catch Orb to catch it. Every third catch starts Champion Multiball.
+ * The Zap Saver kickback is lit at the start of every ball and relit by
+ * each catch or by hitting both berry targets.
  */
 
 export const MONSTER_POINTS = { catch: 500_000, jackpot: 300_000, orbitJackpot: 150_000, superJackpot: 750_000, hit: 50_000, master: 5_000_000 };
@@ -68,6 +70,10 @@ export const monsterRules: TableRules = {
 
   hit(game: Game, hit: Hit) {
     const state = monsterState(game);
+    if (hit.kind === "kickback") {
+      show(game, ["ZAP SAVER", "ZAPSCURRY SAVES THE BALL"], 1.8, 5, true, "pbSaved");
+      return;
+    }
     const shot = hit.kind === "ramp" || hit.kind === "orbit";
     if (game.multiball && shot) {
       const value = hit.kind === "ramp" ? MONSTER_POINTS.jackpot : MONSTER_POINTS.orbitJackpot;
@@ -82,12 +88,14 @@ export const monsterRules: TableRules = {
         if (shot || hit.kind === "disc") searchStep(game);
         if (hit.kind === "standups") {
           show(game, ["BERRY LURE"], 1.5, 3, false, "pbSkill");
+          lightKickback(game, 0);
           encounter(game);
         }
         break;
       case "battle":
         if (shot) strike(game, 1);
         if (hit.kind === "bank") strike(game, state.health);
+        if (hit.kind === "standups") lightKickback(game, 0);
         break;
       default:
     }
@@ -115,6 +123,7 @@ export const monsterRules: TableRules = {
     show(game, [`CAUGHT ${creatureName(state.creature)}`, grouped(value)], 2.8, 5, true, "pbJackpot");
     state.phase = "search";
     state.search = 0;
+    lightKickback(game, 0);
     if (state.total === 2) lightExtraBall(game);
     if (state.caught.length === CREATURES.length) {
       award(game, MONSTER_POINTS.master);
@@ -129,7 +138,9 @@ export const monsterRules: TableRules = {
   },
 
   tick() {},
-  ballStarted() {},
+  ballStarted(game) {
+    lightKickback(game, 0);
+  },
   ballEnded() {},
 
   lamps(game, blink) {
@@ -143,6 +154,7 @@ export const monsterRules: TableRules = {
       orbitArrow: Math.max(shotLamp, 1 - since(game, "orbit") / 0.5),
       catchArrow: state.phase === "catch" || game.multiball ? blink(5) : 0,
       battle: state.phase === "battle" ? blink(2) : state.phase === "catch" ? 1 : 0,
+      "kickback-zap": game.kickbacks[0] ? 1 : Math.max(0, 1 - since(game, "kickback-zap") / 0.8) * blink(8),
     };
     CREATURES.forEach((creature, i) => {
       lamps[`creature-${creature.id}`] = state.caught.includes(i) ? 1 : state.phase !== "search" && state.creature === i ? blink(3) : 0;

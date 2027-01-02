@@ -1,4 +1,4 @@
-import { FIELD_MIDDLE, FIELD_RIGHT, MAIN_FLIPPERS, SHARED_SLINGS, SPINNER_Y, p, sharedLamps, sharedPosts, sharedRollovers, sharedWalls, topLanes } from "./common";
+import { FIELD_MIDDLE, FIELD_RIGHT, OUTLANES, SHARED_SLINGS, mainFlippers, p, sharedLamps, sharedPosts, sharedRollovers, sharedWalls, topLanes } from "./common";
 import type { LampDef, TableDef, Wall } from "./types";
 
 /**
@@ -6,6 +6,10 @@ import type { LampDef, TableDef, Wall } from "./types";
  * then catch it in the Catch Orb. Two crossing wire ramps, a spinning disc
  * in the middle and a third flipper up on the right. All creatures are
  * original.
+ *
+ * How it plays differently: the friendliest table. Longer flippers, a Zap
+ * Saver kickback in the left outlane that fires drained balls back up, and
+ * no spinner in the orbit, so orbit shots fly round fast.
  */
 
 const lanes = topLanes([3.4, 4.6, 5.8, 7.0]);
@@ -35,7 +39,7 @@ const arrow = (id: string, x: number, y: number, colour: string, angle = 0, size
 export const MONSTER: TableDef = {
   id: "monster",
   name: "Monster Catch",
-  tagline: "Battle wild creatures with the ramps, then catch them in the Catch Orb.",
+  tagline: "Easy. Long flippers, a spinning disc and a kickback that saves a drained ball. Battle creatures on two ramps, then catch them.",
   walls: [
     ...sharedWalls(),
     ...lanes.walls,
@@ -54,11 +58,11 @@ export const MONSTER: TableDef = {
     { x: 4.95, y: 13.15, r: 0.5, colour: "#38b6ff", cap: "wave" },
   ],
   slings: SHARED_SLINGS,
-  flippers: [...MAIN_FLIPPERS, { button: "right", pivot: p(8.75, 12.9), length: 1.15, baseRadius: 0.24, tipRadius: 0.12, restAngle: 205, upAngle: 160 }],
+  flippers: [...mainFlippers(1.62), { button: "right", pivot: p(8.75, 12.9), length: 1.15, baseRadius: 0.24, tipRadius: 0.12, restAngle: 205, upAngle: 160 }],
   banks: [{ id: "trainer", colour: "#ffd23f", symbol: "bolt", targets: [8.6, 9.4, 10.2].map((y) => ({ x: 8.84, y, half: 0.33, normal: 180 })) }],
   standups: [11.3, 12.5].map((y, i) => ({ id: `berry${i}`, x: 1.42, y, half: 0.3, normal: 0, colour: "#ff4fd8", symbol: "star" as const })),
   holes: [{ id: "catchOrb", ...CATCH_ORB, kind: "scoop", pull: 0, capture: 0.36, maxSpeed: 18, eject: [-62], ejectSpeed: 9 }],
-  spinners: [{ id: "spinner", y: SPINNER_Y, left: 0, right: 1.3 }],
+  spinners: [],
   rollovers: [...sharedRollovers(), ...lanes.rollovers],
   topLanes: lanes.ids,
   ramps: [
@@ -83,6 +87,7 @@ export const MONSTER: TableDef = {
   ],
   discs: [{ ...DISC, spin: 0.9 }],
   movers: [],
+  kickbacks: [{ id: "zap", rollover: "outlane0", x: 0.28, speed: 15 }],
   lamps: [
     ...sharedLamps("#ffd23f"),
     circle("extraBall", FIELD_MIDDLE, 5.05, 0.25, "#ff8a1f"),
@@ -98,6 +103,7 @@ export const MONSTER: TableDef = {
     circle("berry0", 1.95, 11.3, 0.15, "#ff4fd8"),
     circle("berry1", 1.95, 12.5, 0.15, "#ff4fd8"),
     circle("battle", FIELD_MIDDLE, 6.35, 0.24, "#ff3048"),
+    { id: "kickback-zap", shape: "arrow", x: OUTLANES[0].x, y: 3.55, size: 0.5, colour: "#8a7dff", angle: 0 },
     ...lanes.rollovers.map((lane) => circle(lane.id, lane.x, 16.3, 0.19, "#ffd23f")),
   ],
 };

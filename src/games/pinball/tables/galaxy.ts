@@ -15,7 +15,7 @@ const circle = (id: string, x: number, y: number, size: number, colour: string):
 export const GALAXY: TableDef = {
   id: "galaxy",
   name: "Pinball Galaxy",
-  tagline: "Planet bumpers and a black hole. Lock two balls for multiball.",
+  tagline: "Medium. Planet bumpers, a spinner in the orbit and a black hole in the middle. Lock two balls for multiball.",
   walls: [
     ...sharedWalls(),
     ...lanes.walls,

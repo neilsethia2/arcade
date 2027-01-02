@@ -102,6 +102,28 @@ export interface HoleDef {
   ejectSpeed: number;
   /** For a hole that rides on a moving toy: the toy's id. */
   rides?: string;
+  /** How a vortex is drawn: a black hole (the default) or a whirlpool of water. */
+  look?: "blackHole" | "whirlpool";
+}
+
+/**
+ * A kickback: when lit, a ball rolling down this outlane is fired straight
+ * back up it instead of draining. It goes out once used, until lit again.
+ */
+export interface KickbackDef {
+  id: string;
+  /** The outlane rollover it sits on. */
+  rollover: string;
+  /** Where across the lane the ball is lined up before it's fired, so it clears the posts. */
+  x: number;
+  speed: number;
+}
+
+/** A post between the flippers that pops up to stop the ball draining down the middle. */
+export interface CenterPostDef {
+  x: number;
+  y: number;
+  r: number;
 }
 
 export interface SpinnerDef {
@@ -191,5 +213,7 @@ export interface TableDef {
   ramps: RampDef[];
   discs: DiscDef[];
   movers: MoverDef[];
+  kickbacks?: KickbackDef[];
+  centerPost?: CenterPostDef;
   lamps: LampDef[];
 }

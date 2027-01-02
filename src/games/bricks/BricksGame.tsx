@@ -5,25 +5,31 @@ import { drawText } from "../pixel/font";
 import { Overlay, useAnimationLoop, useEscape, useKeys, useLookAway, useSharpCanvas, useSkin } from "../shared";
 import {
   BALL_SIZE,
-  BALLS,
   HEIGHT,
+  LEVELS,
   PADDLE_HEIGHT,
   PADDLE_Y,
-  ROW_COLOURS,
+  POWER_LABELS,
   WIDTH,
   brickRect,
   newGame,
   step,
+  type Brick,
   type BricksState,
   type Colour,
+  type Power,
 } from "./engine";
 import "./bricks.css";
 
 /**
  * The Brick Breaker screen. Move the paddle with the mouse or the arrow
- * keys; bricks burst into sparks, a fast ball leaves a streak, and the
- * walls keep coming.
+ * keys; bricks burst into sparks, a fast ball leaves a streak, and each
+ * level opens with its name. Silver bricks crack before they break, gold
+ * steel rings, bombs flash, and prize bricks shine and drop capsules.
  */
+
+const POWER_COLOURS: Record<Power, string> = { wide: "#2f8fff", multi: "#ff4fd8", slow: "#3dffa0", fire: "#ff7a1a", life: "#ff3b4a" };
+const POWER_LETTERS: Record<Power, string> = { wide: "W", multi: "M", slow: "S", fire: "F", life: "+" };
 
 type Phase = "ready" | "playing" | "over";
 
@@ -72,12 +78,15 @@ export function BricksGame() {
   const look = LOOKS[skin] ?? LOOKS.arcade;
   const [phase, setPhase] = useState<Phase>("ready");
   const [paused, setPaused] = useState(false);
-  const [final, setFinal] = useState<{ score: number; wall: number; best: boolean } | null>(null);
+  const [final, setFinal] = useState<{ score: number; level: number; best: boolean; champion: boolean } | null>(null);
   const game = useRef<BricksState>(newGame());
   const paddle = useRef(WIDTH / 2);
   const keys = useRef({ left: false, right: false });
   const sparks = useRef<Spark[]>([]);
-  const trail = useRef<Array<{ x: number; y: number }>>([]);
+  const trails = useRef<Array<Array<{ x: number; y: number }>>>([]);
+  const banner = useRef<{ text: string; sub: string; life: number } | null>(null);
+  const flashes = useRef<Array<{ x: number; y: number; life: number; colour: string; big: boolean }>>([]);
+  const champion = useRef(false);
   const shake = useRef(0);
   const spare = useRef(0);
   const clock = useRef(0);
@@ -86,7 +95,10 @@ export function BricksGame() {
   const begin = useCallback(() => {
     game.current = newGame();
     sparks.current = [];
-    trail.current = [];
+    trails.current = [];
+    flashes.current = [];
+    champion.current = false;
+    banner.current = { text: "LEVEL 1", sub: game.current.layout, life: 110 };
     setFinal(null);
     setPaused(false);
     setPhase("playing");
@@ -136,8 +148,8 @@ export function BricksGame() {
 
   function tick() {
     const state = game.current;
-    if (keys.current.left) paddle.current -= 7;
-    if (keys.current.right) paddle.current += 7;
+    if (keys.current.left) paddle.current -= 9;
+    if (keys.current.right) paddle.current += 9;
     paddle.current = Math.max(0, Math.min(WIDTH, paddle.current));
     const events = step(state, paddle.current);
     for (const event of events) {
@@ -149,12 +161,32 @@ export function BricksGame() {
           playSound("pongWall");
           break;
         case "brick": {
-          playSound("bkBrick");
-          const rect = brickRect({ row: event.row, col: event.col, alive: false });
-          burst(rect.x + rect.w / 2, rect.y + rect.h / 2, look.bricks[event.colour]);
+          playSound(event.brick === "prize" ? "pbTarget" : "bkBrick");
+          const rect = brickRect(event);
+          burst(rect.x + rect.w / 2, rect.y + rect.h / 2, event.brick === "tough" ? "#d9dde6" : look.bricks[event.colour]);
           shake.current = Math.max(shake.current, 2);
           break;
         }
+        case "dent": {
+          playSound("pbRubber");
+          const rect = brickRect(event);
+          flashes.current.push({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, life: 1, colour: "#ffffff", big: false });
+          break;
+        }
+        case "steel":
+          playSound("pbWall");
+          break;
+        case "bomb": {
+          playSound("boom");
+          const rect = brickRect(event);
+          flashes.current.push({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, life: 1, colour: "#ffb340", big: true });
+          shake.current = 7;
+          break;
+        }
+        case "capsule":
+          playSound(event.power === "life" ? "extraLife" : "power");
+          banner.current = { text: POWER_LABELS[event.power].toUpperCase(), sub: "", life: 70 };
+          break;
         case "faster":
           playSound("milestone");
           break;
@@ -164,24 +196,38 @@ export function BricksGame() {
         case "lost":
           playSound("crash");
           shake.current = 6;
-          trail.current = [];
+          trails.current = [];
           break;
         case "cleared":
           playSound("bigClear");
+          banner.current = { text: `LEVEL ${event.level + 1}`, sub: state.layout, life: 140 };
+          break;
+        case "champion":
+          champion.current = true;
+          window.setTimeout(() => playSound("win"), 400);
+          banner.current = { text: "ALL 10 CLEARED!", sub: `Bonus levels: ${state.layout}`, life: 180 };
           break;
         case "over": {
           const best = submitScore("bricks", "score", state.score);
           window.setTimeout(() => playSound(best ? "win" : "lose"), 300);
-          setFinal({ score: state.score, wall: state.wall, best });
+          setFinal({ score: state.score, level: state.level, best, champion: champion.current });
           setPhase("over");
           break;
         }
         default:
       }
     }
-    if (state.ball) {
-      trail.current.unshift({ x: state.ball.x, y: state.ball.y });
-      if (trail.current.length > 8) trail.current.pop();
+    trails.current = state.balls.map((ball, i) => {
+      const trail = trails.current[i] ?? [];
+      trail.unshift({ x: ball.x, y: ball.y });
+      if (trail.length > 8) trail.pop();
+      return trail;
+    });
+    for (const flash of flashes.current) flash.life -= 0.06;
+    flashes.current = flashes.current.filter((flash) => flash.life > 0);
+    if (banner.current) {
+      banner.current.life -= 1;
+      if (banner.current.life <= 0) banner.current = null;
     }
     for (const spark of sparks.current) {
       spark.x += spark.vx;
@@ -193,7 +239,72 @@ export function BricksGame() {
     shake.current *= 0.85;
   }
 
-  function draw() {
+  function drawBrick(ctx: CanvasRenderingContext2D, brick: Brick, now: number) {
+    const rect = brickRect(brick);
+    const x = rect.x + 1;
+    const y = rect.y + 1;
+    const w = rect.w - 2;
+    const h = rect.h - 2;
+    let colour = look.bricks[brick.colour];
+    if (brick.kind === "tough") colour = brick.max >= 3 ? "#8a909c" : "#c7ccd6";
+    if (brick.kind === "steel") colour = "#c9a227";
+    if (brick.kind === "bomb") colour = Math.floor(now / 300) % 2 ? "#3a3a3a" : "#262626";
+    if (look.glow) {
+      ctx.shadowColor = brick.kind === "bomb" ? "#ff6a00" : colour;
+      ctx.shadowBlur = 10;
+    }
+    ctx.fillStyle = colour;
+    ctx.fillRect(x, y, w, h);
+    ctx.shadowBlur = 0;
+    // A lighter top edge and darker bottom edge so each brick looks solid.
+    ctx.fillStyle = "rgba(255,255,255,0.3)";
+    ctx.fillRect(x, y, w, 2);
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.fillRect(x, y + h - 2, w, 2);
+    if (brick.kind === "steel") {
+      // Rivets and a diagonal shine.
+      ctx.fillStyle = "rgba(255,240,180,0.9)";
+      ctx.fillRect(x + 3, y + 4, 2, 2);
+      ctx.fillRect(x + w - 5, y + 4, 2, 2);
+      ctx.fillStyle = "rgba(255,255,255,0.35)";
+      const shine = ((now / 12 + brick.col * 11) % (w * 3)) - w;
+      ctx.fillRect(x + Math.max(0, shine), y + 2, Math.max(0, Math.min(5, w - shine)), h - 4);
+    } else if (brick.kind === "tough") {
+      // Cracks appear once it has been hit.
+      const damage = brick.max - brick.hp;
+      ctx.strokeStyle = "rgba(0,0,0,0.55)";
+      ctx.lineWidth = 1;
+      if (damage > 0) {
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.3, y);
+        ctx.lineTo(x + w * 0.45, y + h * 0.5);
+        ctx.lineTo(x + w * 0.38, y + h);
+        if (damage > 1) {
+          ctx.moveTo(x + w * 0.7, y);
+          ctx.lineTo(x + w * 0.6, y + h * 0.6);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillRect(x + 2, y + 3, w - 4, 1);
+    } else if (brick.kind === "bomb") {
+      ctx.fillStyle = "#ff5a1f";
+      ctx.beginPath();
+      ctx.arc(x + w / 2, y + h / 2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffd23f";
+      ctx.fillRect(x + w / 2 + 2, y + 1, 2, 2);
+    } else if (brick.kind === "prize") {
+      // A sparkle moving across the brick.
+      const t = ((now / 700 + brick.col * 0.13 + brick.row * 0.21) % 1) * (w + 8) - 4;
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.fillRect(x + Math.max(0, t), y + 2, Math.max(0, Math.min(3, w - t)), h - 4);
+      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+  }
+
+  function draw(now: number) {
     const element = canvas.current;
     const ctx = element?.getContext("2d");
     if (!element || !ctx) return;
@@ -217,25 +328,47 @@ export function BricksGame() {
 
     // Score, balls and wall number in the arcade's blocky digits.
     drawText(ctx, String(state.score).padStart(3, "0"), 16, 10, look.text, 3);
-    drawText(ctx, String(phase === "playing" ? Math.min(BALLS, BALLS - state.ballsLeft + 1) : 1), WIDTH / 2, 10, look.text, 3, "center");
-    drawText(ctx, String(state.wall), WIDTH - 16, 10, look.text, 3, "right");
-
-    for (const brick of state.bricks) {
-      if (!brick.alive) continue;
-      const rect = brickRect(brick);
-      const colour = look.bricks[ROW_COLOURS[brick.row]];
-      if (look.glow) {
-        ctx.shadowColor = colour;
-        ctx.shadowBlur = 10;
-      }
+    // Balls left, as little balls in the middle; the level on the right.
+    for (let i = 0; i < Math.min(6, state.ballsLeft - (state.balls.length ? 1 : 0)); i += 1) {
+      ctx.fillStyle = look.ball;
+      ctx.fillRect(WIDTH / 2 - 30 + i * 12, 16, BALL_SIZE, BALL_SIZE);
+    }
+    drawText(ctx, `L${state.level}`, WIDTH - 16, 10, look.text, 3, "right");
+    // Timed powers, as shrinking bars under the top wall.
+    const timers: Array<[number, number, string]> = [
+      [state.wideFor, 60 * 15, POWER_COLOURS.wide],
+      [state.slowFor, 60 * 10, POWER_COLOURS.slow],
+      [state.fireFor, 60 * 8, POWER_COLOURS.fire],
+    ];
+    timers.filter(([left]) => left > 0).forEach(([left, total, colour], i) => {
       ctx.fillStyle = colour;
-      ctx.fillRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
-      ctx.shadowBlur = 0;
-      // A lighter top edge and darker bottom edge so each brick looks solid.
-      ctx.fillStyle = "rgba(255,255,255,0.28)";
-      ctx.fillRect(rect.x + 1, rect.y + 1, rect.w - 2, 2);
-      ctx.fillStyle = "rgba(0,0,0,0.3)";
-      ctx.fillRect(rect.x + 1, rect.y + rect.h - 3, rect.w - 2, 2);
+      ctx.fillRect(16, 52 + i * 4, (WIDTH - 32) * (left / total), 2);
+    });
+
+    for (const brick of state.bricks) if (brick.alive) drawBrick(ctx, brick, now);
+
+    for (const flash of flashes.current) {
+      ctx.globalAlpha = Math.max(0, flash.life) * 0.8;
+      ctx.fillStyle = flash.colour;
+      const size = flash.big ? 60 * (1.4 - flash.life) : 18;
+      ctx.beginPath();
+      ctx.arc(flash.x, flash.y, size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Falling capsules: a rounded pill with the power's letter.
+    for (const capsule of state.capsules) {
+      const colour = POWER_COLOURS[capsule.power];
+      const pill = ctx.createLinearGradient(0, capsule.y - 6, 0, capsule.y + 6);
+      pill.addColorStop(0, "#ffffff");
+      pill.addColorStop(0.35, colour);
+      pill.addColorStop(1, "#000000");
+      ctx.fillStyle = pill;
+      ctx.beginPath();
+      ctx.roundRect(capsule.x - 14, capsule.y - 6, 28, 12, 6);
+      ctx.fill();
+      drawText(ctx, POWER_LETTERS[capsule.power], capsule.x, capsule.y - 3, "#ffffff", 1, "center");
     }
 
     for (const spark of sparks.current) {
@@ -257,21 +390,33 @@ export function BricksGame() {
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    // Ball and its streak.
-    if (state.ball) {
-      trail.current.forEach((point, i) => {
-        ctx.globalAlpha = 0.25 * (1 - i / trail.current.length);
-        ctx.fillStyle = look.glow ? look.paddle : look.ball;
-        ctx.fillRect(point.x - BALL_SIZE / 2, point.y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE);
+    // Balls and their streaks. A fireball burns orange.
+    const fire = state.fireFor > 0;
+    state.balls.forEach((ball, index) => {
+      const trail = trails.current[index] ?? [];
+      trail.forEach((point, i) => {
+        ctx.globalAlpha = (fire ? 0.5 : 0.25) * (1 - i / trail.length);
+        ctx.fillStyle = fire ? (i % 2 ? "#ff3b1a" : "#ffb340") : look.glow ? look.paddle : look.ball;
+        const size = fire ? BALL_SIZE + 3 - i * 0.4 : BALL_SIZE;
+        ctx.fillRect(point.x - size / 2, point.y - size / 2, size, size);
       });
       ctx.globalAlpha = 1;
-      if (look.glow) {
-        ctx.shadowColor = "#ffffff";
+      if (look.glow || fire) {
+        ctx.shadowColor = fire ? "#ff7a1a" : "#ffffff";
         ctx.shadowBlur = 14;
       }
-      ctx.fillStyle = look.ball;
-      ctx.fillRect(state.ball.x - BALL_SIZE / 2, state.ball.y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE);
+      ctx.fillStyle = fire ? "#fff1c4" : look.ball;
+      ctx.fillRect(ball.x - BALL_SIZE / 2, ball.y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE);
       ctx.shadowBlur = 0;
+    });
+
+    // The level's name, and power names, fade in the middle of the screen.
+    if (banner.current) {
+      const fade = Math.min(1, banner.current.life / 30);
+      ctx.globalAlpha = fade;
+      drawText(ctx, banner.current.text, WIDTH / 2, 300, look.text, 3, "center");
+      if (banner.current.sub) drawText(ctx, banner.current.sub.toUpperCase(), WIDTH / 2, 330, look.paddle, 2, "center");
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -287,7 +432,7 @@ export function BricksGame() {
       }
       if (steps === 5) spare.current = 0;
     }
-    draw();
+    draw(clock.current);
   });
 
   return (
@@ -295,7 +440,7 @@ export function BricksGame() {
       <div className="bricks__screen" onPointerMove={follow} onPointerDown={() => phase !== "playing" && begin()}>
         <canvas ref={canvas} className="bricks__canvas" aria-label="Brick Breaker" />
         {phase === "ready" && (
-          <Overlay title="Brick Breaker" note="Eight rows of bricks. Yellow 1, green 3, orange 5, red 7. Reach the top wall and your paddle shrinks.">
+          <Overlay title="Brick Breaker" note={`${LEVELS} levels, each a different layout. Silver bricks need more hits, gold never breaks, bombs blow up their neighbours, and shining bricks drop power-ups.`}>
             <button type="button" className="gbtn gbtn--primary" onClick={begin}>
               Start <kbd>Space</kbd>
             </button>
@@ -313,7 +458,7 @@ export function BricksGame() {
             title={final.best ? "New high score!" : "Game over"}
             stats={[
               { label: "Score", value: final.score, highlight: final.best },
-              { label: "Walls", value: final.wall },
+              { label: final.champion ? "Champion" : "Level", value: final.champion ? `All ${LEVELS} + ${final.level - LEVELS - 1}` : final.level },
               { label: "Best", value: myBest("bricks", "score") ?? final.score },
             ]}
           >
@@ -323,7 +468,7 @@ export function BricksGame() {
           </Overlay>
         )}
       </div>
-      <p className="bricks__hint">Move with the mouse or ← →. Space pauses.</p>
+      <p className="bricks__hint">Move with the mouse or ← →. Space pauses. Catch the capsules: W wide, M multi-ball, S slow, F fireball, + extra ball.</p>
     </div>
   );
 }

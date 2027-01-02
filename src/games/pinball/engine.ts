@@ -129,6 +129,8 @@ export type GameEvent =
   | { kind: "holeEject"; id: string }
   | { kind: "inlane"; index: number }
   | { kind: "outlane"; index: number }
+  | { kind: "kickback"; id: string }
+  | { kind: "postUp" }
   | { kind: "skillShot"; value: number }
   | { kind: "lock"; count: number }
   | { kind: "multiball" }
@@ -163,6 +165,7 @@ export type Hit =
   | { kind: "orbit" }
   | { kind: "ramp"; id: string }
   | { kind: "mover"; id: string }
+  | { kind: "kickback"; id: string }
   | { kind: "disc" };
 
 export interface Status {
@@ -216,6 +219,10 @@ export interface Game {
   bonus: number;
   /** All scoring counts double until this time. */
   doubleUntil: number;
+  /** Which kickbacks are lit. */
+  kickbacks: boolean[];
+  /** The centre post between the flippers is up until this time. */
+  postUntil: number;
   ballSaveUntil: number;
   skillLane: number;
   skillUntil: number;
@@ -422,6 +429,8 @@ export function newGame(table: TableDef, rules: TableRules, random: () => number
     bonusMultiplier: 1,
     bonus: 0,
     doubleUntil: 0,
+    kickbacks: (table.kickbacks ?? []).map(() => false),
+    postUntil: 0,
     ballSaveUntil: 0,
     skillLane: 0,
     skillUntil: 0,
@@ -465,6 +474,20 @@ export function award(game: Game, points: number, bonus = 0) {
   game.score += game.time < game.doubleUntil ? points * 2 : points;
   game.bonus += bonus;
 }
+
+/** Lights a kickback so the next ball down its outlane is fired back up. */
+export function lightKickback(game: Game, index: number) {
+  if (index < game.kickbacks.length) game.kickbacks[index] = true;
+}
+
+/** Raises the centre post between the flippers for a while (or keeps it up longer). */
+export function raisePost(game: Game, seconds: number) {
+  if (!game.table.centerPost) return;
+  if (game.time >= game.postUntil) game.events.push({ kind: "postUp" });
+  game.postUntil = Math.max(game.postUntil, game.time + seconds);
+}
+
+export const postUp = (game: Game) => !!game.table.centerPost && game.time < game.postUntil;
 
 /** Puts words on the score display. */
 export function show(game: Game, lines: string[], seconds = 2, priority = 2, flash = false, sound?: string) {
@@ -797,6 +820,20 @@ function checkSwitches(game: Game, ball: Ball) {
       report(game, { kind: "rollover", id: rollover.id });
     } else if (rollover.id.startsWith("outlane")) {
       if (!ready(game, rollover.id, 1)) continue;
+      // A lit kickback fires the ball straight back up the lane.
+      const kick = (table.kickbacks ?? []).findIndex((def) => def.rollover === rollover.id);
+      if (kick >= 0 && game.kickbacks[kick] && !game.tilted) {
+        const def = table.kickbacks![kick];
+        game.kickbacks[kick] = false;
+        ball.x = def.x;
+        ball.vx = 0;
+        ball.vy = def.speed;
+        flash(game, `kickback-${def.id}`);
+        award(game, POINTS.outlane, 2_000);
+        game.events.push({ kind: "kickback", id: def.id });
+        report(game, { kind: "kickback", id: def.id });
+        continue;
+      }
       flash(game, rollover.id);
       award(game, POINTS.outlane, 2_000);
       game.events.push({ kind: "outlane", index: Number(rollover.id.slice(-1)) });
@@ -1030,6 +1067,8 @@ function moveBall(game: Game, ball: Ball, dt: number) {
   const { segments, circles } = collidersFor(game.table);
   for (const s of segments) hitSegment(game, ball, s);
   for (const c of circles) hitCircle(game, ball, c);
+  const post = game.table.centerPost;
+  if (post && game.time < game.postUntil) hitCircle(game, ball, { x: post.x, y: post.y, r: post.r, bounce: 0.6, role: "rubber", index: 0 });
   hitMovers(game, ball);
   game.flippers.forEach((flipper, index) => collideFlipper(game, ball, flipper, index));
 

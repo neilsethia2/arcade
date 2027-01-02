@@ -125,4 +125,42 @@ describe("a hand of Hold'em", () => {
       expect(chips).toBe(5000);
     }
   });
+
+  it("two people can share a table with computer players, sitting apart", () => {
+    const state = newPoker(3, ["Neil", "Aarav"], seeded(3));
+    expect(state.seats).toHaveLength(5);
+    const people = state.seats.map((seat, i) => (seat.human ? i : -1)).filter((i) => i >= 0);
+    expect(people).toHaveLength(2);
+    expect(people[0]).toBe(0);
+    expect(people[1]).toBeGreaterThan(1);
+    expect(people[1]).toBeLessThan(4);
+    expect(new Set(state.seats.map((seat) => seat.name)).size).toBe(5);
+  });
+
+  it("with two people, the game goes on until both are out or one seat has every chip", () => {
+    const state = newPoker(2, ["Neil", "Aarav"], seeded(4));
+    const [first, second] = state.seats.map((seat, i) => (seat.human ? i : -1)).filter((i) => i >= 0);
+    state.seats[first].out = true;
+    expect(gameWinner(state)).toBe(null);
+    state.seats[second].out = true;
+    expect(gameWinner(state)).toBe(-1);
+    state.seats.forEach((seat, i) => (seat.out = i !== second));
+    expect(gameWinner(state)).toBe(second);
+  });
+
+  it("people take their own turns: a two-person game plays out with both acting", () => {
+    const random = seeded(12);
+    const state = newPoker(2, ["Neil", "Aarav"], random);
+    const acted = new Set<number>();
+    for (let hand = 0; hand < 10 && gameWinner(state) === null; hand += 1) {
+      startHand(state, random);
+      let guard = 0;
+      while (!state.handOver && guard++ < 200) {
+        if (state.seats[state.toAct].human) acted.add(state.toAct);
+        act(state, chooseAction(state, random), random);
+      }
+      expect(state.seats.reduce((sum, seat) => sum + seat.chips, 0)).toBe(4000);
+    }
+    expect(acted.size).toBe(2);
+  });
 });

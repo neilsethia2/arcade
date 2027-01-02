@@ -1,16 +1,22 @@
-import { FIELD_MIDDLE, MAIN_FLIPPERS, SHARED_SLINGS, SPINNER_Y, p, sharedLamps, sharedPosts, sharedRollovers, sharedWalls, topLanes } from "./common";
+import { FIELD_MIDDLE, SHARED_SLINGS, SPINNER_Y, mainFlippers, p, sharedLamps, sharedPosts, sharedRollovers, sharedWalls, topLanes } from "./common";
 import type { LampDef, TableDef, Wall } from "./types";
 
 /**
  * Shark Bay: a shark toy patrols the top of the table. Hit it to hook it,
  * shoot its open mouth for multiball, finish the missions and survive the
  * Hunt. A boat scoop gives out mystery awards. All original.
+ *
+ * How it plays differently: the hardest table. Short flippers, but a
+ * Lifeguard post pops up between them at the start of each ball and during
+ * multiball, and orbit shots light a whirlpool in the middle that swallows
+ * the ball and spins it out somewhere new.
  */
 
 const lanes = topLanes([5.0, 6.2, 7.4, 8.6], 16.6);
 export const SHARK = { id: "shark", y: 16.6, from: 2.9, to: 4.15, r: 0.7, period: 7 };
 export const BOAT = { x: 8.35, y: 11.9 };
 export const BARRELS = [3.9, 4.6, 5.3];
+export const WHIRLPOOL = { x: FIELD_MIDDLE, y: 7.55 };
 
 const circle = (id: string, x: number, y: number, size: number, colour: string): LampDef => ({ id, shape: "circle", x, y, size, colour });
 const arrow = (id: string, x: number, y: number, colour: string, angle = 0, size = 0.75): LampDef => ({ id, shape: "arrow", x, y, size, colour, angle });
@@ -24,7 +30,7 @@ export const SHARK_MISSIONS = ["chum", "barrels", "radio"] as const;
 export const SHARK_BAY: TableDef = {
   id: "shark",
   name: "Shark Bay",
-  tagline: "Hook the shark, shoot its mouth for multiball, then survive the Hunt.",
+  tagline: "Hard. Short flippers and a moving shark, but a pop-up Lifeguard post and a whirlpool that spins the ball somewhere new.",
   walls: [
     ...sharedWalls(),
     ...lanes.walls,
@@ -45,11 +51,12 @@ export const SHARK_BAY: TableDef = {
     { x: 6.45, y: 12.75, r: 0.5, colour: "#ff3048", cap: "buoy" },
   ],
   slings: SHARED_SLINGS,
-  flippers: [...MAIN_FLIPPERS, { button: "left", pivot: p(1.75, 13.7), length: 1.15, baseRadius: 0.24, tipRadius: 0.12, restAngle: -25, upAngle: 18 }],
+  flippers: [...mainFlippers(1.4), { button: "left", pivot: p(1.75, 13.7), length: 1.15, baseRadius: 0.24, tipRadius: 0.12, restAngle: -25, upAngle: 18 }],
   banks: [{ id: "barrels", colour: "#ffb13b", symbol: "barrel", targets: BARRELS.map((x) => ({ x, y: 9.5, half: 0.3, normal: -90 })) }],
   standups: [11.3, 12.5].map((y, i) => ({ id: `radio${i}`, x: 1.42, y, half: 0.3, normal: 0, colour: "#3dff8a", symbol: "bolt" as const })),
   holes: [
     { id: "boat", ...BOAT, kind: "scoop", pull: 0, capture: 0.36, maxSpeed: 18, eject: [-128], ejectSpeed: 9 },
+    { id: "whirlpool", ...WHIRLPOOL, kind: "vortex", pull: 1.45, capture: 0.3, maxSpeed: 11, eject: [-150, -30, -115, -65], ejectSpeed: 9.5, look: "whirlpool" },
     { id: "mouth", x: SHARK.from, y: SHARK.y - 0.35, kind: "scoop", pull: 0, capture: 0.45, maxSpeed: 20, eject: [-80, -100], ejectSpeed: 9, rides: "shark" },
   ],
   spinners: [{ id: "spinner", y: SPINNER_Y, left: 0, right: 1.3 }],
@@ -77,6 +84,7 @@ export const SHARK_BAY: TableDef = {
   ],
   discs: [],
   movers: [SHARK],
+  centerPost: { x: FIELD_MIDDLE, y: 1.05, r: 0.2 },
   lamps: [
     ...sharedLamps("#38e8ff"),
     circle("extraBall", FIELD_MIDDLE, 5.05, 0.25, "#ff8a1f"),
@@ -88,11 +96,17 @@ export const SHARK_BAY: TableDef = {
     ...BARRELS.map((x, i) => circle(`barrel${i}`, x, 8.85, 0.15, "#ffb13b")),
     circle("radio0", 1.95, 11.3, 0.15, "#3dff8a"),
     circle("radio1", 1.95, 12.5, 0.15, "#3dff8a"),
-    ...SHARK_MISSIONS.map((id, i) => circle(`mission-${id}`, FIELD_MIDDLE - 0.55 + i * 0.55, 6.3, 0.2, ["#ff3048", "#ffb13b", "#3dff8a"][i])),
-    circle("hunt", FIELD_MIDDLE, 7.35, 0.3, "#ff3048"),
-    circle("hook1", FIELD_MIDDLE - 0.5, 8.0, 0.14, "#ffffff"),
-    circle("hook2", FIELD_MIDDLE, 8.0, 0.14, "#ffffff"),
-    circle("hook3", FIELD_MIDDLE + 0.5, 8.0, 0.14, "#ffffff"),
+    // Missions and hooks sit in a ring round the whirlpool; the Hunt lamp glows in its eye.
+    ...SHARK_MISSIONS.map((id, i) => {
+      const a = ((200 + i * 70) * Math.PI) / 180;
+      return circle(`mission-${id}`, WHIRLPOOL.x + Math.cos(a) * 1.28, WHIRLPOOL.y + Math.sin(a) * 1.28, 0.19, ["#ff3048", "#ffb13b", "#3dff8a"][i]);
+    }),
+    ...[1, 2, 3].map((n) => {
+      const a = ((160 - (n - 1) * 70) * Math.PI) / 180;
+      return circle(`hook${n}`, WHIRLPOOL.x + Math.cos(a) * 1.28, WHIRLPOOL.y + Math.sin(a) * 1.28, 0.14, "#ffffff");
+    }),
+    circle("hunt", FIELD_MIDDLE, 5.95, 0.26, "#ff3048"),
+    circle("lifeguard", FIELD_MIDDLE, 1.55, 0.13, "#ff3048"),
     ...lanes.rollovers.map((lane) => circle(lane.id, lane.x, 16.1, 0.19, "#38e8ff")),
   ],
 };

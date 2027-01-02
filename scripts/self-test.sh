@@ -22,7 +22,7 @@ set -euo pipefail
 
 APP="${1:?Usage: self-test.sh <path to .app> [output folder]}"
 # Every game, in the order of GAME_IDS in src/games/meta.ts (a unit test checks they match).
-ARCADE_GAMES="blocks snake pacman dino minesweeper sudoku tictactoe dots blackjack rps hangman connect4 battleship blockblast pong survival pinball stack bricks poker fruit hopper golf"
+ARCADE_GAMES="blocks snake pacman dino minesweeper sudoku tictactoe dots blackjack rps hangman connect4 battleship blockblast pong survival pinball stack bricks poker fruit hopper golf defenders"
 OUT="${2:-build/self-test}"
 EXECUTABLE="${APP}/Contents/MacOS/Safari Arcade"
 LIMIT_SECONDS=300

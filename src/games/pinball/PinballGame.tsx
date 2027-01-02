@@ -228,7 +228,11 @@ export function PinballGame() {
           sound("pbEject");
           break;
         case "launch":
+        case "kickback":
           sound("pbLaunch");
+          break;
+        case "postUp":
+          sound("pbLock");
           break;
         case "skillShot":
           sound("pbSkill");

@@ -145,13 +145,11 @@ run_nearby() {
   # did macOS's local network privacy block either copy?
   sleep 15
   echo "--- Bonjour adverts for nearby play seen by dns-sd (the system's own browser):"
-  # dns-sd only writes its lines straight away to a terminal, so give it one with script.
-  script -q "${OUT}/nearby-dns-sd.txt" dns-sd -B _sarcade._tcp local. > /dev/null 2>&1 &
+  dns-sd -B _sarcade._tcp local. > "${OUT}/nearby-dns-sd.txt" 2>&1 &
   local dns=$!
   sleep 6
   kill "${dns}" 2>/dev/null || true
-  pkill -f "dns-sd -B _sarcade" 2>/dev/null || true
-  tr -d '\r' < "${OUT}/nearby-dns-sd.txt" || true
+  cat "${OUT}/nearby-dns-sd.txt" || true
   echo "--- Local network privacy messages:"
   log show --last 1m --style compact --predicate 'eventMessage CONTAINS[c] "local network" OR eventMessage CONTAINS[c] "NECP" AND process CONTAINS "Safari Arcade"' 2>/dev/null | tail -20 || true
   local waited=0

@@ -150,6 +150,7 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
 - [x] **0.16.0: nearby play** (two to five Macs linked the way AirDrop links them, no Wi-Fi network needed), in the twelve games that are naturally for more than one player: Tic Tac Toe, Connect 4, Dots, Rock Paper Scissors, Hangman, Battleship, Pong, Street Brawler and Fireball and Water Girl for 2; Blackjack and Mini Golf for up to 4; Hold'em for up to 5. 0.15.3 stays as it was for one-Mac play.
   - Mac side: MultipeerConnectivity (NearbyBridge.swift); permission texts for the local network and Bluetooth.
   - Tested by playing every one of the twelve between two or three linked copies of the page (boards, scores, chips and hero positions compared on every copy). The Mac self-test starts two copies of the real app and tries to link them; reported, not required.
+- [x] 0.16.0 Mac build: all checks passed. The two copies of the app started hosting and searching without errors but did not find each other on GitHub's build Mac (three runs). The likely reason is macOS's local network permission, which nobody can click Allow on there; not confirmed.
 - [ ] 0.16.0 on two Macs in one room: each of the twelve games, joining and leaving, walking out of range, a Mac with Wi-Fi off (it should say so)
 
 Every game on Neil's list is now built. Next: normal Wi-Fi play, then a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).

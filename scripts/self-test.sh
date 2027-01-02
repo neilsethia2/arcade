@@ -11,6 +11,8 @@
 #   - it is saving through the app, to a file
 #   - the saved launch counter was 1 on the first run and 2 on the second,
 #     which proves saved data survives quitting the app
+#   - on the first run, closing the window and then Command-Q leave the app
+#     running with its menu bar icon (and no Dock icon)
 #   - on the second run, every game opens without errors, with a picture
 #     of each saved in the output folder
 #
@@ -56,6 +58,7 @@ JSON
 run_once() {
   local number="$1"
   local tour="${2:-}"
+  local menu_bar="${3:-0}"
   local result="${OUT}/run-${number}.json"
   local log="${OUT}/run-${number}.log"
   rm -f "${result}" "${OUT}/run-${number}.png"
@@ -65,6 +68,7 @@ run_once() {
     ARCADE_SELF_TEST_OUTPUT="${result}" \
     ARCADE_SELF_TEST_SNAPSHOT="${OUT}/run-${number}.png" \
     ARCADE_SELF_TEST_TOUR="${tour}" \
+    ARCADE_SELF_TEST_MENU_BAR="${menu_bar}" \
     "${EXECUTABLE}" >"${log}" 2>&1 &
   local pid=$!
 
@@ -116,7 +120,9 @@ run_once() {
   fi
 }
 
-run_once 1
+run_once 1 "" 1
+grep -q "stayed in the menu bar" "${OUT}/run-1.log" || fail "launch 1: the menu bar check did not run"
+echo "ok: closing the window and Command-Q leave the app running in the menu bar"
 mkdir -p "${OUT}/games"
 run_once 2 "${OUT}/games"
 

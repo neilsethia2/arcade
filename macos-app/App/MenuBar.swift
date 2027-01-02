@@ -4,8 +4,8 @@ import WebKit
 
 /// The little controller icon in the Mac's menu bar (the strip along the top
 /// of the screen), like Panda's. Clicking it opens the arcade, jumps
-/// straight into any game, or quits. Closing the arcade window keeps the icon
-/// there, so the arcade is always one click away until you choose Quit.
+/// straight into any game, or quits. Closing the arcade window or pressing
+/// Command-Q keeps the icon there (see AppDelegate); only its own Quit ends the app.
 struct ArcadeMenu: View {
     @Environment(\.openWindow) private var openWindow
     @State private var opensAtLogin = LoginItem.isOn
@@ -35,13 +35,17 @@ struct ArcadeMenu: View {
             }
         ))
         Divider()
-        Button("Quit Safari Arcade") { NSApp.terminate(nil) }
+        Button("Quit Safari Arcade") {
+            AppDelegate.reallyQuit = true
+            NSApp.terminate(nil)
+        }
     }
 
     /// Brings the window up (opening it again if it was closed) and, if a
     /// game was picked, goes straight to it.
     private func show(route: String?) {
         ArcadeNavigator.shared.pendingRoute = route
+        AppDelegate.showInDock()
         openWindow(id: "arcade")
         NSApp.activate(ignoringOtherApps: true)
         ArcadeNavigator.shared.goToPendingRoute()

@@ -10,6 +10,9 @@ import WebKit
 /// this twice and checks that the saved launch counter went from 1 to 2,
 /// which proves that data survives quitting the app.
 ///
+/// If ARCADE_SELF_TEST_MENU_BAR is 1, the app finally closes its window and
+/// tries Command-Q, and checks it is still running with its menu bar icon.
+///
 /// If ARCADE_SELF_TEST_TOUR is also set to a folder, the app then opens
 /// every game in turn, checks each one appears without errors, and saves a
 /// picture of each into that folder.
@@ -155,6 +158,14 @@ final class SelfTest {
             }
         }
 
+        // Last, because it closes the window: closing it and pressing Command-Q must both leave
+        // the app running with its menu bar icon.
+        if problems.isEmpty, Self.environment["ARCADE_SELF_TEST_MENU_BAR"] == "1" {
+            if let problem = await checkStaysInMenuBar(webView) {
+                problems.append(problem)
+            }
+        }
+
         finish(ok: problems.isEmpty, failure: problems.isEmpty ? nil : problems.joined(separator: " "))
     }
 
@@ -221,6 +232,30 @@ final class SelfTest {
             toured.append(game)
         }
         _ = await evaluate("location.hash = '#/'; true", in: webView)
+        return nil
+    }
+
+    /// Closes the arcade window, then asks the app to quit the way Command-Q does. If either really
+    /// ended the app, this process would stop here without writing a result, and the test fails.
+    private func checkStaysInMenuBar(_ webView: WKWebView) async -> String? {
+        guard let window = webView.window else { return "The arcade window could not be found." }
+        window.close()
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        NSApp.terminate(nil)
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+
+        let kinds = NSApp.windows.map { "\(type(of: $0))\($0.isVisible ? "" : " (hidden)")" }
+        let icon = NSApp.windows.contains { String(describing: type(of: $0)).contains("StatusBar") && $0.isVisible }
+        if !icon {
+            return "After closing the window, the menu bar icon was gone. Windows: \(kinds.joined(separator: ", "))"
+        }
+        if NSApp.windows.contains(where: { AppDelegate.isArcadeWindow($0) && $0.isVisible }) {
+            return "Command-Q should have closed the arcade window."
+        }
+        if NSApp.activationPolicy() != .accessory {
+            return "With only the menu bar icon showing, the Dock icon should be hidden."
+        }
+        print("Safari Arcade self-test: the app stayed in the menu bar after closing the window and Command-Q.")
         return nil
     }
 

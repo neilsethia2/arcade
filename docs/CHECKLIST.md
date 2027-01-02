@@ -143,7 +143,9 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
   - Fixed: only 20 saved numbers per game were kept when the app reopened, so Fireball and Water Girl forgot stars beyond the first ten levels. Now 240.
 - [x] 0.15.1: the Mac build's pictures of 0.15.0 showed the Rush Hour Cab menu cut off and its stat bars missing in a small window, and the 50-level map squashed. Fixed (compact menu at small sizes; the map is measured in pixels and scrolls, with room between levels).
 - [x] 0.15.2: the car stat bars still didn't show on the Mac (Safari gave them no width); they now have a fixed width.
-- [ ] 0.15.2 on Neil's Mac: the menu bar icon (open, pick a game with the window closed, Open at Login); Fireball and Water Girl's new levels feel hard but fair; Rush Hour Cab's frame rate with 100 cars on Auto; Street Brawler's controls
+- [x] 0.15.2 on Neil's Mac: everything fine except the menu bar icon disappeared when the app was closed.
+- [x] 0.15.3: closing the window or pressing Command-Q now only puts the arcade away (window and Dock icon go, the menu bar icon stays); only the icon's own Quit ends the app. The Mac self-test closes the window, tries Command-Q and checks the icon is still there.
+- [ ] 0.15.3 on Neil's Mac: close the window and press Command-Q, and the icon stays; pick a game from the icon; Quit from the icon really quits the menu bar icon (open, pick a game with the window closed, Open at Login); Fireball and Water Girl's new levels feel hard but fair; Rush Hour Cab's frame rate with 100 cars on Auto; Street Brawler's controls
 
 Every game on Neil's list is now built. Next: a Windows version and two-player over the same Wi-Fi (Mac with Mac, Mac with Windows).
 

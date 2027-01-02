@@ -71,7 +71,7 @@ xattr -dr com.apple.quarantine "/Applications/Safari Arcade.app"
 
 ### The menu bar icon
 
-While Safari Arcade is running, a game controller icon sits in the menu bar at the top of the screen. Click it to open the arcade, jump straight into any game (grouped as on the home screen), or quit. Closing the arcade window keeps the icon there; choose **Quit Safari Arcade** from it (or press Command-Q) to close the app completely. Tick **Open at Login** in the same menu to have the icon there every time the Mac starts.
+While Safari Arcade is running, a game controller icon sits in the menu bar at the top of the screen. Click it to open the arcade, jump straight into any game (grouped as on the home screen), or quit. Closing the arcade window, or pressing Command-Q, only puts the arcade away: the window and the Dock icon go, and the menu bar icon stays. To close the app completely, choose **Quit Safari Arcade** from the menu bar icon (do this before installing a new version). Logging out or shutting down closes it as usual. Tick **Open at Login** in the same menu to have the icon there every time the Mac starts. The Mac build checks this on every release: it closes the window, tries Command-Q, and fails if the app or its icon is gone.
 
 ## Saved data
 

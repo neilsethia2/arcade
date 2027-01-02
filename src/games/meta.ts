@@ -507,9 +507,12 @@ export const GAMES: Record<GameId, GameMeta> = {
   golf: {
     id: "golf",
     name: "Mini Golf",
-    tagline: "Nine holes: slopes, sand, water, bumpers and a windmill.",
+    tagline: "Two nine-hole courses, and a builder for your own holes.",
     shelf: "arcade",
-    boards: [{ key: "round", label: "Best round (strokes)", order: "low", unit: "points" }],
+    boards: [
+      { key: "round", label: "Classic course (strokes)", order: "low", unit: "points" },
+      { key: "adventure", label: "Adventure course (strokes)", order: "low", unit: "points" },
+    ],
     skins: [
       { id: "summer", label: "Summer" },
       { id: "night", label: "Floodlit" },
@@ -520,6 +523,8 @@ export const GAMES: Record<GameId, GameMeta> = {
       { keys: ["↑", "↓"], action: "Strength" },
       { keys: ["Space"], action: "Putt, next hole" },
       { keys: ["C"], action: "Scorecard" },
+      { keys: ["Esc"], action: "Back to the courses" },
+      { keys: ["1–9", "T", "C", "B", "M"], action: "Course Builder: pick a tool" },
     ],
   },
   defenders: {

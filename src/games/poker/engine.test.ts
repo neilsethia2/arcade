@@ -163,4 +163,15 @@ describe("a hand of Hold'em", () => {
     }
     expect(acted.size).toBe(2);
   });
+
+  it("up to five people can share a table, spread round it, with computer players in between", () => {
+    const state = newPoker(1, ["A", "B", "C", "D", "E"], seeded(8));
+    expect(state.seats).toHaveLength(6);
+    expect(state.seats.filter((seat) => seat.human).map((seat) => seat.name)).toEqual(["A", "B", "C", "D", "E"]);
+    expect(state.seats[0].name).toBe("A");
+    const three = newPoker(3, ["A", "B", "C"], seeded(9));
+    const spots = three.seats.map((seat, i) => (seat.human ? i : -1)).filter((i) => i >= 0);
+    expect(spots).toEqual([0, 2, 4]);
+  });
 });
+

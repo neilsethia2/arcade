@@ -42,7 +42,10 @@ const TABLE_CHOICES = [
 ];
 const PEOPLE_CHOICES = [
   { value: "1", label: "Just me" },
-  { value: "2", label: "2 people" },
+  { value: "2", label: "2" },
+  { value: "3", label: "3" },
+  { value: "4", label: "4" },
+  { value: "5", label: "5" },
 ];
 
 /** Where each seat sits round the oval, as percentages of the table, starting with you at the bottom. */
@@ -56,7 +59,8 @@ export function PokerGame() {
   const profile = useCurrentProfile();
   const [tableSize, setTableSize] = useState(5);
   const [people, setPeople] = useState(1);
-  const [secondName, setSecondName] = useState("Player 2");
+  /** Names for players 2 to 5. */
+  const [otherNames, setOtherNames] = useState(["Player 2", "Player 3", "Player 4", "Player 5"]);
   /** The seat whose cards are shown at the bottom, or null while they are hidden. */
   const [viewer, setViewer] = useState<number | null>(0);
   /** A person whose turn it is but who hasn't yet said they're at the keyboard. */
@@ -97,17 +101,22 @@ export function PokerGame() {
 
   const begin = useCallback(() => {
     const first = profile?.name ?? "You";
-    let second = secondName.trim() || "Player 2";
-    if (second.toLowerCase() === first.toLowerCase()) second = `${second} 2`;
-    const names = people === 2 ? [first, second] : first;
-    state.current = newPoker(tableSize - people, names);
+    // Every name must be different, so a repeat gets a number added.
+    const names = [first];
+    otherNames.slice(0, people - 1).forEach((raw, i) => {
+      let name = raw.trim() || `Player ${i + 2}`;
+      while (names.some((taken) => taken.toLowerCase() === name.toLowerCase())) name = `${name} ${i + 2}`;
+      names.push(name);
+    });
+    const seats = Math.max(tableSize, people);
+    state.current = newPoker(seats - people, people > 1 ? names : first);
     setViewer(0);
     setCover(null);
     setResult(null);
     setPhase("playing");
     countPlay("poker");
     nextHand();
-  }, [tableSize, people, secondName, profile, nextHand]);
+  }, [tableSize, people, otherNames, profile, nextHand]);
 
   // The computer players take their turns one at a time, with a short pause so you can follow.
   useEffect(() => {
@@ -195,17 +204,31 @@ export function PokerGame() {
         <div className="poker__setup">
           <h2 className="poker__heading">Texas Hold'em</h2>
           <p className="poker__lead">No-limit Hold'em against computer players. Everyone starts with 1,000 chips; the blinds rise every eight hands. Win every chip at the table.</p>
-          <Segmented label="People" value={String(people)} options={PEOPLE_CHOICES} onChange={(value) => setPeople(Number(value))} />
-          {people === 2 && (
-            <label className="poker__name-field">
-              <span>Second player</span>
-              <input type="text" value={secondName} maxLength={14} onChange={(event) => setSecondName(event.target.value)} />
-            </label>
+          <Segmented
+            label="People"
+            value={String(people)}
+            options={PEOPLE_CHOICES}
+            onChange={(value) => {
+              const count = Number(value);
+              setPeople(count);
+              // A table needs a seat for everyone.
+              if (tableSize < count) setTableSize(count <= 3 ? 3 : count <= 5 ? 5 : 6);
+            }}
+          />
+          {people > 1 && (
+            <div className="poker__names">
+              {otherNames.slice(0, people - 1).map((name, i) => (
+                <label key={i} className="poker__name-field">
+                  <span>Player {i + 2}</span>
+                  <input type="text" value={name} maxLength={14} onChange={(event) => setOtherNames((all) => all.map((old, j) => (j === i ? event.target.value : old)))} />
+                </label>
+              ))}
+            </div>
           )}
-          <Segmented label="Table size" value={String(tableSize)} options={TABLE_CHOICES} onChange={(value) => setTableSize(Number(value))} />
+          <Segmented label="Table size" value={String(tableSize)} options={TABLE_CHOICES.filter((choice) => Number(choice.value) >= people)} onChange={(value) => setTableSize(Number(value))} />
           <p className="poker__note">
-            {people === 2
-              ? `${profile?.name ?? "You"} and ${secondName.trim() || "Player 2"} against ${tableSize - 2} computer player${tableSize - 2 === 1 ? "" : "s"}. Take turns at the keyboard; a cover hides your cards when it's the other person's go.`
+            {people > 1
+              ? `${people} people${tableSize - people > 0 ? ` and ${tableSize - people} computer player${tableSize - people === 1 ? "" : "s"}` : ", no computer players"}. Take turns at the keyboard; a cover hides everyone's cards until the right person presses Enter.`
               : `You against ${tableSize - 1} computer players.`}
           </p>
           <button type="button" className="gbtn gbtn--primary poker__start" onClick={begin}>

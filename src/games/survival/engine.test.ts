@@ -97,7 +97,7 @@ describe("the arena", () => {
     const patterns = new Set<string>();
     for (let i = 0; i < 12; i += 1) {
       const world = newWorld(CARS[0], randomRivals(5), Math.random);
-      patterns.add(world.tiles.map((tile) => tile.shade).join("") + Math.round(world.cars[0].heading * 100));
+      patterns.add(world.tiles.map((tile) => tile.shade).join("") + world.cars.map((car) => `${car.x.toFixed(2)},${car.z.toFixed(2)},${car.heading.toFixed(3)}`).join(";"));
     }
     expect(patterns.size).toBe(12);
   });

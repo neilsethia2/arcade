@@ -17,6 +17,7 @@ import {
   renameProfile,
   resetScores,
   sanitizeAppData,
+  saveCreations,
   setSkin,
   skinFor,
   submitScore,
@@ -244,3 +245,22 @@ describe("loading saved data", () => {
     expect(Object.keys(neil.stats)).toEqual(["snake"]);
   });
 });
+
+describe("things players make", () => {
+  it("keeps each player's creations separately, survives a reload, and can forget them", () => {
+    let data = twoPlayers();
+    data = saveCreations(data, "p1", "golf", { holes: [{ name: "Neil's hole" }] });
+    expect(profileData(data, "p1").creations?.golf).toEqual({ holes: [{ name: "Neil's hole" }] });
+    expect(profileData(data, "p2").creations?.golf).toBeUndefined();
+    const reloaded = sanitizeAppData(JSON.parse(JSON.stringify(data)));
+    expect(profileData(reloaded, "p1").creations?.golf).toEqual({ holes: [{ name: "Neil's hole" }] });
+    data = saveCreations(data, "p1", "golf", null);
+    expect(profileData(data, "p1").creations?.golf).toBeUndefined();
+  });
+
+  it("refuses creations that are far too big", () => {
+    const data = saveCreations(twoPlayers(), "p1", "golf", { junk: "x".repeat(300_000) });
+    expect(profileData(data, "p1").creations?.golf).toBeUndefined();
+  });
+});
+

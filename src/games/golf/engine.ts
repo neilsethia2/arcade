@@ -6,7 +6,7 @@
  * out. Nine holes; the most strokes on any hole is eight.
  */
 
-import { HOLES, type Hole, type P } from "./holes";
+import { HOLES, type Bridge, type Hole, type P } from "./holes";
 
 export const BALL_R = 0.22;
 export const CUP_R = 0.34;
@@ -29,6 +29,8 @@ export interface Ball {
 }
 
 export interface GolfState {
+  /** The holes being played: a built-in course or the player's own. */
+  course: Hole[];
   hole: number;
   ball: Ball;
   /** Where the ball last came to rest (for water). */
@@ -39,6 +41,10 @@ export interface GolfState {
   sunk: boolean;
   time: number;
   finished: boolean;
+  /** A ball that just came out of a pipe can't go straight back in. */
+  tunnelCool: number;
+  /** Seconds this shot has been rolling, so nothing can roll for ever. */
+  rolling: number;
 }
 
 export type GolfEvent =
@@ -49,15 +55,16 @@ export type GolfEvent =
   | { kind: "water" }
   | { kind: "sunk"; strokes: number; par: number }
   | { kind: "pickup" }
+  | { kind: "tunnel" }
   | { kind: "stopped" };
 
 /** A new round. The windmill and sliding bars start at a random point in their turn, so timing differs each round. */
-export function newRound(random: () => number = Math.random): GolfState {
-  return startHole({ hole: 0, ball: { x: 0, y: 0, vx: 0, vy: 0 }, safe: { x: 0, y: 0 }, strokes: 0, card: [], moving: false, sunk: false, time: random() * 20, finished: false }, 0);
+export function newRound(random: () => number = Math.random, course: Hole[] = HOLES): GolfState {
+  return startHole({ course, hole: 0, ball: { x: 0, y: 0, vx: 0, vy: 0 }, safe: { x: 0, y: 0 }, strokes: 0, card: [], moving: false, sunk: false, time: random() * 20, finished: false, tunnelCool: 0, rolling: 0 }, 0);
 }
 
 export function startHole(state: GolfState, index: number): GolfState {
-  const hole = HOLES[index];
+  const hole = state.course[index];
   state.hole = index;
   state.ball = { ...hole.tee, vx: 0, vy: 0 };
   state.safe = { ...hole.tee };
@@ -81,7 +88,26 @@ export function inside(point: P, outline: P[]): boolean {
 export function walls(hole: Hole): Array<[P, P]> {
   const edges: Array<[P, P]> = [];
   for (const outline of [hole.outline, ...hole.islands]) for (let i = 0; i < outline.length; i += 1) edges.push([outline[i], outline[(i + 1) % outline.length]]);
+  if (hole.extraWalls) edges.push(...hole.extraWalls);
   return edges;
+}
+
+/** How far a drawbridge has slid at this moment. */
+export function bridgeOffset(bridge: Bridge, time: number): P {
+  const f = 0.5 - 0.5 * Math.cos((time / bridge.period) * Math.PI * 2);
+  return { x: bridge.move.x * f, y: bridge.move.y * f };
+}
+
+function onBridge(hole: Hole, point: P, time: number): boolean {
+  return (hole.bridges ?? []).some((bridge) => {
+    const offset = bridgeOffset(bridge, time);
+    return inside({ x: point.x - offset.x, y: point.y - offset.y }, bridge.outline);
+  });
+}
+
+/** In the water and not riding the drawbridge. */
+export function wet(hole: Hole, point: P, time: number): boolean {
+  return hole.water.some((pond) => inside(point, pond)) && !onBridge(hole, point, time);
 }
 
 /** The arms of the spinning windmills and the sliding bars, where they are now. */
@@ -116,6 +142,7 @@ export function shoot(state: GolfState, angle: number, power: number): GolfEvent
   state.ball.vy = Math.sin(angle) * speed;
   state.strokes += 1;
   state.moving = true;
+  state.rolling = 0;
   return [{ kind: "hit", power }];
 }
 
@@ -145,7 +172,7 @@ function bounceOff(ball: Ball, a: P, b: P, restitution: number, svx = 0, svy = 0
 /** Moves the game on by `dt` seconds. */
 export function step(state: GolfState, dt: number): GolfEvent[] {
   const events: GolfEvent[] = [];
-  const hole = HOLES[state.hole];
+  const hole = state.course[state.hole];
   let left = dt;
   while (left > 1e-9) {
     const slice = Math.min(STEP, left);
@@ -157,12 +184,25 @@ export function step(state: GolfState, dt: number): GolfEvent[] {
     // Slopes push; carpet and sand slow the ball down.
     let ax = 0;
     let ay = 0;
-    for (const slope of hole.slopes) {
+    for (const slope of [...hole.slopes, ...(hole.boosts ?? [])]) {
       if (inside(ball, slope.outline)) {
         ax += slope.push.x;
         ay += slope.push.y;
       }
     }
+    // Dips gather the ball towards their middle; humps push it away.
+    for (const bowl of hole.bowls ?? []) {
+      const dx = bowl.x - ball.x;
+      const dy = bowl.y - ball.y;
+      const d = Math.hypot(dx, dy);
+      if (d < bowl.r && d > 0.02) {
+        const pull = bowl.strength * Math.sin((d / bowl.r) * Math.PI);
+        ax += (dx / d) * pull;
+        ay += (dy / d) * pull;
+      }
+    }
+    state.rolling += slice;
+    if (state.tunnelCool > 0) state.tunnelCool -= slice;
     const sandy = hole.sand.some((patch) => inside(ball, patch));
     const drag = (sandy ? SAND : CARPET) + speed * CARPET_DRAG;
     if (speed > 0) {
@@ -207,7 +247,23 @@ export function step(state: GolfState, dt: number): GolfEvent[] {
       if (impact > 1) events.push({ kind: "wall", impact });
     }
 
-    if (hole.water.some((pond) => inside(ball, pond))) {
+    // A pipe carries the ball under to its other end.
+    if (state.tunnelCool <= 0) {
+      for (const tunnel of hole.tunnels ?? []) {
+        if (Math.hypot(ball.x - tunnel.from.x, ball.y - tunnel.from.y) > tunnel.r) continue;
+        const speed = Math.max(3, Math.hypot(ball.vx, ball.vy) * 0.9);
+        const a = (tunnel.exitAngle * Math.PI) / 180;
+        ball.x = tunnel.to.x + Math.cos(a) * (tunnel.r + 0.05);
+        ball.y = tunnel.to.y + Math.sin(a) * (tunnel.r + 0.05);
+        ball.vx = Math.cos(a) * speed;
+        ball.vy = Math.sin(a) * speed;
+        state.tunnelCool = 0.4;
+        events.push({ kind: "tunnel" });
+        break;
+      }
+    }
+
+    if (wet(hole, ball, state.time)) {
       state.strokes += 1;
       ball.x = state.safe.x;
       ball.y = state.safe.y;
@@ -241,10 +297,20 @@ export function step(state: GolfState, dt: number): GolfEvent[] {
       if (toCup < CUP_R * 0.4 && !events.some((event) => event.kind === "lip")) events.push({ kind: "lip" });
     }
 
-    if (Math.hypot(ball.vx, ball.vy) < STOPPED && Math.abs(ax) + Math.abs(ay) < 0.01) {
+    const still = Math.hypot(ball.vx, ball.vy) < STOPPED;
+    // A ball settled in the bottom of a dip counts as stopped even though the dip still tugs at it; so does anything rolling too long.
+    if ((still && (Math.abs(ax) + Math.abs(ay) < 0.01 || (hole.bowls ?? []).some((bowl) => bowl.strength > 0 && Math.hypot(ball.x - bowl.x, ball.y - bowl.y) < bowl.r * 0.2))) || state.rolling > 25) {
       ball.vx = 0;
       ball.vy = 0;
       state.moving = false;
+      // Coming to rest on the drawbridge doesn't save you once it slides away: treat it as the water.
+      if (hole.water.some((pond) => inside(ball, pond))) {
+        state.strokes += 1;
+        ball.x = state.safe.x;
+        ball.y = state.safe.y;
+        events.push({ kind: "water" });
+        continue;
+      }
       state.safe = { x: ball.x, y: ball.y };
       events.push({ kind: "stopped" });
       if (state.strokes >= MAX_STROKES) {
@@ -259,7 +325,7 @@ export function step(state: GolfState, dt: number): GolfEvent[] {
 
 /** Moves on to the next hole, or finishes the round after the ninth. */
 export function nextHole(state: GolfState): boolean {
-  if (state.hole + 1 >= HOLES.length) {
+  if (state.hole + 1 >= state.course.length) {
     state.finished = true;
     return false;
   }
@@ -269,8 +335,9 @@ export function nextHole(state: GolfState): boolean {
 
 export function totals(state: GolfState) {
   const strokes = state.card.reduce((sum, value) => sum + (value ?? 0), 0);
-  const par = HOLES.slice(0, state.card.length).reduce((sum, hole) => sum + hole.par, 0);
+  const par = state.course.slice(0, state.card.length).reduce((sum, hole) => sum + hole.par, 0);
   return { strokes, par, diff: strokes - par };
 }
 
 export { HOLES };
+export { ADVENTURE, COURSES } from "./holes";

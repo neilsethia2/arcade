@@ -9,6 +9,13 @@
  * 50 to 300 depending on how many shots you have fired. Three lives, an
  * extra one at 1,500 points, and each new wave starts a little lower. If the
  * aliens reach the ground, the game is over.
+ *
+ * So no two games run the same, every wave after the first picks a random
+ * formation (pyramid, V, diamond, checkerboard, twin blocks and more) and a
+ * random twist (a fast march, a bomb storm, armoured aliens that take two
+ * hits, sharpshooters who aim at you, a mystery-ship rush, or, from wave 4,
+ * no shields). From wave 5 there are two twists at once. Shields are
+ * rebuilt for each new wave.
  */
 
 export const WIDTH = 224;
@@ -36,7 +43,26 @@ export interface Alien {
   row: number;
   col: number;
   alive: boolean;
+  /** Hits left: 2 for an armoured alien. */
+  hp: number;
 }
+
+export type Twist = "fast" | "storm" | "armour" | "sharp" | "rush" | "bare";
+export const TWIST_NAMES: Record<Twist, string> = { fast: "Fast march", storm: "Bomb storm", armour: "Armoured", sharp: "Sharpshooters", rush: "Mystery rush", bare: "No shields" };
+
+type Shape = (row: number, col: number, random: () => number) => boolean;
+const MID = (COLUMNS - 1) / 2;
+export const FORMATIONS: Array<{ name: string; shape: Shape }> = [
+  { name: "Pyramid", shape: (row, col) => Math.abs(col - MID) <= row + 1 },
+  { name: "V", shape: (row, col) => Math.abs(col - MID) >= 4 - row - 0.5 },
+  { name: "Diamond", shape: (row, col) => Math.abs(col - MID) + Math.abs(row - 2) * 1.6 <= 5.2 },
+  { name: "Checkerboard", shape: (row, col) => (row + col) % 2 === 0 },
+  { name: "Twin blocks", shape: (_row, col) => col < 4 || col > 6 },
+  { name: "Stripes", shape: (row, col) => row % 2 === 0 || col % 3 === 1 },
+  { name: "Fortress", shape: (row, col) => row === 0 || row === ROWS - 1 || col === 0 || col === COLUMNS - 1 || (col >= 4 && col <= 6 && row >= 1 && row <= 3) },
+  { name: "Arrow", shape: (row, col) => Math.abs(col - MID) <= ROWS - 1 - row || col === MID },
+  { name: "Scatter", shape: (_row, _col, random) => random() < 0.62 },
+];
 
 export interface Shot {
   x: number;
@@ -74,17 +100,20 @@ export interface DefendersState {
   over: boolean;
   /** Frames to wait before a new wave appears. */
   waveIn: number;
+  formation: string;
+  twists: Twist[];
 }
 
 export type DefendersEvent =
   | { kind: "shoot" }
   | { kind: "step"; note: number }
   | { kind: "alien"; points: number; x: number; y: number }
+  | { kind: "armour"; x: number; y: number }
   | { kind: "mystery"; points: number; x: number }
   | { kind: "mysteryFlying" }
   | { kind: "cannonHit" }
   | { kind: "extraLife" }
-  | { kind: "wave"; wave: number }
+  | { kind: "wave"; wave: number; formation: string; twists: Twist[] }
   | { kind: "over" };
 
 /** The shield shape: an arch with a notch underneath, as a 22 by 16 grid (1 = solid). */
@@ -100,10 +129,38 @@ export function freshShield(): Uint8Array {
   return grid;
 }
 
-function formation(): Alien[] {
+function formation(shape: Shape = () => true, random: () => number = Math.random): Alien[] {
   const aliens: Alien[] = [];
-  for (let row = 0; row < ROWS; row += 1) for (let col = 0; col < COLUMNS; col += 1) aliens.push({ row, col, alive: true });
+  for (let row = 0; row < ROWS; row += 1) for (let col = 0; col < COLUMNS; col += 1) aliens.push({ row, col, alive: shape(row, col, random), hp: 1 });
+  // A wave always has a decent number of aliens.
+  if (aliens.filter((alien) => alien.alive).length < 20) aliens.forEach((alien) => (alien.alive = alien.alive || random() < 0.5));
   return aliens;
+}
+
+/** Sets up wave `wave`: the classic block first, then random formations and twists. */
+export function setUpWave(state: DefendersState, random: () => number) {
+  if (state.wave === 1) {
+    state.aliens = formation();
+    state.formation = "Classic";
+    state.twists = [];
+  } else {
+    const choices = FORMATIONS.filter((entry) => entry.name !== state.formation);
+    const pick = choices[Math.floor(random() * choices.length)];
+    state.aliens = formation(pick.shape, random);
+    state.formation = pick.name;
+    const pool: Twist[] = ["fast", "storm", "armour", "sharp", "rush"];
+    if (state.wave >= 4) pool.push("bare");
+    const twists: Twist[] = [];
+    const count = state.wave >= 5 ? 2 : 1;
+    while (twists.length < count) {
+      const twist = pool[Math.floor(random() * pool.length)];
+      if (!twists.includes(twist)) twists.push(twist);
+    }
+    state.twists = twists;
+  }
+  if (state.twists.includes("armour")) state.aliens.forEach((alien) => (alien.hp = alien.row <= 1 ? 2 : 1));
+  state.shields = state.twists.includes("bare") ? SHIELD_XS.map(() => new Uint8Array(SHIELD_W * SHIELD_H)) : SHIELD_XS.map(freshShield);
+  if (state.twists.includes("rush")) state.mysteryIn = Math.min(state.mysteryIn, 300);
 }
 
 export function newGame(random: () => number = Math.random): DefendersState {
@@ -129,6 +186,8 @@ export function newGame(random: () => number = Math.random): DefendersState {
     dying: 0,
     over: false,
     waveIn: 0,
+    formation: "Classic",
+    twists: [],
   };
 }
 
@@ -193,7 +252,7 @@ export function step(state: DefendersState, move: number, random: () => number =
   // The formation steps; fewer aliens, quicker steps.
   state.stepIn -= 1;
   if (state.stepIn <= 0) {
-    state.stepIn = Math.max(1, Math.round(1 + living.length * 0.55));
+    state.stepIn = Math.max(1, Math.round((1 + living.length * 0.55) * (state.twists.includes("fast") ? 0.65 : 1)));
     const left = Math.min(...living.map((alien) => alienBox(state, alien).x));
     const right = Math.max(...living.map((alien) => alienBox(state, alien).x + ALIEN_W));
     if ((state.direction > 0 && right + 2 > WIDTH - 8) || (state.direction < 0 && left - 2 < 8)) {
@@ -227,6 +286,12 @@ export function step(state: DefendersState, move: number, random: () => number =
       for (const alien of living) {
         const box = alienBox(state, alien);
         if (shot.x >= box.x && shot.x <= box.x + ALIEN_W && shot.y >= box.y && shot.y <= box.y + ALIEN_H) {
+          if (alien.hp > 1) {
+            alien.hp -= 1;
+            events.push({ kind: "armour", x: box.x + ALIEN_W / 2, y: box.y + ALIEN_H / 2 });
+            done = true;
+            break;
+          }
           alien.alive = false;
           const points = ROW_POINTS[alien.row];
           state.score += points;
@@ -264,15 +329,16 @@ export function step(state: DefendersState, move: number, random: () => number =
     if (state.mysteryIn <= 0) {
       const dir = state.shotsFired % 2 === 0 ? 1 : -1;
       state.mystery = { x: dir > 0 ? -12 : WIDTH + 12, dir };
-      state.mysteryIn = 1400 + Math.floor(random() * 500);
+      state.mysteryIn = (state.twists.includes("rush") ? 450 : 1400) + Math.floor(random() * 500);
     }
   }
 
   // Bombs: dropped from the lowest alien in a column, sometimes aimed at you.
   state.bombIn -= 1;
-  if (state.bombIn <= 0 && state.bombs.length < MAX_BOMBS && living.length) {
+  const storm = state.twists.includes("storm");
+  if (state.bombIn <= 0 && state.bombs.length < (storm ? MAX_BOMBS + 2 : MAX_BOMBS) && living.length) {
     const columns = [...new Set(living.map((alien) => alien.col))];
-    const aimed = random() < 0.4;
+    const aimed = random() < (state.twists.includes("sharp") ? 0.85 : 0.4);
     const over = living.find((alien) => {
       const box = alienBox(state, alien);
       return Math.abs(box.x + ALIEN_W / 2 - state.cannonX) < 8;
@@ -282,7 +348,7 @@ export function step(state: DefendersState, move: number, random: () => number =
     const box = alienBox(state, bottom);
     const kind = Math.floor(random() * 3) as 0 | 1 | 2;
     state.bombs.push({ x: box.x + ALIEN_W / 2, y: box.y + ALIEN_H, kind, speed: living.length <= 8 ? 1.6 : 1.1 });
-    state.bombIn = Math.max(18, 60 - Math.floor(state.score / 400) * 6) + Math.floor(random() * 20);
+    state.bombIn = Math.round((Math.max(18, 60 - Math.floor(state.score / 400) * 6) + Math.floor(random() * 20)) * (storm ? 0.55 : 1));
   }
   for (const bomb of state.bombs) bomb.y += bomb.speed;
   state.bombs = state.bombs.filter((bomb) => {
@@ -308,7 +374,7 @@ export function step(state: DefendersState, move: number, random: () => number =
   // Wave cleared: a fresh formation, starting a little lower.
   if (alive(state).length === 0) {
     state.wave += 1;
-    state.aliens = formation();
+    setUpWave(state, random);
     state.fx = 24;
     state.fy = START_Y[(state.wave - 1) % START_Y.length];
     state.direction = 1;
@@ -316,7 +382,7 @@ export function step(state: DefendersState, move: number, random: () => number =
     state.bombs = [];
     state.mystery = null;
     state.waveIn = 90;
-    events.push({ kind: "wave", wave: state.wave });
+    events.push({ kind: "wave", wave: state.wave, formation: state.formation, twists: state.twists });
   }
   return events;
 }

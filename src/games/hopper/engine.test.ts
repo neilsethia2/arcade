@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOP_TIME, hop, newGame, step, type HopperState, type Row } from "./engine";
+import { HOP_TIME, TURTLE_CYCLE, ZONES, ensureRows, hop, newGame, step, turtleDepth, type HopperState, type Row } from "./engine";
 
 const fixed = () => 0.37;
 
@@ -88,4 +88,64 @@ describe("Road Hopper", () => {
     }
     expect([...kinds].sort()).toEqual(["grass", "rail", "river", "road"]);
   });
+
+  it("passes through different zones, each with its own mix, and lots of row varieties", () => {
+    let seed = 5;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const state = newGame(random);
+    const zones = new Set<string>();
+    const varieties = new Set<string>();
+    for (let z = 0; z < 400; z += 20) {
+      state.z = z;
+      ensureRows(state, random);
+      for (const row of state.rows.values()) {
+        if (row.zone) zones.add(row.zone);
+        if (row.kind !== "grass") varieties.add(`${row.kind}-${row.variant}`);
+      }
+    }
+    expect(zones.size).toBe(ZONES.length);
+    for (const variety of ["road-cars", "road-trucks", "road-racers", "road-highway", "river-logs", "river-pads", "river-turtles", "river-floes", "rail-single", "rail-double"]) expect(varieties).toContain(variety);
+  });
+
+  it("lily pads stay still, and you can stand on one", () => {
+    const state = newGame(fixed);
+    place(state, { kind: "river", speed: 0, variant: "pads", movers: [{ x: -0.5, length: 1, colour: 0, type: "pad" }] });
+    hop(state, "up");
+    settle(state);
+    for (let t = 0; t < 2; t += 1 / 60) step(state, 1 / 60, fixed);
+    expect(state.dead).toBe("");
+    expect(state.x).toBe(0);
+  });
+
+  it("a turtle that dives under takes you down with it", () => {
+    const turtle = { x: -1, length: 3, colour: 0, type: "turtle" as const, phase: 0 };
+    expect(turtleDepth(turtle, 0)).toBe(0);
+    expect(turtleDepth(turtle, 4.6)).toBe(1);
+    const state = newGame(fixed);
+    state.time = 3.0;
+    place(state, { kind: "river", speed: 0.0001, variant: "turtles", movers: [turtle] });
+    hop(state, "up");
+    settle(state);
+    expect(state.dead).toBe("");
+    for (let t = 0; t < TURTLE_CYCLE && !state.dead; t += 1 / 60) {
+      step(state, 1 / 60, fixed);
+      state.idle = 0;
+      state.scroll = state.z;
+    }
+    expect(state.dead).toBe("water");
+  });
+
+  it("on a double line, a second train follows soon after the first", () => {
+    const state = newGame(fixed);
+    place(state, { kind: "rail", speed: 26, variant: "double", trainIn: 0.01 }, 5);
+    const trains: number[] = [];
+    for (let t = 0; t < 6; t += 1 / 60) {
+      if (step(state, 1 / 60, fixed).some((event) => event.kind === "train")) trains.push(t);
+      state.idle = 0;
+      state.scroll = 0;
+    }
+    expect(trains.length).toBeGreaterThanOrEqual(2);
+    expect(trains[1] - trains[0]).toBeLessThan(4);
+  });
 });
+

@@ -190,12 +190,15 @@ export function newPoker(opponents: number, players: string | string[], random: 
     name, human, chips: STARTING_CHIPS, cards: [], bet: 0, total: 0, folded: false, allIn: false, out: false, acted: false, lastAction: "", style: randomStyle(random),
   });
   const bots = names.filter((name) => !people.includes(name)).slice(0, opponents).map((name) => seat(name, false));
-  const seats: Seat[] = [seat(people[0], true), ...bots];
-  // Other people sit evenly spaced round the table from the first.
-  people.slice(1).forEach((name, i) => {
-    const at = Math.round(((i + 1) * seats.length + (i + 1)) / people.length);
-    seats.splice(Math.min(at, seats.length), 0, seat(name, true));
-  });
+  // People sit evenly spaced round the table, the first at the bottom; computer players fill the seats between.
+  const total = people.length + bots.length;
+  const spots = new Set(people.map((_, k) => Math.round((k * total) / people.length)));
+  const seats: Seat[] = [];
+  let person = 0;
+  for (let index = 0; index < total; index += 1) {
+    if (spots.has(index) && person < people.length) seats.push(seat(people[person++], true));
+    else seats.push(bots.shift() ?? seat(people[person++], true));
+  }
   const state: PokerState = {
     seats,
     deck: [],

@@ -123,6 +123,7 @@ Neil's list of 1 Jan 2027, in his order. This batch is the first five plus Survi
 - [ ] 0.10.0 Texas Hold'em and Fruit Slicer played on Neil's Mac
 - [ ] 0.11.0 Road Hopper and Mini Golf played on Neil's Mac
 - 0.11.0's build failed: the Mac self-test tour (which opens every game and takes a picture) ran past its 60 second limit once there were 23 games. 0.11.1 gives it 240 seconds.
+- [ ] 0.13.0 on Neil's Mac: Road Hopper's zones and new rows (lily pads, diving turtles, ice, lorries, racers, highways, double trains); Mini Golf's menu, Adventure course, new graphics and the Course Builder (build a hole, play it, quit and reopen the app: the hole is still there); Sky Defenders' new start screen, random waves and twists; Texas Hold'em with 3 to 5 people
 - [ ] 0.12.0 on Neil's Mac: Brick Breaker's ten levels, special bricks and capsules; Texas Hold'em with two people (the cover hides cards properly); Fruit Slicer's new fruit; the three pinball tables feel different (Monster Catch's kickback, Shark Bay's Lifeguard post and whirlpool); Sky Defenders
 - 0.9.0 also sat in GitHub's queue for 35 minutes with no Mac free; the workflow now builds on macos-15.
 - 0.8.0 never built: GitHub had no Mac runner free ("not acquired by Runner ... capacity constraints"), so its changes shipped in 0.9.0.

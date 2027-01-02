@@ -76,6 +76,8 @@ export interface ProfileData {
   stats: Partial<Record<GameId, GameStats>>;
   /** Games left part-way through, to carry on next time (each game decides what it saves). */
   suspended?: Partial<Record<GameId, unknown>>;
+  /** Things a player has made in a game, such as their own Mini Golf holes (each game decides the shape). */
+  creations?: Partial<Record<GameId, unknown>>;
 }
 
 export interface AppData {
@@ -333,6 +335,20 @@ export function suspendGame(data: AppData, profileId: string, game: GameId, snap
   });
 }
 
+/** The largest a game's saved creations may be, so one player's designs can't fill the storage. */
+export const CREATIONS_LIMIT = 200_000;
+
+/** Keeps what a player made in a game (their own golf holes, say), or forgets it when `value` is null. */
+export function saveCreations(data: AppData, profileId: string, game: GameId, value: unknown): AppData {
+  if (value !== null && value !== undefined && JSON.stringify(value).length > CREATIONS_LIMIT) return data;
+  return withProfileData(data, profileId, (current) => {
+    const creations = { ...current.creations };
+    if (value === null || value === undefined) delete creations[game];
+    else creations[game] = value;
+    return { ...current, creations };
+  });
+}
+
 /** Clears one player's scores but keeps their settings and favourites. */
 export function resetScores(data: AppData, profileId: string): AppData {
   return withProfileData(data, profileId, (current) => ({ ...current, stats: {} }));
@@ -411,6 +427,16 @@ function sanitizeProfileData(raw: unknown): ProfileData {
       if (isRecord(saved) && JSON.stringify(saved).length < 50_000) suspended[game] = saved;
     }
     if (Object.keys(suspended).length > 0) result.suspended = suspended;
+  }
+
+  if (isRecord(raw.creations)) {
+    const creations: Partial<Record<GameId, unknown>> = {};
+    for (const game of GAME_IDS) {
+      const made = raw.creations[game];
+      // The game checks each creation closely when it loads it; here, just keep it sensible in size.
+      if (isRecord(made) && JSON.stringify(made).length <= CREATIONS_LIMIT) creations[game] = made;
+    }
+    if (Object.keys(creations).length > 0) result.creations = creations;
   }
 
   if (isRecord(raw.stats)) {

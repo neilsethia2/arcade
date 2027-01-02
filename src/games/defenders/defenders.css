@@ -54,7 +54,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-top: 22%;
   gap: 12px;
   pointer-events: none;
   color: #ffffff;
@@ -79,6 +80,8 @@
 
 .defenders__blink {
   margin: 0;
+  margin-top: auto;
+  margin-bottom: 14%;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.2em;

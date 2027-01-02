@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CANNON_Y, COLUMNS, MYSTERY_TABLE, ROWS, ROW_POINTS, SHIELD_W, SHIELD_XS, SHIELD_Y, WIDTH, alienBox, fire, newGame, step, type DefendersEvent } from "./engine";
+import { CANNON_Y, COLUMNS, FORMATIONS, MYSTERY_TABLE, ROWS, ROW_POINTS, SHIELD_W, SHIELD_XS, SHIELD_Y, WIDTH, alienBox, fire, newGame, setUpWave, step, type DefendersEvent } from "./engine";
 
 const fixed = () => 0.5;
 
@@ -105,4 +105,66 @@ describe("Sky Defenders", () => {
     expect(events.map((event) => event.kind)).toContain("wave");
     expect(state.fy).toBeGreaterThan(64);
   });
+
+  it("waves after the first get a random formation and a twist, two twists from wave 5", () => {
+    let seed = 3;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const state = newGame(random);
+    expect(state.formation).toBe("Classic");
+    const seen = new Set<string>();
+    for (let wave = 2; wave <= 12; wave += 1) {
+      state.wave = wave;
+      const before = state.formation;
+      setUpWave(state, random);
+      expect(state.formation).not.toBe(before);
+      expect(state.twists).toHaveLength(wave >= 5 ? 2 : 1);
+      expect(state.aliens.filter((alien) => alien.alive).length).toBeGreaterThanOrEqual(20);
+      seen.add(state.formation);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(5);
+    expect(FORMATIONS.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("an armoured alien takes two hits", () => {
+    const state = newGame(fixed);
+    state.wave = 2;
+    setUpWave(state, fixed);
+    state.twists = ["armour"];
+    state.aliens.forEach((alien) => (alien.hp = alien.row <= 1 ? 2 : 1));
+    state.shields.forEach((grid) => grid.fill(0));
+    state.bombIn = 9999;
+    const target = state.aliens.find((alien) => alien.row === 0 && alien.alive)!;
+    state.aliens.forEach((alien) => (alien.alive = alien === target));
+    state.aliens.push({ ...target, col: 99, alive: true });
+    const box = alienBox(state, target);
+    state.stepIn = 9999;
+    state.cannonX = box.x + 6;
+    fire(state);
+    const first = run(state, 60);
+    expect(first.map((event) => event.kind)).toContain("armour");
+    expect(target.alive).toBe(true);
+    fire(state);
+    run(state, 60);
+    expect(target.alive).toBe(false);
+  });
+
+  it("each wave rebuilds the shields, except a No shields wave", () => {
+    const state = newGame(fixed);
+    state.shields[0].fill(0);
+    state.wave = 2;
+    setUpWave(state, fixed);
+    expect(state.shields[0].reduce((sum, value) => sum + value, 0)).toBeGreaterThan(100);
+    for (let seed = 1; seed < 500; seed += 1) {
+      let value = seed;
+      const random = () => ((value = (value * 16807) % 2147483647) / 2147483647);
+      state.wave = 6;
+      setUpWave(state, random);
+      if (state.twists.includes("bare")) {
+        expect(state.shields.every((grid) => grid.every((cell) => cell === 0))).toBe(true);
+        return;
+      }
+    }
+    throw new Error("No shields never came up");
+  });
 });
+

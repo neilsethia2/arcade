@@ -15,6 +15,7 @@ import {
   SHIELD_W,
   SHIELD_XS,
   SHIELD_Y,
+  TWIST_NAMES,
   WIDTH,
   alienBox,
   fire,
@@ -151,6 +152,10 @@ export function DefendersGame() {
         case "wave":
           playSound("levelUp");
           break;
+        case "armour":
+          playSound("pbRubber");
+          bursts.current.push({ x: event.x, y: event.y, life: 6 });
+          break;
         case "over": {
           const best = submitScore("defenders", "score", state.score);
           window.setTimeout(() => playSound(best ? "win" : "lose"), 300);
@@ -179,12 +184,32 @@ export function DefendersGame() {
     drawText(ctx, "HI-SCORE", WIDTH / 2, 6, look.ink, 1, "center");
     drawText(ctx, String(Math.max(myBest("defenders", "score") ?? 0, state.score)).padStart(4, "0"), WIDTH / 2, 16, look.ink, 1, "center");
     drawText(ctx, `WAVE ${state.wave}`, WIDTH - 12, 6, look.ink, 1, "right");
+    if (state.twists.length && state.waveIn === 0) drawText(ctx, state.twists.map((twist) => TWIST_NAMES[twist].toUpperCase()).join(" + "), WIDTH / 2, 30, look.top, 1, "center");
 
-    if (state.waveIn === 0 || Math.floor(now / 200) % 2 === 0) {
+    // The start card stands alone on a clear screen, with the score table under the title.
+    if (phase === "ready") {
+      ROW_SPRITES.forEach((frames, row) => {
+        if (row === 1 || row === 3) return;
+        const y = 150 + (row === 0 ? 0 : row === 2 ? 14 : 28);
+        drawSprite(ctx, frames[Math.floor(now / 500) % 2], { a: look.rows[row] }, WIDTH / 2 - 40, y);
+        drawText(ctx, `= ${[30, 20, 20, 10, 10][row]} PTS`, WIDTH / 2 - 20, y + 1, look.ink);
+      });
+      drawSprite(ctx, MYSTERY, { a: look.top }, WIDTH / 2 - 42, 192);
+      drawText(ctx, "= ? MYSTERY", WIDTH / 2 - 20, 192, look.ink);
+      return;
+    }
+    // Between waves: the new wave's number, formation and twists.
+    if (state.waveIn > 0) {
+      drawText(ctx, `WAVE ${state.wave}`, WIDTH / 2, 100, look.bottom, 2, "center");
+      drawText(ctx, state.formation.toUpperCase(), WIDTH / 2, 124, look.ink, 1, "center");
+      state.twists.forEach((twist, i) => drawText(ctx, TWIST_NAMES[twist].toUpperCase(), WIDTH / 2, 140 + i * 12, look.top, 1, "center"));
+    } else {
       for (const alien of state.aliens) {
         if (!alien.alive) continue;
         const box = alienBox(state, alien);
-        drawSprite(ctx, ROW_SPRITES[alien.row][state.frame], { a: tint(box.y, look.rows[alien.row]) }, box.x, box.y);
+        // Armoured aliens glow gold until their armour is knocked off.
+        const colour = alien.hp > 1 ? "#ffd23f" : tint(box.y, look.rows[alien.row]);
+        drawSprite(ctx, ROW_SPRITES[alien.row][state.frame], { a: colour }, box.x, box.y);
       }
     }
     for (const burst of bursts.current) {
@@ -223,7 +248,6 @@ export function DefendersGame() {
         {phase === "ready" && (
           <div className="defenders__message">
             <p className="defenders__title">SKY DEFENDERS</p>
-            <p className="defenders__table">30 · 20 · 10 points, mystery ship ?</p>
             <p className="defenders__blink">Press Space</p>
           </div>
         )}

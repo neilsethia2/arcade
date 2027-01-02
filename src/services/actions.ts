@@ -108,3 +108,15 @@ export function mySuspendedGame(game: GameId): unknown {
   const current = getAppData();
   return data.profileData(current, current.currentProfileId).suspended?.[game];
 }
+
+/** Saves what the current player made in a game (their own golf holes, say), or forgets it when given null. */
+export function saveMyCreations(game: GameId, value: unknown): void {
+  const id = currentId();
+  if (id) mutate((current) => data.saveCreations(current, id, game, value));
+}
+
+/** What the current player has made in a game, if anything. */
+export function myCreations(game: GameId): unknown {
+  const current = getAppData();
+  return data.profileData(current, current.currentProfileId).creations?.[game];
+}

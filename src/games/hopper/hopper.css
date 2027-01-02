@@ -117,3 +117,28 @@
     opacity: 0.45;
   }
 }
+
+/* The name of each new zone, shown briefly as you reach it. */
+.hopper__zone {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 22px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+  font-family: Fredoka, var(--font-ui);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  animation: hopper-zone 2.6s ease forwards;
+}
+
+@keyframes hopper-zone {
+  0% { opacity: 0; transform: translate(-50%, -10px) scale(0.9); }
+  12% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}

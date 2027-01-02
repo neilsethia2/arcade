@@ -3,7 +3,7 @@ import "@fontsource/fredoka/latin-700.css";
 import { countPlay, myBest, submitScore } from "../../services/actions";
 import { playSound } from "../../services/sound";
 import { useAnimationLoop, useEscape, useKeys, useLookAway, useSkin } from "../shared";
-import { hop, newGame, step, type HopperState } from "./engine";
+import { ZONE_NAMES, hop, newGame, step, type HopperState } from "./engine";
 import { HopperScene, type HopperLook } from "./scene";
 import "./hopper.css";
 
@@ -25,6 +25,7 @@ export function HopperGame() {
   const [phase, setPhase] = useState<Phase>("ready");
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState({ score: 0, coins: 0 });
+  const [zone, setZone] = useState<{ name: string; key: number } | null>(null);
   const [final, setFinal] = useState<{ score: number; cause: string; best: boolean } | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const scene = useRef<HopperScene | null>(null);
@@ -50,6 +51,7 @@ export function HopperGame() {
     state.current = newGame();
     scene.current?.reset();
     setHud({ score: 0, coins: 0 });
+    setZone(null);
     setFinal(null);
     setPaused(false);
     setPhase("playing");
@@ -100,6 +102,10 @@ export function HopperGame() {
         else if (event.kind === "warning") playSound("pbWarning");
         else if (event.kind === "train") playSound("pbTilt");
         else if (event.kind === "score") setHud({ score: current.best, coins: current.coins });
+        else if (event.kind === "zone") {
+          playSound("milestone");
+          setZone({ name: ZONE_NAMES[event.zone], key: current.time });
+        }
         else if (event.kind === "dead") {
           playSound(event.cause === "water" || event.cause === "drift" ? "drop" : "crash");
           const best = submitScore("hopper", "score", current.best);
@@ -125,10 +131,15 @@ export function HopperGame() {
           <span className="hopper__coins">● {hud.coins}</span>
         </div>
         <span className="hopper__best">Top {myBest("hopper", "score") ?? 0}</span>
+        {zone && phase === "playing" && (
+          <span key={zone.key} className="hopper__zone">
+            {zone.name}
+          </span>
+        )}
         {phase === "ready" && (
           <div className="hopper__card">
             <p className="hopper__title">Road Hopper</p>
-            <p className="hopper__note">Hop with the arrow keys. Dodge the traffic, ride the logs across rivers, and watch for the train signal. Don't dawdle, or the hawk comes.</p>
+            <p className="hopper__note">Hop with the arrow keys. Dodge cars, lorries and racers, cross rivers on logs, lily pads, ice and diving turtles, and watch the train signals. The land changes as you go: town, swamp, snow, desert. Don't dawdle, or the hawk comes.</p>
             <p className="hopper__go">Press an arrow to start</p>
           </div>
         )}

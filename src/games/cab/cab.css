@@ -348,10 +348,18 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
   gap: 12px;
   padding: 20px 24px;
   overflow: auto;
+}
+
+/* Centred when there's room, but never cut off at the top when there isn't. */
+.cab__menu-side > :first-child {
+  margin-top: auto;
+}
+
+.cab__menu-side > :last-child {
+  margin-bottom: auto;
 }
 
 .cab__menu .cab__title {
@@ -456,8 +464,7 @@
 }
 
 .cab__stat {
-  display: grid;
-  grid-template-columns: 46px 1fr;
+  display: flex;
   align-items: center;
   gap: 6px;
   font-family: var(--font-ui);
@@ -465,11 +472,65 @@
   color: var(--g-muted);
 }
 
-.cab__stat i {
+.cab__stat > span {
+  flex: 0 0 42px;
+}
+
+.cab__stat > b {
+  flex: 1 1 auto;
   display: block;
   height: 5px;
   border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.cab__stat > b > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
   background: #ffd23f;
+}
+
+/* Smaller windows: a tighter menu so the car stays in view. */
+@media (max-height: 760px), (max-width: 1100px) {
+  .cab__menu {
+    grid-template-columns: minmax(280px, 42%) 1fr;
+  }
+  .cab__menu .cab__title {
+    font-size: clamp(26px, 3.4vw, 40px);
+  }
+  .cab__menu .cab__lead {
+    font-size: 13px;
+  }
+  .cab__menu .cab__how {
+    display: none;
+  }
+  .cab__menu-side {
+    gap: 9px;
+    padding: 14px 18px;
+  }
+  .cab__choice > span {
+    width: 78px;
+  }
+  .cab__choice button {
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+  .cab__garage {
+    gap: 6px;
+    padding: 0 10px 10px;
+  }
+  .cab__car {
+    width: 112px;
+    padding: 7px 8px;
+  }
+  .cab__car small {
+    display: none;
+  }
+  .cab__car b {
+    font-size: 13px;
+  }
 }
 
 .cab__card .cab__settings {

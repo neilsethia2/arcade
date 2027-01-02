@@ -85,7 +85,9 @@ function Stat({ label, value, low, high }: { label: string; value: number; low: 
   return (
     <div className="cab__stat">
       <span>{label}</span>
-      <i style={{ width: `${share * 100}%` }} />
+      <b>
+        <i style={{ width: `${share * 100}%` }} />
+      </b>
     </div>
   );
 }

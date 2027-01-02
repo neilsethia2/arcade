@@ -93,6 +93,19 @@ export function EmberGame() {
     background.current = null;
   });
   const treeBox = useRef<HTMLDivElement>(null);
+  // The map's full height in pixels: the visible box shows 60 map units, the rest scrolls.
+  // Measured in code because Safari can't size a percentage height inside a scrolling flex box.
+  const [treePx, setTreePx] = useState(0);
+  useLayoutEffect(() => {
+    const box = treeBox.current;
+    if (phase !== "map" || !box) return undefined;
+    // At least 7.5 pixels per map unit, so neighbouring levels (9 to 10 units apart) never overlap.
+    const fit = () => setTreePx(Math.round(Math.max((box.clientHeight * TREE_HEIGHT) / 60, TREE_HEIGHT * 7.5)));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [phase]);
 
   // The map is taller than the screen: scroll to the highest level that is open but not yet finished.
   useLayoutEffect(() => {
@@ -104,7 +117,7 @@ export function EmberGame() {
     });
     const y = (TREE[target].y / TREE_HEIGHT) * box.scrollHeight;
     box.scrollTop = Math.max(0, y - box.clientHeight / 2);
-  }, [phase]);
+  }, [phase, treePx > 0]);
 
   const open = useCallback((index: number) => {
     game.current = loadLevel(index, Math.random);
@@ -959,7 +972,7 @@ export function EmberGame() {
               </p>
             </div>
             <div className="ember__tree" ref={treeBox}>
-              <div className="ember__tree-inner" style={{ height: `${(TREE_HEIGHT / 60) * 100}%` }}>
+              <div className="ember__tree-inner" style={{ height: treePx || undefined }}>
               <svg viewBox={`0 0 100 ${TREE_HEIGHT}`} preserveAspectRatio="none" className="ember__lines" aria-hidden="true">
                 {TREE.map((node, i) =>
                   node.after.map((parent) => (
